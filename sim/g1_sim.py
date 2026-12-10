@@ -152,10 +152,18 @@ class G1HomeSim:
     def obstacle_pos(self) -> np.ndarray:
         return self.d.mocap_pos[self.obs_mocap_id].copy()
 
-    def _set_obj_collision(self, obj_name: str, enabled: bool):
+    def _set_obj_collision(self, obj_name: str, enabled: bool, ignore_hand: bool = False):
         for g, ct, ca in self.obj_geom_orig[obj_name]:
-            self.m.geom_contype[g] = ct if enabled else 0
-            self.m.geom_conaffinity[g] = ca if enabled else 0
+            if not enabled:
+                self.m.geom_contype[g] = 0
+                self.m.geom_conaffinity[g] = 0
+            elif ignore_hand:
+                # 仅与家具/地面(c=1,a=3)碰撞，忽略 Inspire 手指(c=2,a=1)
+                self.m.geom_contype[g] = 4
+                self.m.geom_conaffinity[g] = 1
+            else:
+                self.m.geom_contype[g] = ct
+                self.m.geom_conaffinity[g] = ca
 
     # ------------------------------------------------------------------ 查询接口
     def robot_pose(self) -> Tuple[float, float, float, float]:
@@ -309,6 +317,17 @@ class G1HomeSim:
         if not waypoints:
             waypoints = [target_xy]
 
+        px0, py0, _, pyaw0 = self.robot_pose()
+        gx_f, gy_f = waypoints[-1]
+        dist0 = math.hypot(gx_f - px0, gy_f - py0)
+        eyaw0 = _wrap_pi(math.atan2(gy_f - py0, gx_f - px0) - pyaw0)
+        if dist0 > 0.55 and abs(eyaw0) > 0.85:
+            # 大角度转向离开家具前先直退 ~20cm，确保 ARM_CARRY 手臂不刮擦柜门/台面
+            for _ in range(40):
+                if not self.is_stable():
+                    return False, "ROBOT_FALLEN", "离开停靠位退让时摔倒"
+                self.step_tick(-0.25, 0.0, 0.0)
+
         tick_dt = self.dec * self.dt
         max_ticks = int(round(timeout_s / tick_dt))
         wp_idx = 0
@@ -351,7 +370,7 @@ class G1HomeSim:
                 des_yaw = math.atan2(dy_w, dx_w) if dist > 0.25 else target_yaw
                 eyaw = _wrap_pi(des_yaw - pyaw)
                 if abs(eyaw) > 0.65:
-                    vx = float(np.clip(0.35 * ex, -0.14, -0.06))
+                    vx = -0.14
                     vy = 0.0
                     vyaw = float(np.clip(1.4 * eyaw, -0.85, 0.85))
                 else:
@@ -458,13 +477,23 @@ class G1HomeSim:
         self.d.qpos[qa + 3:qa + 7] = np.array([1.0, 0.0, 0.0, 0.0])
         self.d.qvel[va:va + 6] = 0.0
         mujoco.mj_forward(self.m, self.d)
-        self._set_obj_collision(obj_name, enabled=True)
+        self._set_obj_collision(obj_name, enabled=True, ignore_hand=True)
         self.held_object = None
 
         if not self.hold_station(0.4, hold_xy=(px, py), hold_yaw=pyaw, act_goals=HAND_OPEN):
+            self._set_obj_collision(obj_name, enabled=True)
             return False, "ROBOT_FALLEN", "松手张指时失稳"
-        if not self.hold_station(0.5, hold_xy=(px, py), hold_yaw=pyaw, act_goals=ik_hover["q_targets"]):
-            return False, "ROBOT_FALLEN", "放置后抬臂时失稳"
+
+        vec_xy = np.array([px - place_pos[0], py - place_pos[1], 0.0], dtype=float)
+        nxy = float(np.linalg.norm(vec_xy[:2]))
+        u_xy = vec_xy / nxy if nxy > 1e-4 else np.array([0.0, -1.0, 0.0])
+        pullback_pos = place_pos + 0.15 * u_xy + np.array([0.0, 0.0, 0.04])
+        ik_pull = solve_right_arm_ik(self.m, self.d, pullback_pos)
+        pull_targets = ik_pull["q_targets"] if ik_pull["ok"] else ik_hover["q_targets"]
+        if not self.hold_station(0.5, hold_xy=(px, py), hold_yaw=pyaw, act_goals=pull_targets):
+            self._set_obj_collision(obj_name, enabled=True)
+            return False, "ROBOT_FALLEN", "放置后水平撤臂时失稳"
+        self._set_obj_collision(obj_name, enabled=True)
         if not self.hold_station(0.6, hold_xy=(px, py), hold_yaw=pyaw, act_goals=ARM_STAND):
             return False, "ROBOT_FALLEN", "收回默认站姿时失稳"
         return True, None, ""

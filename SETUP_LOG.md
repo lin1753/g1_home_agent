@@ -69,3 +69,27 @@
   * **Suite C（搬运链 2，含双门/电器交互）**：`Microwave` 开门 → 取 `HoneyBottle` → 放 `DiningTable` → `Fridge` 开门 → 取 `Juice` → 放 `KitchenCounter` 全程成功（`HoneyBottle=DiningTable`, `Juice=KitchenCounter`）；输出视频 `outputs/skill_verify/chain2_containers.mp4` 及关键帧 `chain2_honey_picked.png`、`chain2_juice_picked.png`、`chain2_final.png`。目视检查发现 `Juice`（高 0.293 m）放置于 `KitchenCounter` 后被抬臂掠过碰倒侧卧在台面上（仍在目标台面内）。
   * **Suite D（恢复与抽屉）**：验证 `RECEPTACLE_CLOSED`、`drop(Jar)` 脱手落地面恢复及 `Drawer` 开/关，全程通过。
 
+---
+
+## 5. Phase 3：大模型 Agent 层、高瓶放置改进与全场景在线端到端验证（2026-12-10）
+
+* **底层仿真稳健性改进（`sim/`）**：
+  * `sim/__init__.py` 预置 `MUJOCO_GL=egl`，确保任何子模块导入顺序下均可离屏 EGL 渲染。
+  * `sim/nav_planner.py`：起点若处于膨胀区边缘，保留逃逸点避免被短路裁剪；`sim/g1_sim.py` (`walk_to_pose`) 在大角度转向（`|eyaw| > 0.85`）离开台面/冰箱前先直退 `0.8 s`（~20 cm），防止 `ARM_CARRY` 携带手臂擦挂门扇或台缘。
+  * `sim/g1_sim.py` (`execute_put_down`)：释放瞬间对物体启用 `contype=4, conaffinity=1` 临时忽略 Inspire 手指碰撞并在张指后水平向机器人方向撤臂 `0.15 m`，之后恢复全部碰撞。单独实测 `Fridge → Juice → KitchenCounter` 后 `Juice` 保持直立静止（`z=0.8962 m`, `tilt=0.01°`）。
+* **Agent 层与工具模式（`agent/`）**：
+  * `agent/tools_schema.py`：定义全部 8 个技能的 function calling 描述、结构化错误码恢复策略及 `anthropic_tools()` / `openai_tools()` 映射。
+  * `agent/llm_client.py`：纯标准库实现 `AnthropicLLMClient`（`/v1/messages` SSE 流式，直连优先 + 系统代理自动回退）、`OpenAILLMClient`（`/v1/chat/completions` 兼容接口）与 `MockLLMClient`。
+  * `agent/agent_loop.py`：`SYSTEM_PROMPT`、`execute_tool`、`evaluate_predicates`（引擎级真实状态谓词校验）、`run_agent`（支持 `error_detail` 与 `max_tool_retries` 消融开关、`step_hook` 及 JSON 轨迹落盘）。
+* **自然语言交互与演示入口（`demos/interactive_home_agent.py`）**：
+  * 支持单条指令（`--instruction`）、MP4 录制（`--record`、`--camera overview|follow`）、动态障碍注入（`--obstacle x,y`）、`--mock` 离线模式与 `/` 前缀直连调试 REPL。
+* **验证结果（`scripts/verify_agent.py`）**：
+  * **离线 `--mock` 套件**：全 8 工具分发、`error_detail=False` 剥离、`max_tool_retries=2` 触发 `TOOL_RETRY_LIMIT`、微波炉自恢复剧本及 `interactive_home_agent.py --mock` 全部通过（日志 `outputs/agent_verify/mock_recovery.json`）。
+  * **在线 `--live` 套件**（`agnes-2.5-flash` 真实大模型 + MuJoCo 物理 + MP4 录制，结果见 `outputs/agent_verify/live_results.json`）：**5/5 全部通过**：
+    1. `t1_cup_to_table`（5 步）：`GlassCup` 搬运至 `DiningTable` — PASS（`t1_cup_to_table.mp4`, `t1_final.png`）。
+    2. `t2_microwave_recovery`（6 步）：开 `Microwave` → 取 `HoneyBottle` → 放 `DiningTable` — PASS（`t2_microwave_recovery.mp4`, `t2_final.png`）。
+    3. `t3_fridge_and_close`（8 步）：开 `Fridge` → 取 `Juice` → 放 `KitchenCounter` → 返回关闭 `Fridge` — PASS，`t3_final.png` 目视确认 `Juice` 完全直立于台面且冰箱门紧闭（`t3_fridge_and_close.mp4`, `t3_final.png`）。
+    4. `t4_absent_watermelon`（2 步）：`list_objects` 核实后主动汇报场景无西瓜 — PASS。
+    5. `t5_blocked_path_recovery`（6 步）：`ObstacleBox` 置于 `[0.0, -0.52, 0.275]` 阻断 `DiningTable` 停靠位，Agent 在第 3 步收到 `PATH_BLOCKED` 后自主改道将 `GlassCup` 放到西侧 `SideCabinet` — PASS（`t5_blocked_recovery.mp4`, `t5_final.png`）。
+
+

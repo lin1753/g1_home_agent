@@ -20,11 +20,40 @@
 复用本机已验证的 MuJoCo 3.15.0 环境（见 `constraints.txt`）：
 `/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python`
 
-## 快速复现（Phase 1）
+## 快速复现
 
 ```bash
 PY=/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python
+
+# Phase 1: 资产整理与场景构建
 $PY scripts/stage_assets.py
 $PY scripts/build_home_scene.py
 $PY scripts/verify_home_scene.py
+
+# Phase 2: 技能层与搬运链验证
+$PY scripts/verify_skills.py
+
+# Phase 3: Agent 离线回归 & 在线大模型端到端验证 (需设置 AGNES_API_KEY)
+$PY scripts/verify_agent.py --mock
+$PY scripts/verify_agent.py --live
+```
+
+## 自然语言演示入口
+
+```bash
+PY=/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python
+
+# 单条自然语言指令 + 录制 MP4 视频
+$PY demos/interactive_home_agent.py \
+  --instruction "从冰箱里拿出果汁放到厨房操作台上，并把冰箱门关上。" \
+  --record outputs/demo_fridge.mp4
+
+# 障碍物阻塞恢复演示
+$PY demos/interactive_home_agent.py \
+  --obstacle 0.0,-0.52 \
+  --instruction "把玻璃杯放到餐桌上；如果过不去就改放到西边边柜上。" \
+  --record outputs/demo_blocked.mp4
+
+# 交互式 REPL (直接输入自然语言，或输入 /help 查看调试命令)
+$PY demos/interactive_home_agent.py
 ```

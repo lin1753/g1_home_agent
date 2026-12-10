@@ -196,10 +196,10 @@ class GridPlanner:
             pruned.append(pts[j])
             i = j
 
-        # 若起点本身接近 pruned[0] 且直线可达 pruned[1]，去掉冗余起点
-        if len(pruned) >= 2 and math.hypot(pruned[0][0] - start_xy[0], pruned[0][1] - start_xy[1]) < 0.12:
-            if len(pruned) >= 2:
-                pruned = pruned[1:]
+        # 若起点本身空闲且接近 pruned[0] 且直线可达 pruned[1]，去掉冗余起点；
+        # 若起点处于膨胀区内(grid[sx, sy] 为 True)，保留逃逸点让机器人先退回安全栅格
+        if not grid[sx, sy] and len(pruned) >= 2 and math.hypot(pruned[0][0] - start_xy[0], pruned[0][1] - start_xy[1]) < 0.12:
+            pruned = pruned[1:]
         return pruned
 
 
