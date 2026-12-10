@@ -659,7 +659,7 @@
         <geom name="drw_handle_col" type="box" pos="0.285 0 0.02" size="0.015 0.08 0.012" group="3" contype="1" conaffinity="3" />
       </body>
     </body>
-    <body name="Microwave" pos="0.7 1.85 0.906">
+    <body name="Microwave" pos="0.7 1.77 0.906">
       <geom name="mw_tray" pos="-0.00488904 -0.01272559 -0.12117022" quat="1.0 0.0 0.0 0.0" size="0.15272502601146698 0.0017746438970789313" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom name="mw_stop_button" pos="0.26505053 -0.21284153 -0.12445283" quat="1.0 0.0 0.0 0.0" size="0.014366177842020988 0.000769797305110842 0.01334370207041502" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom name="mw_start_button" pos="0.20863220 -0.21284153 -0.12470591" quat="1.0 0.0 0.0 0.0" size="0.014642727561295033 0.0007697980618104339 0.013612133450806141" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -769,7 +769,7 @@
         <geom pos="-0.31693524 -0.18701238 -0.32580015" quat="1.0 0.0 0.0 0.0" size="0.043645162135362625 0.00956697203218937 0.024442549794912338" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       </body>
       <body name="fridge_fridge_door">
-        <joint axis="0.0 0.0 1.0" pos="0.41376165 -0.34795133 0.00211309" limited="true" name="fridge_fridge_door_joint" range="0.0 1.5707963267948966" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <joint axis="0.0 0.0 1.0" pos="0.41376165 -0.34795133 0.00211309" limited="true" name="fridge_fridge_door_joint" range="0.0 2.25" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
         <geom type="mesh" mesh="fridge_fridge_door_vis" material="fridge_fridge_door_material" group="2" contype="0" conaffinity="0" density="0" />
         <geom pos="0.36393893 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
         <geom pos="0.04552877 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -897,7 +897,7 @@
       <geom type="mesh" mesh="jar_Jar002_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="jar_Jar002_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
     </body>
-    <body name="obj_Kettle" pos="-1.08 1.8 0.753">
+    <body name="obj_Kettle" pos="-1.08 1.68 0.753">
       <freejoint name="jnt_obj_Kettle" />
       <geom type="mesh" mesh="kettle_Kettle001_vis" material="kettle_Kettle001_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom type="mesh" mesh="kettle_Kettle001_collision_8_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
@@ -925,7 +925,7 @@
       <geom type="mesh" mesh="kettle_Kettle001_collision_7_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
       <geom type="mesh" mesh="kettle_Kettle001_collision_6_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
     </body>
-    <body name="obj_HoneyBottle" pos="0.695 1.837 0.855">
+    <body name="obj_HoneyBottle" pos="0.695 1.757 0.855">
       <freejoint name="jnt_obj_HoneyBottle" />
       <geom type="mesh" mesh="honey_HoneyBottle001_vis" material="honey_HoneyBottle001_material" group="2" contype="0" conaffinity="0" density="0" />
       <body name="honey_HoneyBottle001_Clear">
@@ -936,7 +936,7 @@
       </body>
       <geom type="mesh" mesh="honey_HoneyBottle001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.250000" />
     </body>
-    <body name="obj_Juice" pos="2.21 1.81 0.95">
+    <body name="obj_Juice" pos="2.21 1.65 0.95">
       <freejoint name="jnt_obj_Juice" />
       <geom type="mesh" mesh="juice_Juice001_vis" material="juice_Juice001_material" group="2" contype="0" conaffinity="0" density="0" />
       <body name="juice_Juice001_Clear">
@@ -947,7 +947,7 @@
       </body>
       <geom type="mesh" mesh="juice_Juice001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.250000" />
     </body>
-    <body name="obj_FruitBowl" pos="-0.38 -1.2 0.828">
+    <body name="obj_FruitBowl" pos="-0.38 -1.02 0.828">
       <freejoint name="jnt_obj_FruitBowl" />
       <geom type="mesh" mesh="bowl_FruitBowl001_vis" material="bowl_FruitBowl001_material" group="2" contype="0" conaffinity="0" density="0" />
       <body name="bowl_FruitBowl001_Prop">
@@ -969,6 +969,10 @@
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+    </body>
+    <body name="ObstacleBox" mocap="true" pos="2.55 -2.05 0.275">
+      <geom name="obstacle_crate_vis" type="box" pos="0 0 0" size="0.22 0.22 0.275" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+      <geom name="obstacle_crate_col" type="box" pos="0 0 0" size="0.22 0.22 0.275" group="3" contype="1" conaffinity="3" />
     </body>
   </worldbody>
   <contact>
@@ -1023,7 +1027,7 @@
     <position name="act_fridge_freezer_door_joint" joint="fridge_freezer_door_joint" kp="40" kv="8" forcerange="-60 60" />
     <position name="act_fridge_freezer_drawer0_joint" joint="fridge_freezer_drawer0_joint" kp="40" kv="8" forcerange="-60 60" />
     <position name="act_fridge_freezer_drawer1_joint" joint="fridge_freezer_drawer1_joint" kp="40" kv="8" forcerange="-60 60" />
-    <position name="act_fridge_door" joint="fridge_fridge_door_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_door" joint="fridge_fridge_door_joint" kp="80" kv="14" forcerange="-120 120" />
     <position name="act_fridge_fridge_drawer0_joint" joint="fridge_fridge_drawer0_joint" kp="40" kv="8" forcerange="-60 60" />
     <position name="act_fridge_fridge_drawer1_joint" joint="fridge_fridge_drawer1_joint" kp="40" kv="8" forcerange="-60 60" />
   </actuator>
@@ -1054,6 +1058,6 @@
     <accelerometer site="imu_in_pelvis" name="imu-pelvis-linear-acceleration" cutoff="157" noise="0.01" />
   </sensor>
   <keyframe>
-    <key name="init" qpos="0 0.25 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.65 1.66 0.828 1 0 0 0 -0.15 1.66 0.865 1 0 0 0 -1.08 1.8 0.753 1 0 0 0 0.695 1.837 0.855 1 0 0 0 2.21 1.81 0.95 1 0 0 0 -0.38 -1.2 0.828 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+    <key name="init" qpos="0 0.25 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.65 1.66 0.828 1 0 0 0 -0.15 1.66 0.865 1 0 0 0 -1.08 1.68 0.753 1 0 0 0 0.695 1.757 0.855 1 0 0 0 2.21 1.65 0.95 1 0 0 0 -0.38 -1.02 0.828 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
   </keyframe>
 </mujoco>

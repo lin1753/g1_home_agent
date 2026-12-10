@@ -44,3 +44,28 @@
 1. **Phase 2 — 仿真器与人形高层技能层（`sim/` + `skills/`）**：封装 `G1HomeSim`（`motion.pt` 实时闭环控制、2D 栅格 A* 避障导航、手臂 DLS-IK + 五指包络、`weld` 附着与放置）及结构化错误码技能接口（`list_objects` / `get_object_info` / `navigate_to` / `open_container` / `close_container` / `pickup` / `put_down` / `drop`）。
 2. **Phase 3 — 大模型 Agent 主循环与自然语言演示（`agent/` + `demos/`）**：对接 LLM function calling，实现自然语言多步指令执行、失败自恢复与带第三人称轨迹视频输出的演示脚本。
 3. **Phase 4 — 居家多步任务与故障恢复正式实验评测**：设计多难度任务集与故障注入测试，完成消融/对比实验并汇总为毕设论文核心实验数据。
+
+---
+
+## 4. Phase 2：仿真控制栈、高层技能层与端到端搬运链验证（2026-12-10）
+
+* **场景人机工程微调与动态障碍（`scripts/build_home_scene.py`）**：
+  * 将 `Kettle`、`Microwave`（含 `HoneyBottle`）、`Juice`、`FruitBowl` 适当向家具前缘移近至 G1 `0.557 m` 右臂可达区间；优化各家具/容器 `dock_pose` 与 `placement_slots`。
+  * 将 `Fridge` 主门限位放宽至 `[0.0, 2.25] rad`（`open_val=2.10 rad`）并增强 `act_fridge_door`（`kp=80, kv=14, forcerange=[-120, 120]`），避免 90° 开门时内侧门兜挡臂。
+  * 新增 mocap 动态障碍箱 `ObstacleBox`（`0.44×0.44×0.55 m`，默认停放东南角 `[2.55, -2.05, 0.275]`，供路径阻塞/自恢复测试实时移位）。
+  * `verify_home_scene.py` 复检全部通过（T1 PASS；T2 3.0s 沉降 `min_h=0.7691 m`、全 6 物 `dxy ≤ 6e-5 m`；T3 容器开合正常）。
+* **核心仿真模块（`sim/`）**：
+  * `sim/nav_planner.py`：`GridPlanner`（0.08 m 栅格 + `robot_radius=0.26 m` 膨胀 + 动态障碍/开门扫掠占区 + 8-连通 A* + 视线剪枝）与 `compute_dock_pose`（右肩 `-0.10 m` 偏移补偿）。
+  * `sim/ik_arm.py`：9-DoF（腰 `yaw/pitch` + 右臂 7 轴）零空间阻尼最小二乘 IK（`solve_right_arm_ik`，单次独立 `MjData` 求解）与 Inspire 五指张开/握持目标姿态。
+  * `sim/video_recorder.py`：`VideoRecorder` 持久化离屏渲染器，支持 `overview`/`follow` 视角 20fps MP4 导出。
+  * `sim/g1_sim.py`：`G1HomeSim` 集成真实 50Hz `motion.pt` 全向行走与站立保持、长距离前向航向跟踪 + 末段全向精确停靠（`<0.055 m`）、转身微退防撞家具与航向+位移双判据卡死检测；`execute_pickup` 执行预备→贴近→五指合拢→`weld` 附着（`right_grasp_site` 位姿并暂时屏蔽物体碰撞）→抬升至 `ARM_CARRY`；`execute_container` 在冰箱开门时先退让一步避开门扇扫掠、到位后再自动走回停靠位。
+  * **简化声明（如实记录）**：`execute_put_down` 与 `execute_drop` 在解焊释放瞬间将物体自由关节设为直立静止并恢复碰撞（upright snap on release），随后恢复真实物理接触。
+* **高层技能层（`skills/home_skills.py`）**：
+  * 暴露 8 个结构化返回技能：`list_objects`、`get_object_info`、`navigate_to`、`open_container`、`close_container`、`pickup`、`put_down`、`drop`。
+  * 错误码覆盖：`OBJECT_NOT_FOUND`、`PATH_BLOCKED`、`NAV_STUCK_HOLDING`、`BLOCKED`、`NAV_TIMEOUT`、`ROBOT_FALLEN`、`NOT_OPENABLE`、`NOT_PICKUPABLE`、`ALREADY_HOLDING`、`OBJECT_IN_CLOSED_CONTAINER`、`TOO_FAR`、`OUT_OF_REACH`、`NOT_HOLDING`、`NOT_A_RECEPTACLE`、`RECEPTACLE_CLOSED`、`RECEPTACLE_FULL`。
+* **端到端技能链验证（`scripts/verify_skills.py` → `outputs/skill_verify/results.json`）**：
+  * **Suite A（结构化错误码）**：9/9 全部精确命中（含 `Microwave`/`Fridge` 的 `OBJECT_IN_CLOSED_CONTAINER` 与 `ObstacleBox` 阻塞的 `PATH_BLOCKED`）。
+  * **Suite B（搬运链 1）**：`GlassCup`（`KitchenCounter` → `DiningTable`）全程成功；输出视频 `outputs/skill_verify/chain1_cup_to_table.mp4` 及关键帧 `chain1_picked.png`、`chain1_placed.png`。
+  * **Suite C（搬运链 2，含双门/电器交互）**：`Microwave` 开门 → 取 `HoneyBottle` → 放 `DiningTable` → `Fridge` 开门 → 取 `Juice` → 放 `KitchenCounter` 全程成功（`HoneyBottle=DiningTable`, `Juice=KitchenCounter`）；输出视频 `outputs/skill_verify/chain2_containers.mp4` 及关键帧 `chain2_honey_picked.png`、`chain2_juice_picked.png`、`chain2_final.png`。目视检查发现 `Juice`（高 0.293 m）放置于 `KitchenCounter` 后被抬臂掠过碰倒侧卧在台面上（仍在目标台面内）。
+  * **Suite D（恢复与抽屉）**：验证 `RECEPTACLE_CLOSED`、`drop(Jar)` 脱手落地面恢复及 `Drawer` 开/关，全程通过。
+

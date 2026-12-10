@@ -444,7 +444,7 @@ def build_scene():
     mw_joints = []
     merge_submodel(
         asset_el, worldbody, "fixtures/Microwave011", "mw_",
-        pos=[0.70, 1.85, 0.906], body_name="Microwave",
+        pos=[0.70, 1.77, 0.906], body_name="Microwave",
         is_pickupable=False, extra_joints_out=mw_joints,
     )
     assert "mw_microjoint" in mw_joints and "mw_Disc001_joint" in mw_joints
@@ -464,20 +464,23 @@ def build_scene():
     })
 
     fridge_joints = []
-    merge_submodel(
+    fridge_body = merge_submodel(
         asset_el, worldbody, "fixtures/Refrigerator031", "fridge_",
         pos=[2.05, 1.82, 0.946], body_name="Fridge",
         is_pickupable=False, extra_joints_out=fridge_joints,
     )
     assert "fridge_fridge_door_joint" in fridge_joints
+    for j_el in fridge_body.findall(".//joint"):
+        if j_el.attrib.get("name") == "fridge_fridge_door_joint":
+            j_el.set("range", "0.0 2.25")
     for fj in fridge_joints:
         if fj == "fridge_fridge_door_joint":
             ET.SubElement(actuator_el, "position", {
                 "name": "act_fridge_door",
                 "joint": fj,
-                "kp": "40",
-                "kv": "8",
-                "forcerange": "-60 60",
+                "kp": "80",
+                "kv": "14",
+                "forcerange": "-120 120",
             })
         else:
             ET.SubElement(actuator_el, "position", {
@@ -492,10 +495,10 @@ def build_scene():
     object_specs = [
         ("GlassCup", "objects/GlassCup002", "cup_", [-0.65, 1.66, 0.828], 0.076, "KitchenCounter"),
         ("Jar", "objects/Jar002", "jar_", [-0.15, 1.66, 0.865], 0.113, "KitchenCounter"),
-        ("Kettle", "objects/Kettle001", "kettle_", [-1.08, 1.80, 0.753], 0.001, "KitchenCounter"),
-        ("HoneyBottle", "objects/HoneyBottle001", "honey_", [0.695, 1.837, 0.855], 0.066, "Microwave"),
-        ("Juice", "objects/Juice001", "juice_", [2.21, 1.81, 0.950], 0.146, "Fridge"),
-        ("FruitBowl", "objects/FruitBowl001", "bowl_", [-0.38, -1.20, 0.828], 0.076, "DiningTable"),
+        ("Kettle", "objects/Kettle001", "kettle_", [-1.08, 1.68, 0.753], 0.001, "KitchenCounter"),
+        ("HoneyBottle", "objects/HoneyBottle001", "honey_", [0.695, 1.757, 0.855], 0.066, "Microwave"),
+        ("Juice", "objects/Juice001", "juice_", [2.21, 1.65, 0.950], 0.146, "Fridge"),
+        ("FruitBowl", "objects/FruitBowl001", "bowl_", [-0.38, -1.02, 0.828], 0.076, "DiningTable"),
     ]
     weld_pairs = []
     for name, rel, prefix, pos, bottom_offset, init_rec in object_specs:
@@ -503,6 +506,14 @@ def build_scene():
             asset_el, worldbody, rel, prefix, pos=pos, body_name=f"obj_{name}",
             is_pickupable=True, total_mass=0.25, extra_weld_list=weld_pairs,
         )
+
+    # 动态木箱障碍物 (mocap, 默认停在东南角落, 供路径阻塞恢复实验使用)
+    obs_body = ET.SubElement(worldbody, "body", {
+        "name": "ObstacleBox",
+        "mocap": "true",
+        "pos": "2.55 -2.05 0.275",
+    })
+    add_box_geom(obs_body, "obstacle_crate", [0.0, 0.0, 0.0], [0.22, 0.22, 0.275], material="mat_drawer_wood")
 
     for wname, bname in weld_pairs:
         ET.SubElement(eq_el, "weld", {
@@ -586,7 +597,7 @@ def build_scene():
                 "body": "KitchenCounter",
                 "aabb": [-1.40, 1.20, 1.50, 2.20, 0.0, 0.75],
                 "surface_z": 0.75,
-                "dock_pose": [-0.35, 1.05, math.pi / 2.0],
+                "dock_pose": [-0.35, 1.18, math.pi / 2.0],
                 "placement_slots": [
                     [-0.90, 1.66, 0.752],
                     [-0.40, 1.66, 0.752],
@@ -602,11 +613,11 @@ def build_scene():
                 "body": "DiningTable",
                 "aabb": [-0.75, 0.75, -1.675, -0.825, 0.0, 0.75],
                 "surface_z": 0.75,
-                "dock_pose": [0.0, -0.35, -math.pi / 2.0],
+                "dock_pose": [0.0, -0.52, -math.pi / 2.0],
                 "placement_slots": [
-                    [-0.10, -1.15, 0.752],
-                    [0.25, -1.15, 0.752],
-                    [0.45, -1.25, 0.752],
+                    [-0.05, -1.00, 0.752],
+                    [0.28, -1.00, 0.752],
+                    [0.55, -1.00, 0.752],
                 ],
                 "openable": False,
                 "container_joint": None,
@@ -618,7 +629,7 @@ def build_scene():
                 "body": "SideCabinet",
                 "aabb": [-2.20, -1.60, -0.30, 0.70, 0.0, 0.75],
                 "surface_z": 0.75,
-                "dock_pose": [-1.05, 0.20, math.pi],
+                "dock_pose": [-1.28, 0.10, math.pi],
                 "placement_slots": [
                     [-1.85, 0.35, 0.752],
                     [-1.85, -0.05, 0.752],
@@ -631,11 +642,11 @@ def build_scene():
             },
             "Microwave": {
                 "body": "Microwave",
-                "aabb": [0.415, 0.985, 1.60, 2.10, 0.75, 1.062],
+                "aabb": [0.415, 0.985, 1.52, 2.02, 0.75, 1.062],
                 "surface_z": 0.7866,
-                "dock_pose": [0.70, 1.05, math.pi / 2.0],
+                "dock_pose": [0.76, 1.17, math.pi / 2.0],
                 "placement_slots": [
-                    [0.695, 1.837, 0.788],
+                    [0.695, 1.757, 0.788],
                 ],
                 "openable": True,
                 "container_joint": "mw_microjoint",
@@ -647,21 +658,21 @@ def build_scene():
                 "body": "Fridge",
                 "aabb": [1.59, 2.51, 1.39, 2.25, 0.0, 1.892],
                 "surface_z": 0.802,
-                "dock_pose": [2.05, 0.85, math.pi / 2.0],
+                "dock_pose": [2.02, 1.09, math.pi / 2.0],
                 "placement_slots": [
-                    [2.21, 1.81, 0.804],
+                    [2.21, 1.65, 0.804],
                 ],
                 "openable": True,
                 "container_joint": "fridge_fridge_door_joint",
                 "container_actuator": "act_fridge_door",
-                "open_val": 1.35,
+                "open_val": 2.10,
                 "closed_val": 0.0,
             },
             "Drawer": {
                 "body": "side_drawer",
                 "aabb": [-2.20, -1.60, -0.24, 0.24, 0.44, 0.69],
                 "surface_z": 0.472,
-                "dock_pose": [-1.05, 0.20, math.pi],
+                "dock_pose": [-1.28, 0.10, math.pi],
                 "placement_slots": [
                     [-1.60, 0.0, 0.474],
                 ],
@@ -671,6 +682,11 @@ def build_scene():
                 "open_val": 0.30,
                 "closed_val": 0.0,
             },
+        },
+        "obstacle_box": {
+            "body": "ObstacleBox",
+            "half_size": [0.22, 0.22, 0.275],
+            "default_pos": [2.55, -2.05, 0.275],
         },
         "objects": {
             name: {

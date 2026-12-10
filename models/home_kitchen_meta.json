@@ -28,7 +28,7 @@
       "surface_z": 0.75,
       "dock_pose": [
         -0.35,
-        1.05,
+        1.18,
         1.5707963267948966
       ],
       "placement_slots": [
@@ -67,23 +67,23 @@
       "surface_z": 0.75,
       "dock_pose": [
         0.0,
-        -0.35,
+        -0.52,
         -1.5707963267948966
       ],
       "placement_slots": [
         [
-          -0.1,
-          -1.15,
+          -0.05,
+          -1.0,
           0.752
         ],
         [
-          0.25,
-          -1.15,
+          0.28,
+          -1.0,
           0.752
         ],
         [
-          0.45,
-          -1.25,
+          0.55,
+          -1.0,
           0.752
         ]
       ],
@@ -105,8 +105,8 @@
       ],
       "surface_z": 0.75,
       "dock_pose": [
-        -1.05,
-        0.2,
+        -1.28,
+        0.1,
         3.141592653589793
       ],
       "placement_slots": [
@@ -132,21 +132,21 @@
       "aabb": [
         0.415,
         0.985,
-        1.6,
-        2.1,
+        1.52,
+        2.02,
         0.75,
         1.062
       ],
       "surface_z": 0.7866,
       "dock_pose": [
-        0.7,
-        1.05,
+        0.76,
+        1.17,
         1.5707963267948966
       ],
       "placement_slots": [
         [
           0.695,
-          1.837,
+          1.757,
           0.788
         ]
       ],
@@ -168,21 +168,21 @@
       ],
       "surface_z": 0.802,
       "dock_pose": [
-        2.05,
-        0.85,
+        2.02,
+        1.09,
         1.5707963267948966
       ],
       "placement_slots": [
         [
           2.21,
-          1.81,
+          1.65,
           0.804
         ]
       ],
       "openable": true,
       "container_joint": "fridge_fridge_door_joint",
       "container_actuator": "act_fridge_door",
-      "open_val": 1.35,
+      "open_val": 2.1,
       "closed_val": 0.0
     },
     "Drawer": {
@@ -197,8 +197,8 @@
       ],
       "surface_z": 0.472,
       "dock_pose": [
-        -1.05,
-        0.2,
+        -1.28,
+        0.1,
         3.141592653589793
       ],
       "placement_slots": [
@@ -214,6 +214,19 @@
       "open_val": 0.3,
       "closed_val": 0.0
     }
+  },
+  "obstacle_box": {
+    "body": "ObstacleBox",
+    "half_size": [
+      0.22,
+      0.22,
+      0.275
+    ],
+    "default_pos": [
+      2.55,
+      -2.05,
+      0.275
+    ]
   },
   "objects": {
     "GlassCup": {
@@ -249,7 +262,7 @@
       "bottom_offset": 0.001,
       "spawn_pos": [
         -1.08,
-        1.8,
+        1.68,
         0.753
       ],
       "initial_receptacle": "KitchenCounter",
@@ -262,7 +275,7 @@
       "bottom_offset": 0.066,
       "spawn_pos": [
         0.695,
-        1.837,
+        1.757,
         0.855
       ],
       "initial_receptacle": "Microwave",
@@ -275,7 +288,7 @@
       "bottom_offset": 0.146,
       "spawn_pos": [
         2.21,
-        1.81,
+        1.65,
         0.95
       ],
       "initial_receptacle": "Fridge",
@@ -288,7 +301,7 @@
       "bottom_offset": 0.076,
       "spawn_pos": [
         -0.38,
-        -1.2,
+        -1.02,
         0.828
       ],
       "initial_receptacle": "DiningTable",
