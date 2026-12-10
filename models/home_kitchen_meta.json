@@ -1,0 +1,298 @@
+{
+  "scene_xml": "models/home_kitchen.xml",
+  "room_bounds": [
+    -2.45,
+    3.1,
+    -2.5,
+    2.35
+  ],
+  "robot_spawn": {
+    "pos": [
+      0.0,
+      0.25,
+      0.793
+    ],
+    "yaw": 1.5707963267948966
+  },
+  "receptacles": {
+    "KitchenCounter": {
+      "body": "KitchenCounter",
+      "aabb": [
+        -1.4,
+        1.2,
+        1.5,
+        2.2,
+        0.0,
+        0.75
+      ],
+      "surface_z": 0.75,
+      "dock_pose": [
+        -0.35,
+        1.05,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -0.9,
+          1.66,
+          0.752
+        ],
+        [
+          -0.4,
+          1.66,
+          0.752
+        ],
+        [
+          0.1,
+          1.66,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "DiningTable": {
+      "body": "DiningTable",
+      "aabb": [
+        -0.75,
+        0.75,
+        -1.675,
+        -0.825,
+        0.0,
+        0.75
+      ],
+      "surface_z": 0.75,
+      "dock_pose": [
+        0.0,
+        -0.35,
+        -1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -0.1,
+          -1.15,
+          0.752
+        ],
+        [
+          0.25,
+          -1.15,
+          0.752
+        ],
+        [
+          0.45,
+          -1.25,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "SideCabinet": {
+      "body": "SideCabinet",
+      "aabb": [
+        -2.2,
+        -1.6,
+        -0.3,
+        0.7,
+        0.0,
+        0.75
+      ],
+      "surface_z": 0.75,
+      "dock_pose": [
+        -1.05,
+        0.2,
+        3.141592653589793
+      ],
+      "placement_slots": [
+        [
+          -1.85,
+          0.35,
+          0.752
+        ],
+        [
+          -1.85,
+          -0.05,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "Microwave": {
+      "body": "Microwave",
+      "aabb": [
+        0.415,
+        0.985,
+        1.6,
+        2.1,
+        0.75,
+        1.062
+      ],
+      "surface_z": 0.7866,
+      "dock_pose": [
+        0.7,
+        1.05,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          0.695,
+          1.837,
+          0.788
+        ]
+      ],
+      "openable": true,
+      "container_joint": "mw_microjoint",
+      "container_actuator": "act_mw_door",
+      "open_val": -1.35,
+      "closed_val": 0.0
+    },
+    "Fridge": {
+      "body": "Fridge",
+      "aabb": [
+        1.59,
+        2.51,
+        1.39,
+        2.25,
+        0.0,
+        1.892
+      ],
+      "surface_z": 0.802,
+      "dock_pose": [
+        2.05,
+        0.85,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          2.21,
+          1.81,
+          0.804
+        ]
+      ],
+      "openable": true,
+      "container_joint": "fridge_fridge_door_joint",
+      "container_actuator": "act_fridge_door",
+      "open_val": 1.35,
+      "closed_val": 0.0
+    },
+    "Drawer": {
+      "body": "side_drawer",
+      "aabb": [
+        -2.2,
+        -1.6,
+        -0.24,
+        0.24,
+        0.44,
+        0.69
+      ],
+      "surface_z": 0.472,
+      "dock_pose": [
+        -1.05,
+        0.2,
+        3.141592653589793
+      ],
+      "placement_slots": [
+        [
+          -1.6,
+          0.0,
+          0.474
+        ]
+      ],
+      "openable": true,
+      "container_joint": "side_drawer_joint",
+      "container_actuator": "act_side_drawer",
+      "open_val": 0.3,
+      "closed_val": 0.0
+    }
+  },
+  "objects": {
+    "GlassCup": {
+      "body": "obj_GlassCup",
+      "joint": "jnt_obj_GlassCup",
+      "weld": "weld_obj_GlassCup",
+      "bottom_offset": 0.076,
+      "spawn_pos": [
+        -0.65,
+        1.66,
+        0.828
+      ],
+      "initial_receptacle": "KitchenCounter",
+      "pickupable": true
+    },
+    "Jar": {
+      "body": "obj_Jar",
+      "joint": "jnt_obj_Jar",
+      "weld": "weld_obj_Jar",
+      "bottom_offset": 0.113,
+      "spawn_pos": [
+        -0.15,
+        1.66,
+        0.865
+      ],
+      "initial_receptacle": "KitchenCounter",
+      "pickupable": true
+    },
+    "Kettle": {
+      "body": "obj_Kettle",
+      "joint": "jnt_obj_Kettle",
+      "weld": "weld_obj_Kettle",
+      "bottom_offset": 0.001,
+      "spawn_pos": [
+        -1.08,
+        1.8,
+        0.753
+      ],
+      "initial_receptacle": "KitchenCounter",
+      "pickupable": true
+    },
+    "HoneyBottle": {
+      "body": "obj_HoneyBottle",
+      "joint": "jnt_obj_HoneyBottle",
+      "weld": "weld_obj_HoneyBottle",
+      "bottom_offset": 0.066,
+      "spawn_pos": [
+        0.695,
+        1.837,
+        0.855
+      ],
+      "initial_receptacle": "Microwave",
+      "pickupable": true
+    },
+    "Juice": {
+      "body": "obj_Juice",
+      "joint": "jnt_obj_Juice",
+      "weld": "weld_obj_Juice",
+      "bottom_offset": 0.146,
+      "spawn_pos": [
+        2.21,
+        1.81,
+        0.95
+      ],
+      "initial_receptacle": "Fridge",
+      "pickupable": true
+    },
+    "FruitBowl": {
+      "body": "obj_FruitBowl",
+      "joint": "jnt_obj_FruitBowl",
+      "weld": "weld_obj_FruitBowl",
+      "bottom_offset": 0.076,
+      "spawn_pos": [
+        -0.38,
+        -1.2,
+        0.828
+      ],
+      "initial_receptacle": "DiningTable",
+      "pickupable": true
+    }
+  }
+}

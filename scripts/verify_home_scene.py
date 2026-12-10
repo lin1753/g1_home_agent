@@ -1,0 +1,310 @@
+#!/usr/bin/env python
+"""verify_home_scene.py — 居家厨房场景编译、物理稳定、容器开合与视觉渲染验证。"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from sim.common import ASSETS, MODELS, OUT, assert_layout, render_offscreen, save_png  # noqa: E402
+
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import yaml  # noqa: E402
+
+SCENE_XML = os.path.join(MODELS, "home_kitchen.xml")
+SCENE_META = os.path.join(MODELS, "home_kitchen_meta.json")
+POLICY_PT = os.path.join(ASSETS, "policy/motion.pt")
+POLICY_CFG = os.path.join(ASSETS, "policy/g1.yaml")
+LEG_ORDER_JSON = os.path.join(ASSETS, "policy/g1_12dof_joint_order.json")
+VERIFY_OUT = os.path.join(OUT, "scene_verify")
+
+
+def load_policy_cfg():
+    with open(POLICY_CFG, "r", encoding="utf-8") as f:
+        c = yaml.safe_load(f)
+    return {
+        k: (np.array(v, dtype=np.float32) if isinstance(v, list) else v)
+        for k, v in c.items()
+    }
+
+
+def get_gravity_orientation(quat):
+    qw, qx, qy, qz = quat
+    return np.array([
+        2 * (-qz * qx + qw * qy),
+        -2 * (qz * qy + qw * qx),
+        1 - 2 * (qw * qw + qz * qz),
+    ], dtype=np.float32)
+
+
+def g1_pose_stats(d):
+    h = float(d.qpos[2])
+    w, x, y, z = d.qpos[3:7]
+    roll = float(np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)))
+    pitch = float(np.arcsin(np.clip(2 * (w * y - z * x), -1.0, 1.0)))
+    return h, roll, pitch, (h > 0.55 and abs(roll) < 0.5 and abs(pitch) < 0.5)
+
+
+def test_layout_and_groups():
+    m = mujoco.MjModel.from_xml_path(SCENE_XML)
+    with open(SCENE_META, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+    with open(LEG_ORDER_JSON, "r", encoding="utf-8") as f:
+        leg_names = json.load(f)
+
+    body_names = ["pelvis", "R_hand_base_link", "L_hand_base_link"]
+    joint_names = list(leg_names) + ["floating_base_joint"]
+    act_names = list(leg_names)
+    weld_names = []
+
+    for rec in meta["receptacles"].values():
+        body_names.append(rec["body"])
+        if rec["openable"]:
+            joint_names.append(rec["container_joint"])
+            act_names.append(rec["container_actuator"])
+
+    for obj in meta["objects"].values():
+        body_names.append(obj["body"])
+        joint_names.append(obj["joint"])
+        weld_names.append(obj["weld"])
+
+    assert_layout(
+        m,
+        joint_names=joint_names,
+        body_names=body_names,
+        actuator_names=act_names,
+        site_names=["left_palm_site", "left_grasp_site", "right_palm_site", "right_grasp_site"],
+        weld_names=weld_names,
+        label="home_kitchen",
+    )
+
+    bad_vis = []
+    bad_col = []
+    for g in range(m.ngeom):
+        grp = int(m.geom_group[g])
+        ct = int(m.geom_contype[g])
+        ca = int(m.geom_conaffinity[g])
+        gname = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom_{g}"
+        if ct == 0 and ca == 0:
+            if grp != 2:
+                bad_vis.append((gname, grp, ct, ca))
+        else:
+            if grp != 3:
+                bad_col.append((gname, grp, ct, ca))
+    assert not bad_vis, f"存在非 group=2 的视觉/零碰撞 geom: {bad_vis[:5]}"
+    assert not bad_col, f"存在非 group=3 的碰撞 geom: {bad_col[:5]}"
+
+    out = {"nq": int(m.nq), "nv": int(m.nv), "nu": int(m.nu), "ngeom": int(m.ngeom), "group_check": "PASS"}
+    print(f"[T1] layout & geom groups OK: {out}")
+    return m, meta, leg_names, out
+
+
+def _setup_controller(m, leg_names, cfg):
+    leg_aid = {}
+    jadr = {}
+    for k, n in enumerate(leg_names):
+        j = m.joint(n)
+        jadr[n] = (int(j.qposadr[0]), int(j.dofadr[0]))
+        aid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n)
+        kp, kd = float(cfg["kps"][k]), float(cfg["kds"][k])
+        m.actuator_gainprm[aid][0] = kp
+        m.actuator_biasprm[aid][1] = -kp
+        m.actuator_biasprm[aid][2] = -kd
+        leg_aid[n] = aid
+    return leg_aid, jadr
+
+
+def _step_sim(m, d, policy, cfg, leg_names, leg_aid, jadr, state, duration, ctrl_override_fn=None):
+    dt = float(cfg["simulation_dt"])
+    dec = int(cfg["control_decimation"])
+    da12 = cfg["default_angles"]
+    n_steps = int(round(duration / dt))
+
+    min_h = float(d.qpos[2])
+    max_tilt = 0.0
+    stable_all = True
+
+    for step in range(n_steps):
+        t = step * dt
+        ctrl = state["base_ctrl"].copy()
+        for n in leg_names:
+            ctrl[leg_aid[n]] = state["leg_tgt"][n]
+        if ctrl_override_fn is not None:
+            for aid, val in ctrl_override_fn(t).items():
+                ctrl[aid] = val
+        d.ctrl[:] = ctrl
+        mujoco.mj_step(m, d)
+
+        h, roll, pitch, ok = g1_pose_stats(d)
+        min_h = min(min_h, h)
+        max_tilt = max(max_tilt, abs(roll), abs(pitch))
+        if not ok:
+            stable_all = False
+
+        state["step_idx"] += 1
+        if state["step_idx"] % dec == 0:
+            qj = np.array([d.qpos[jadr[n][0]] for n in leg_names], dtype=np.float32)
+            dqj = np.array([d.qvel[jadr[n][1]] for n in leg_names], dtype=np.float32)
+            obs = np.zeros(47, dtype=np.float32)
+            obs[:3] = d.qvel[3:6] * cfg["ang_vel_scale"]
+            obs[3:6] = get_gravity_orientation(d.qpos[3:7])
+            obs[6:9] = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+            obs[9:21] = (qj - da12) * cfg["dof_pos_scale"]
+            obs[21:33] = dqj * cfg["dof_vel_scale"]
+            obs[33:45] = state["action"]
+            phase = (state["step_idx"] * dt) % 0.8 / 0.8
+            obs[45:47] = np.array([np.sin(2 * np.pi * phase), np.cos(2 * np.pi * phase)],
+                                  dtype=np.float32)
+            with torch.no_grad():
+                a = policy(torch.from_numpy(obs).unsqueeze(0))
+            state["action"] = a.detach().numpy().squeeze()
+            for k, n in enumerate(leg_names):
+                state["leg_tgt"][n] = float(state["action"][k] * cfg["action_scale"] + da12[k])
+
+    return {"stable": stable_all, "min_h": round(min_h, 4), "max_tilt_rad": round(max_tilt, 4)}
+
+
+def main():
+    os.makedirs(VERIFY_OUT, exist_ok=True)
+    torch.set_num_threads(4)
+
+    m, meta, leg_names, t1 = test_layout_and_groups()
+    cfg = load_policy_cfg()
+    m.opt.timestep = float(cfg["simulation_dt"])
+    d = mujoco.MjData(m)
+    policy = torch.jit.load(POLICY_PT)
+    policy.eval()
+
+    leg_aid, jadr = _setup_controller(m, leg_names, cfg)
+    mujoco.mj_resetDataKeyframe(m, d, 0)
+    mujoco.mj_forward(m, d)
+
+    state = {
+        "base_ctrl": d.ctrl.copy(),
+        "action": np.zeros(12, dtype=np.float32),
+        "leg_tgt": {n: float(cfg["default_angles"][k]) for k, n in enumerate(leg_names)},
+        "step_idx": 0,
+    }
+
+    # 记录物体初始位姿
+    obj_init = {}
+    for oname, oinfo in meta["objects"].items():
+        qa = int(m.joint(oinfo["joint"]).qposadr[0])
+        obj_init[oname] = d.qpos[qa:qa + 3].copy()
+
+    # T2: 3.0s 闭门物理沉降 + G1 站立
+    t2_g1 = _step_sim(m, d, policy, cfg, leg_names, leg_aid, jadr, state, 3.0)
+    assert t2_g1["stable"], f"T2 G1 站立失稳: {t2_g1}"
+
+    t2_objs = {}
+    for oname, oinfo in meta["objects"].items():
+        j = m.joint(oinfo["joint"])
+        qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+        pos = d.qpos[qa:qa + 3].copy()
+        vel = float(np.linalg.norm(d.qvel[va:va + 3]))
+        assert not np.isnan(pos).any(), f"{oname} pos NaN"
+        dxy = float(np.linalg.norm(pos[:2] - obj_init[oname][:2]))
+        dz = float(abs(pos[2] - obj_init[oname][2]))
+        t2_objs[oname] = {"dxy": round(dxy, 5), "dz": round(dz, 5), "vel": round(vel, 5)}
+        assert dz < 0.03 and dxy < 0.05 and vel < 0.2, f"T2 物体未停稳 {oname}: {t2_objs[oname]}"
+
+    p_ov_closed = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [0.25, 0.30, 0.75], "distance": 4.2, "azimuth": 65, "elevation": -26},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "overview_closed.png"),
+    )
+    p_cnt_closed = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [-0.25, 1.75, 0.85], "distance": 1.65, "azimuth": 95, "elevation": -20},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "counter_closeup.png"),
+    )
+    print(f"[T2] 3.0s closed settle OK: G1={t2_g1}, objs={t2_objs}")
+
+    # T3: 3.0s 打开 Microwave (-1.35), Fridge (+1.35), Drawer (+0.30)
+    aid_mw = m.actuator("act_mw_door").id
+    aid_fr = m.actuator("act_fridge_door").id
+    aid_dr = m.actuator("act_side_drawer").id
+
+    def _open_ctrl(t):
+        s = float(np.clip(t / 1.5, 0.0, 1.0))
+        return {
+            aid_mw: -1.35 * s,
+            aid_fr: 1.35 * s,
+            aid_dr: 0.30 * s,
+        }
+
+    t3_g1 = _step_sim(m, d, policy, cfg, leg_names, leg_aid, jadr, state, 3.0, ctrl_override_fn=_open_ctrl)
+    assert t3_g1["stable"], f"T3 G1 站立失稳: {t3_g1}"
+
+    q_mw = float(d.qpos[int(m.joint("mw_microjoint").qposadr[0])])
+    q_fr = float(d.qpos[int(m.joint("fridge_fridge_door_joint").qposadr[0])])
+    q_dr = float(d.qpos[int(m.joint("side_drawer_joint").qposadr[0])])
+    assert q_mw < -1.15, f"Microwave 门开度不足: {q_mw:.3f}"
+    assert q_fr > 1.15, f"Fridge 门开度不足: {q_fr:.3f}"
+    assert q_dr > 0.25, f"Drawer 抽出不足: {q_dr:.3f}"
+
+    t3_objs = {}
+    for oname in ("HoneyBottle", "Juice"):
+        j = m.joint(meta["objects"][oname]["joint"])
+        qa = int(j.qposadr[0])
+        pos = d.qpos[qa:qa + 3].copy()
+        dxy = float(np.linalg.norm(pos[:2] - obj_init[oname][:2]))
+        dz = float(abs(pos[2] - obj_init[oname][2]))
+        t3_objs[oname] = {"dxy": round(dxy, 5), "dz": round(dz, 5)}
+        assert dz < 0.03 and dxy < 0.05, f"T3 开门碰倒/移动了内部物体 {oname}: {t3_objs[oname]}"
+
+    p_ov_open = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [0.25, 0.30, 0.75], "distance": 4.2, "azimuth": 65, "elevation": -26},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "overview_open.png"),
+    )
+    p_fr_open = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [2.18, 1.75, 0.95], "distance": 1.45, "azimuth": 88, "elevation": -12},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "fridge_closeup.png"),
+    )
+    p_mw_open = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [0.70, 1.80, 0.90], "distance": 1.05, "azimuth": 115, "elevation": -16},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "microwave_closeup.png"),
+    )
+
+    results = {
+        "test1_layout": t1,
+        "test2_closed_settle": {"g1": t2_g1, "objects": t2_objs},
+        "test3_open_containers": {
+            "g1": t3_g1,
+            "joints": {
+                "mw_microjoint_rad": round(q_mw, 4),
+                "fridge_fridge_door_joint_rad": round(q_fr, 4),
+                "side_drawer_joint_m": round(q_dr, 4),
+            },
+            "internal_objects": t3_objs,
+        },
+        "renders": [p_ov_closed, p_cnt_closed, p_ov_open, p_fr_open, p_mw_open],
+    }
+    res_path = os.path.join(VERIFY_OUT, "results.json")
+    with open(res_path, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
+    print(f"[T3] open containers OK: joints={results['test3_open_containers']['joints']}, objs={t3_objs}")
+    print(f"ALL SCENE VERIFICATION PASSED -> {res_path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+# Python
+.venv*/
+__pycache__/
+*.pyc
+
+# Staged binary assets (reproduced by scripts/stage_assets.py)
+assets/
+
+# Outputs (renders, videos, logs, evaluation traces)
+outputs/
+
+# MuJoCo artifacts
+MUJOCO_LOG.TXT

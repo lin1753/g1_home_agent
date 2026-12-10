@@ -1,0 +1,1059 @@
+<mujoco model="g1_home_kitchen">
+  <compiler angle="radian" meshdir="../assets" texturedir="../assets" />
+  <option integrator="implicitfast" timestep="0.002" />
+  <visual>
+    <global offwidth="1280" offheight="960" />
+  </visual>
+  <default>
+    <default class="g1">
+      <site rgba="1 0 0 1" size="0.01" group="5" />
+      <joint armature="0.01" frictionloss="0.3" />
+      <position kp="500" dampratio="1" inheritrange="1" />
+      <default class="visual">
+        <geom group="2" type="mesh" contype="0" conaffinity="0" density="0" material="metal" />
+      </default>
+      <default class="collision">
+        <geom group="3" type="mesh" />
+        <default class="foot">
+          <geom type="sphere" size="0.005" priority="1" friction="0.6" condim="3" />
+        </default>
+      </default>
+      <default class="inspire_hand">
+        <joint armature="0.002" damping="0.05" frictionloss="0.01" />
+        <position kp="12" kv="0.5" inheritrange="1" forcerange="-1.5 1.5" />
+        <default class="inspire_visual">
+          <geom group="2" type="mesh" contype="0" conaffinity="0" density="0" material="inspire_white" />
+        </default>
+        <default class="inspire_collision">
+          <geom group="3" type="mesh" contype="2" conaffinity="1" />
+        </default>
+      </default>
+    </default>
+  </default>
+  <asset>
+    <material name="black" rgba="0.2 0.2 0.2 1" />
+    <material name="metal" rgba="0.7 0.7 0.7 1" />
+    <material name="inspire_white" rgba="0.88 0.88 0.90 1" />
+    <mesh file="g1/menagerie/pelvis.STL" />
+    <mesh file="g1/menagerie/pelvis_contour_link.STL" />
+    <mesh file="g1/menagerie/left_hip_pitch_link.STL" />
+    <mesh file="g1/menagerie/left_hip_roll_link.STL" />
+    <mesh file="g1/menagerie/left_hip_yaw_link.STL" />
+    <mesh file="g1/menagerie/left_knee_link.STL" />
+    <mesh file="g1/menagerie/left_ankle_pitch_link.STL" />
+    <mesh file="g1/menagerie/left_ankle_roll_link.STL" />
+    <mesh file="g1/menagerie/right_hip_pitch_link.STL" />
+    <mesh file="g1/menagerie/right_hip_roll_link.STL" />
+    <mesh file="g1/menagerie/right_hip_yaw_link.STL" />
+    <mesh file="g1/menagerie/right_knee_link.STL" />
+    <mesh file="g1/menagerie/right_ankle_pitch_link.STL" />
+    <mesh file="g1/menagerie/right_ankle_roll_link.STL" />
+    <mesh name="waist_yaw_link" file="g1/menagerie/waist_yaw_link_rev_1_0.STL" />
+    <mesh name="waist_roll_link" file="g1/menagerie/waist_roll_link_rev_1_0.STL" />
+    <mesh name="torso_link" file="g1/menagerie/torso_link_rev_1_0.STL" />
+    <mesh file="g1/menagerie/logo_link.STL" />
+    <mesh file="g1/menagerie/head_link.STL" />
+    <mesh file="g1/menagerie/left_shoulder_pitch_link.STL" />
+    <mesh file="g1/menagerie/left_shoulder_roll_link.STL" />
+    <mesh file="g1/menagerie/left_shoulder_yaw_link.STL" />
+    <mesh file="g1/menagerie/left_elbow_link.STL" />
+    <mesh file="g1/menagerie/left_wrist_roll_link.STL" />
+    <mesh file="g1/menagerie/left_wrist_pitch_link.STL" />
+    <mesh file="g1/menagerie/left_wrist_yaw_link.STL" />
+    <mesh file="g1/menagerie/right_shoulder_pitch_link.STL" />
+    <mesh file="g1/menagerie/right_shoulder_roll_link.STL" />
+    <mesh file="g1/menagerie/right_shoulder_yaw_link.STL" />
+    <mesh file="g1/menagerie/right_elbow_link.STL" />
+    <mesh file="g1/menagerie/right_wrist_roll_link.STL" />
+    <mesh file="g1/menagerie/right_wrist_pitch_link.STL" />
+    <mesh file="g1/menagerie/right_wrist_yaw_link.STL" />
+    <mesh name="L_hand_base_link" file="g1/inspire_dfq/L_hand_base_link.STL" />
+    <mesh name="Link11_L" file="g1/inspire_dfq/Link11_L.STL" />
+    <mesh name="Link11_R" file="g1/inspire_dfq/Link11_R.STL" />
+    <mesh name="Link12_L" file="g1/inspire_dfq/Link12_L.STL" />
+    <mesh name="Link12_R" file="g1/inspire_dfq/Link12_R.STL" />
+    <mesh name="Link13_L" file="g1/inspire_dfq/Link13_L.STL" />
+    <mesh name="Link13_R" file="g1/inspire_dfq/Link13_R.STL" />
+    <mesh name="Link14_L" file="g1/inspire_dfq/Link14_L.STL" />
+    <mesh name="Link14_R" file="g1/inspire_dfq/Link14_R.STL" />
+    <mesh name="Link15_L" file="g1/inspire_dfq/Link15_L.STL" />
+    <mesh name="Link15_R" file="g1/inspire_dfq/Link15_R.STL" />
+    <mesh name="Link16_L" file="g1/inspire_dfq/Link16_L.STL" />
+    <mesh name="Link16_R" file="g1/inspire_dfq/Link16_R.STL" />
+    <mesh name="Link17_L" file="g1/inspire_dfq/Link17_L.STL" />
+    <mesh name="Link17_R" file="g1/inspire_dfq/Link17_R.STL" />
+    <mesh name="Link18_L" file="g1/inspire_dfq/Link18_L.STL" />
+    <mesh name="Link18_R" file="g1/inspire_dfq/Link18_R.STL" />
+    <mesh name="Link19_L" file="g1/inspire_dfq/Link19_L.STL" />
+    <mesh name="Link19_R" file="g1/inspire_dfq/Link19_R.STL" />
+    <mesh name="Link20_L" file="g1/inspire_dfq/Link20_L.STL" />
+    <mesh name="Link20_R" file="g1/inspire_dfq/Link20_R.STL" />
+    <mesh name="Link21_L" file="g1/inspire_dfq/Link21_L.STL" />
+    <mesh name="Link21_R" file="g1/inspire_dfq/Link21_R.STL" />
+    <mesh name="Link22_L" file="g1/inspire_dfq/Link22_L.STL" />
+    <mesh name="Link22_R" file="g1/inspire_dfq/Link22_R.STL" />
+    <mesh name="R_hand_base_link" file="g1/inspire_dfq/R_hand_base_link.STL" />
+    <texture name="tex_floor" type="2d" file="textures/light_wood_parquet.png" />
+    <material name="mat_floor" texture="tex_floor" texrepeat="8 8" specular="0.15" shininess="0.1" />
+    <texture name="tex_wood_table" type="2d" file="textures/light_wood_planks.png" />
+    <material name="mat_wood_table" texture="tex_wood_table" texrepeat="2 2" specular="0.2" shininess="0.2" />
+    <material name="mat_wall" rgba="0.92 0.90 0.86 1" specular="0.05" />
+    <material name="mat_counter_base" rgba="0.32 0.36 0.40 1" specular="0.2" />
+    <material name="mat_counter_top" rgba="0.86 0.85 0.82 1" specular="0.3" shininess="0.3" />
+    <material name="mat_dark_metal" rgba="0.18 0.19 0.21 1" specular="0.5" />
+    <material name="mat_drawer_wood" rgba="0.68 0.52 0.36 1" specular="0.2" />
+    <mesh file="fixtures/Microwave011/visuals/door.obj" name="mw_door_vis" />
+    <mesh file="fixtures/Microwave011/visuals/door_Clear.obj" name="mw_door_Clear_vis" />
+    <mesh file="fixtures/Microwave011/visuals/Body001.obj" name="mw_Body001_vis" />
+    <mesh file="fixtures/Microwave011/visuals/Disc001.obj" name="mw_Disc001_vis" />
+    <texture file="fixtures/Microwave011/visuals/T_BC001.png" name="mw_Body001_material" type="2d" />
+    <material name="mw_Body001_material" rgba="1 1 1 1.0" texture="mw_Body001_material" shininess="0.4472135901451111" specular="0.5" />
+    <texture file="fixtures/Microwave011/visuals/T_BC001.png" name="mw_door_material" type="2d" />
+    <material name="mw_door_material" rgba="1 1 1 1.0" texture="mw_door_material" shininess="0.4472135901451111" specular="0.5" />
+    <material name="mw_door_Clear_material" rgba="0.15626506507396698 0.15626506507396698 0.15626506507396698 0.699999988079071" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <texture file="fixtures/Microwave011/visuals/T_BC001.png" name="mw_Disc001_material" type="2d" />
+    <material name="mw_Disc001_material" rgba="1 1 1 1.0" texture="mw_Disc001_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <mesh file="fixtures/Refrigerator031/visuals/freezer_door.obj" name="fridge_freezer_door_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/freezer_drawer0.obj" name="fridge_freezer_drawer0_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/freezer_drawer1.obj" name="fridge_freezer_drawer1_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/fridge_door.obj" name="fridge_fridge_door_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/fridge_door_Clear.obj" name="fridge_fridge_door_Clear_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/fridge_drawer0.obj" name="fridge_fridge_drawer0_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/fridge_drawer1.obj" name="fridge_fridge_drawer1_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/Body001.obj" name="fridge_Body001_vis" />
+    <mesh file="fixtures/Refrigerator031/visuals/Body001_Clear.obj" name="fridge_Body001_Clear_vis" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_Body001_material" type="2d" />
+    <material name="fridge_Body001_material" rgba="1 1 1 1.0" texture="fridge_Body001_material" shininess="0.141486167907715" specular="1" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_freezer_door_material" type="2d" />
+    <material name="fridge_freezer_door_material" rgba="1 1 1 1.0" texture="fridge_freezer_door_material" shininess="0.141486167907715" specular="1" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_freezer_drawer0_material" type="2d" />
+    <material name="fridge_freezer_drawer0_material" rgba="1 1 1 1.0" texture="fridge_freezer_drawer0_material" shininess="0.6141486167907715" specular="0.3103448502657381" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_freezer_drawer1_material" type="2d" />
+    <material name="fridge_freezer_drawer1_material" rgba="1 1 1 1.0" texture="fridge_freezer_drawer1_material" shininess="0.6141486167907715" specular="0.3103448502657381" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_fridge_door_material" type="2d" />
+    <material name="fridge_fridge_door_material" rgba="1 1 1 1.0" texture="fridge_fridge_door_material" shininess="0.141486167907715" specular="1" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_fridge_door_Clear_material" type="2d" />
+    <material name="fridge_fridge_door_Clear_material" rgba="1 1 1 0.699999988079071" texture="fridge_fridge_door_Clear_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_fridge_drawer0_material" type="2d" />
+    <material name="fridge_fridge_drawer0_material" rgba="1 1 1 0.699999988079071" texture="fridge_fridge_drawer0_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_fridge_drawer1_material" type="2d" />
+    <material name="fridge_fridge_drawer1_material" rgba="1 1 1 0.699999988079071" texture="fridge_fridge_drawer1_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <texture file="fixtures/Refrigerator031/visuals/T_BC001.png" name="fridge_Body001_Clear_material" type="2d" />
+    <material name="fridge_Body001_Clear_material" rgba="1 1 1 0.699999988079071" texture="fridge_Body001_Clear_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <mesh file="objects/GlassCup002/visual/Clear.obj" name="cup_GlassCup002_Clear_vis" />
+    <texture file="objects/GlassCup002/visual/T_BC001.png" name="cup_GlassCup002_Clear_material" type="2d" />
+    <material name="cup_GlassCup002_Clear_material" texture="cup_GlassCup002_Clear_material" shininess="0.5" specular="0.3103448502657381" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_0.obj" name="cup_GlassCup002_collision_mesh_0" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_1.obj" name="cup_GlassCup002_collision_mesh_1" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_2.obj" name="cup_GlassCup002_collision_mesh_2" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_3.obj" name="cup_GlassCup002_collision_mesh_3" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_4.obj" name="cup_GlassCup002_collision_mesh_4" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_5.obj" name="cup_GlassCup002_collision_mesh_5" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_6.obj" name="cup_GlassCup002_collision_mesh_6" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_7.obj" name="cup_GlassCup002_collision_mesh_7" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_8.obj" name="cup_GlassCup002_collision_mesh_8" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_9.obj" name="cup_GlassCup002_collision_mesh_9" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_10.obj" name="cup_GlassCup002_collision_mesh_10" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_11.obj" name="cup_GlassCup002_collision_mesh_11" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_12.obj" name="cup_GlassCup002_collision_mesh_12" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_13.obj" name="cup_GlassCup002_collision_mesh_13" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_14.obj" name="cup_GlassCup002_collision_mesh_14" />
+    <mesh file="objects/GlassCup002/collision/collision_mesh_collision_15.obj" name="cup_GlassCup002_collision_mesh_15" />
+    <mesh file="objects/Jar002/visual/Clear.obj" name="jar_Jar002_Clear_vis" />
+    <mesh file="objects/Jar002/visual/Prop.obj" name="jar_Jar002_Prop_vis" />
+    <material name="jar_Jar002_Clear_material" rgba="0.27058786153793335 0.27058786153793335 0.27058786153793335 0.2" shininess="0.5" specular="0.3103448502657381" />
+    <texture file="objects/Jar002/visual/T_BC001.png" name="jar_Jar002_Prop_material" type="2d" />
+    <material name="jar_Jar002_Prop_material" rgba="1 1 1 1.0" texture="jar_Jar002_Prop_material" shininess="0.5" specular="0.3103448502657381" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_0.obj" name="jar_Jar002_collision_mesh_0" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_1.obj" name="jar_Jar002_collision_mesh_1" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_2.obj" name="jar_Jar002_collision_mesh_2" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_3.obj" name="jar_Jar002_collision_mesh_3" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_4.obj" name="jar_Jar002_collision_mesh_4" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_5.obj" name="jar_Jar002_collision_mesh_5" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_6.obj" name="jar_Jar002_collision_mesh_6" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_7.obj" name="jar_Jar002_collision_mesh_7" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_8.obj" name="jar_Jar002_collision_mesh_8" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_9.obj" name="jar_Jar002_collision_mesh_9" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_10.obj" name="jar_Jar002_collision_mesh_10" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_11.obj" name="jar_Jar002_collision_mesh_11" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_12.obj" name="jar_Jar002_collision_mesh_12" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_13.obj" name="jar_Jar002_collision_mesh_13" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_14.obj" name="jar_Jar002_collision_mesh_14" />
+    <mesh file="objects/Jar002/collision/collision_mesh_collision_15.obj" name="jar_Jar002_collision_mesh_15" />
+    <mesh file="objects/Kettle001/visual/Kettle001.obj" name="kettle_Kettle001_vis" />
+    <texture file="objects/Kettle001/visual/T_Kettle001_BC001.png" name="kettle_Kettle001_material" type="2d" />
+    <material name="kettle_Kettle001_material" rgba="1 1 1 1.0" texture="kettle_Kettle001_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_8_0.obj" name="kettle_Kettle001_collision_8_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_9_0.obj" name="kettle_Kettle001_collision_9_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_11_0.obj" name="kettle_Kettle001_collision_11_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_10_0.obj" name="kettle_Kettle001_collision_10_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_12_0.obj" name="kettle_Kettle001_collision_12_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_13_0.obj" name="kettle_Kettle001_collision_13_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_17_0.obj" name="kettle_Kettle001_collision_17_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_16_0.obj" name="kettle_Kettle001_collision_16_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_14_0.obj" name="kettle_Kettle001_collision_14_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_15_0.obj" name="kettle_Kettle001_collision_15_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_18_0.obj" name="kettle_Kettle001_collision_18_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_19_0.obj" name="kettle_Kettle001_collision_19_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_22_0.obj" name="kettle_Kettle001_collision_22_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_23_0.obj" name="kettle_Kettle001_collision_23_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_21_0.obj" name="kettle_Kettle001_collision_21_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_20_0.obj" name="kettle_Kettle001_collision_20_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_2_0.obj" name="kettle_Kettle001_collision_2_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_3_0.obj" name="kettle_Kettle001_collision_3_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_1_0.obj" name="kettle_Kettle001_collision_1_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_0_0.obj" name="kettle_Kettle001_collision_0_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_4_0.obj" name="kettle_Kettle001_collision_4_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_5_0.obj" name="kettle_Kettle001_collision_5_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_7_0.obj" name="kettle_Kettle001_collision_7_0" />
+    <mesh file="objects/Kettle001/collision/Kettle001_collision_6_0.obj" name="kettle_Kettle001_collision_6_0" />
+    <mesh file="objects/HoneyBottle001/visual/HoneyBottle001.obj" name="honey_HoneyBottle001_vis" />
+    <mesh file="objects/HoneyBottle001/visual/Clear.obj" name="honey_HoneyBottle001_Clear_vis" />
+    <mesh file="objects/HoneyBottle001/visual/Prop.obj" name="honey_HoneyBottle001_Prop_vis" />
+    <texture file="objects/HoneyBottle001/visual/T_BC001.png" name="honey_HoneyBottle001_material" type="2d" />
+    <material name="honey_HoneyBottle001_material" rgba="1 1 1 1.0" texture="honey_HoneyBottle001_material" shininess="0.1" specular="0.8" />
+    <material name="honey_HoneyBottle001_Clear_material" rgba="0.43037980794906616 0.43037980794906616 0.43037980794906616 0.20000000298023224" shininess="0.1" specular="1" />
+    <texture file="objects/HoneyBottle001/visual/T_BC001.png" name="honey_HoneyBottle001_Prop_material" type="2d" />
+    <material name="honey_HoneyBottle001_Prop_material" rgba="1 1 1 0.75" texture="honey_HoneyBottle001_Prop_material" shininess="0.1" specular="1" />
+    <mesh file="objects/HoneyBottle001/collision/collision_mesh_collision_0.obj" name="honey_HoneyBottle001_collision_mesh_0" />
+    <mesh file="objects/Juice001/visual/Juice001.obj" name="juice_Juice001_vis" />
+    <mesh file="objects/Juice001/visual/Clear.obj" name="juice_Juice001_Clear_vis" />
+    <mesh file="objects/Juice001/visual/Lid.obj" name="juice_Juice001_Lid_vis" />
+    <texture file="objects/Juice001/visual/T_BC001.png" name="juice_Juice001_material" type="2d" />
+    <material name="juice_Juice001_material" rgba="1 1 1 1.0" texture="juice_Juice001_material" shininess="0.5" specular="0.3103448502657381" />
+    <material name="juice_Juice001_Clear_material" rgba="0.4793359339237213 0.4793359339237213 0.4793359339237213 0.20000000298023224" shininess="0.5" specular="0.3103448502657381" />
+    <texture file="objects/Juice001/visual/T_BC001.png" name="juice_Juice001_Lid_material" type="2d" />
+    <material name="juice_Juice001_Lid_material" rgba="1 1 1 1.0" texture="juice_Juice001_Lid_material" shininess="0.1" specular="6" />
+    <mesh file="objects/Juice001/collision/collision_mesh_collision_0.obj" name="juice_Juice001_collision_mesh_0" />
+    <mesh file="objects/FruitBowl001/visual/FruitBowl001.obj" name="bowl_FruitBowl001_vis" />
+    <mesh file="objects/FruitBowl001/visual/Prop.obj" name="bowl_FruitBowl001_Prop_vis" />
+    <texture file="objects/FruitBowl001/visual/T_BC001.png" name="bowl_FruitBowl001_material" type="2d" />
+    <material name="bowl_FruitBowl001_material" rgba="1 1 1 1.0" texture="bowl_FruitBowl001_material" shininess="0.4472135901451111" specular="0.1" />
+    <texture file="objects/FruitBowl001/visual/T_BC001.png" name="bowl_FruitBowl001_Prop_material" type="2d" />
+    <material name="bowl_FruitBowl001_Prop_material" rgba="1 1 1 1.0" texture="bowl_FruitBowl001_Prop_material" shininess="0.4472135901451111" specular="0.05" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_0.obj" name="bowl_FruitBowl001_collision_mesh_0" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_1.obj" name="bowl_FruitBowl001_collision_mesh_1" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_2.obj" name="bowl_FruitBowl001_collision_mesh_2" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_3.obj" name="bowl_FruitBowl001_collision_mesh_3" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_4.obj" name="bowl_FruitBowl001_collision_mesh_4" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_5.obj" name="bowl_FruitBowl001_collision_mesh_5" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_6.obj" name="bowl_FruitBowl001_collision_mesh_6" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_7.obj" name="bowl_FruitBowl001_collision_mesh_7" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_8.obj" name="bowl_FruitBowl001_collision_mesh_8" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_9.obj" name="bowl_FruitBowl001_collision_mesh_9" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_10.obj" name="bowl_FruitBowl001_collision_mesh_10" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_11.obj" name="bowl_FruitBowl001_collision_mesh_11" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_12.obj" name="bowl_FruitBowl001_collision_mesh_12" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_13.obj" name="bowl_FruitBowl001_collision_mesh_13" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_14.obj" name="bowl_FruitBowl001_collision_mesh_14" />
+    <mesh file="objects/FruitBowl001/collision/collision_mesh_collision_15.obj" name="bowl_FruitBowl001_collision_mesh_15" />
+  </asset>
+  <worldbody>
+    <body name="pelvis" pos="0 0.25 0.793" childclass="g1" quat="0.70710678 0 0 0.70710678">
+      <inertial pos="0 0 -0.07605" quat="1 0 -0.000399148 0" mass="3.813" diaginertia="0.010549 0.0093089 0.0079184" />
+      <freejoint name="floating_base_joint" />
+      <geom class="visual" material="black" mesh="pelvis" />
+      <geom class="visual" mesh="pelvis_contour_link" />
+      <geom class="collision" mesh="pelvis_contour_link" />
+      <site name="imu_in_pelvis" pos="0.04525 0 -0.08339" size="0.01" />
+      <body name="left_hip_pitch_link" pos="0 0.064452 -0.1027">
+        <inertial pos="0.002741 0.047791 -0.02606" quat="0.954862 0.293964 0.0302556 0.030122" mass="1.35" diaginertia="0.00181517 0.00153422 0.00116212" />
+        <joint name="left_hip_pitch_joint" axis="0 1 0" range="-2.5307 2.8798" actuatorfrcrange="-88 88" />
+        <geom class="visual" material="black" mesh="left_hip_pitch_link" />
+        <geom class="collision" material="black" mesh="left_hip_pitch_link" />
+        <body name="left_hip_roll_link" pos="0 0.052 -0.030465" quat="0.996179 0 -0.0873386 0">
+          <inertial pos="0.029812 -0.001045 -0.087934" quat="0.977808 -1.97119e-05 0.205576 -0.0403793" mass="1.52" diaginertia="0.00254986 0.00241169 0.00148755" />
+          <joint name="left_hip_roll_joint" axis="1 0 0" range="-0.5236 2.9671" actuatorfrcrange="-139 139" />
+          <geom class="visual" mesh="left_hip_roll_link" />
+          <geom class="collision" mesh="left_hip_roll_link" />
+          <body name="left_hip_yaw_link" pos="0.025001 0 -0.12412">
+            <inertial pos="-0.057709 -0.010981 -0.15078" quat="0.600598 0.15832 0.223482 0.751181" mass="1.702" diaginertia="0.00776166 0.00717575 0.00160139" />
+            <joint name="left_hip_yaw_joint" axis="0 0 1" range="-2.7576 2.7576" actuatorfrcrange="-88 88" />
+            <geom class="visual" mesh="left_hip_yaw_link" />
+            <geom class="collision" mesh="left_hip_yaw_link" />
+            <body name="left_knee_link" pos="-0.078273 0.0021489 -0.17734" quat="0.996179 0 0.0873386 0">
+              <inertial pos="0.005457 0.003964 -0.12074" quat="0.923418 -0.0327699 0.0158246 0.382067" mass="1.932" diaginertia="0.0113804 0.0112778 0.00146458" />
+              <joint name="left_knee_joint" axis="0 1 0" range="-0.087267 2.8798" actuatorfrcrange="-139 139" />
+              <geom class="visual" mesh="left_knee_link" />
+              <geom class="collision" mesh="left_knee_link" />
+              <body name="left_ankle_pitch_link" pos="0 -9.4445e-05 -0.30001">
+                <inertial pos="-0.007269 0 0.011137" quat="0.603053 0.369225 0.369225 0.603053" mass="0.074" diaginertia="1.89e-05 1.40805e-05 6.9195e-06" />
+                <joint name="left_ankle_pitch_joint" axis="0 1 0" range="-0.87267 0.5236" actuatorfrcrange="-50 50" />
+                <geom class="visual" mesh="left_ankle_pitch_link" />
+                <geom class="collision" mesh="left_ankle_pitch_link" />
+                <body name="left_ankle_roll_link" pos="0 0 -0.017558">
+                  <inertial pos="0.026505 0 -0.016425" quat="-0.000481092 0.728482 -0.000618967 0.685065" mass="0.608" diaginertia="0.00167218 0.0016161 0.000217621" />
+                  <joint name="left_ankle_roll_joint" axis="1 0 0" range="-0.2618 0.2618" actuatorfrcrange="-50 50" />
+                  <geom class="visual" material="black" mesh="left_ankle_roll_link" />
+                  <geom class="foot" pos="-0.05 0.025 -0.03" />
+                  <geom class="foot" pos="-0.05 -0.025 -0.03" />
+                  <geom class="foot" pos="0.12 0.03 -0.03" />
+                  <geom class="foot" pos="0.12 -0.03 -0.03" />
+                  <site name="left_foot" />
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_hip_pitch_link" pos="0 -0.064452 -0.1027">
+        <inertial pos="0.002741 -0.047791 -0.02606" quat="0.954862 -0.293964 0.0302556 -0.030122" mass="1.35" diaginertia="0.00181517 0.00153422 0.00116212" />
+        <joint name="right_hip_pitch_joint" axis="0 1 0" range="-2.5307 2.8798" actuatorfrcrange="-88 88" />
+        <geom class="visual" material="black" mesh="right_hip_pitch_link" />
+        <geom class="collision" material="black" mesh="right_hip_pitch_link" />
+        <body name="right_hip_roll_link" pos="0 -0.052 -0.030465" quat="0.996179 0 -0.0873386 0">
+          <inertial pos="0.029812 0.001045 -0.087934" quat="0.977808 1.97119e-05 0.205576 0.0403793" mass="1.52" diaginertia="0.00254986 0.00241169 0.00148755" />
+          <joint name="right_hip_roll_joint" axis="1 0 0" range="-2.9671 0.5236" actuatorfrcrange="-139 139" />
+          <geom class="visual" mesh="right_hip_roll_link" />
+          <geom class="collision" mesh="right_hip_roll_link" />
+          <body name="right_hip_yaw_link" pos="0.025001 0 -0.12412">
+            <inertial pos="-0.057709 0.010981 -0.15078" quat="0.751181 0.223482 0.15832 0.600598" mass="1.702" diaginertia="0.00776166 0.00717575 0.00160139" />
+            <joint name="right_hip_yaw_joint" axis="0 0 1" range="-2.7576 2.7576" actuatorfrcrange="-88 88" />
+            <geom class="visual" mesh="right_hip_yaw_link" />
+            <geom class="collision" mesh="right_hip_yaw_link" />
+            <body name="right_knee_link" pos="-0.078273 -0.0021489 -0.17734" quat="0.996179 0 0.0873386 0">
+              <inertial pos="0.005457 -0.003964 -0.12074" quat="0.923439 0.0345276 0.0116333 -0.382012" mass="1.932" diaginertia="0.011374 0.0112843 0.00146452" />
+              <joint name="right_knee_joint" axis="0 1 0" range="-0.087267 2.8798" actuatorfrcrange="-139 139" />
+              <geom class="visual" mesh="right_knee_link" />
+              <geom class="collision" mesh="right_knee_link" />
+              <body name="right_ankle_pitch_link" pos="0 9.4445e-05 -0.30001">
+                <inertial pos="-0.007269 0 0.011137" quat="0.603053 0.369225 0.369225 0.603053" mass="0.074" diaginertia="1.89e-05 1.40805e-05 6.9195e-06" />
+                <joint name="right_ankle_pitch_joint" axis="0 1 0" range="-0.87267 0.5236" actuatorfrcrange="-50 50" />
+                <geom class="visual" mesh="right_ankle_pitch_link" />
+                <geom class="collision" mesh="right_ankle_pitch_link" />
+                <body name="right_ankle_roll_link" pos="0 0 -0.017558">
+                  <inertial pos="0.026505 0 -0.016425" quat="0.000481092 0.728482 0.000618967 0.685065" mass="0.608" diaginertia="0.00167218 0.0016161 0.000217621" />
+                  <joint name="right_ankle_roll_joint" axis="1 0 0" range="-0.2618 0.2618" actuatorfrcrange="-50 50" />
+                  <geom class="visual" material="black" mesh="right_ankle_roll_link" />
+                  <geom class="foot" pos="-0.05 0.025 -0.03" />
+                  <geom class="foot" pos="-0.05 -0.025 -0.03" />
+                  <geom class="foot" pos="0.12 0.03 -0.03" />
+                  <geom class="foot" pos="0.12 -0.03 -0.03" />
+                  <site name="right_foot" />
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="waist_yaw_link">
+        <inertial pos="0.003494 0.000233 0.018034" quat="0.289697 0.591001 -0.337795 0.672821" mass="0.214" diaginertia="0.000163531 0.000107714 0.000102205" />
+        <joint name="waist_yaw_joint" axis="0 0 1" range="-2.618 2.618" actuatorfrcrange="-88 88" />
+        <geom class="visual" mesh="waist_yaw_link" />
+        <body name="waist_roll_link" pos="-0.0039635 0 0.044">
+          <inertial pos="0 2.3e-05 0" quat="0.5 0.5 -0.5 0.5" mass="0.086" diaginertia="8.245e-06 7.079e-06 6.339e-06" />
+          <joint name="waist_roll_joint" axis="1 0 0" range="-0.52 0.52" actuatorfrcrange="-50 50" />
+          <geom class="visual" mesh="waist_roll_link" />
+          <body name="torso_link">
+            <inertial pos="0.00203158 0.000339683 0.184568" quat="0.999803 -6.03319e-05 0.0198256 0.00131986" mass="7.818" diaginertia="0.121847 0.109825 0.0273735" />
+            <joint name="waist_pitch_joint" axis="0 1 0" range="-0.52 0.52" actuatorfrcrange="-50 50" />
+            <geom class="visual" mesh="torso_link" />
+            <geom class="collision" mesh="torso_link" />
+            <geom pos="0.0039635 0 -0.044" quat="1 0 0 0" class="visual" material="black" mesh="logo_link" />
+            <geom pos="0.0039635 0 -0.044" quat="1 0 0 0" class="collision" material="black" mesh="logo_link" />
+            <geom pos="0.0039635 0 -0.044" quat="1 0 0 0" class="visual" material="black" mesh="head_link" />
+            <geom pos="0.0039635 0 -0.044" quat="1 0 0 0" class="collision" material="black" mesh="head_link" />
+            <site name="imu_in_torso" pos="-0.03959 -0.00224 0.14792" size="0.01" />
+            <body name="left_shoulder_pitch_link" pos="0.0039563 0.10022 0.24778" quat="0.990264 0.139201 1.38722e-05 -9.86868e-05">
+              <inertial pos="0 0.035892 -0.011628" quat="0.654152 0.0130458 -0.326267 0.68225" mass="0.718" diaginertia="0.000465864 0.000432842 0.000406394" />
+              <joint name="left_shoulder_pitch_joint" axis="0 1 0" range="-3.0892 2.6704" actuatorfrcrange="-25 25" />
+              <geom class="visual" mesh="left_shoulder_pitch_link" />
+              <geom size="0.03 0.025" pos="0 0.04 -0.01" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.7 0.7 0.7 1" class="collision" />
+              <body name="left_shoulder_roll_link" pos="0 0.038 -0.013831" quat="0.990268 -0.139172 0 0">
+                <inertial pos="-0.000227 0.00727 -0.063243" quat="0.701256 -0.0196223 -0.00710317 0.712604" mass="0.643" diaginertia="0.000691311 0.000618011 0.000388977" />
+                <joint name="left_shoulder_roll_joint" axis="1 0 0" range="-1.5882 2.2515" actuatorfrcrange="-25 25" />
+                <geom class="visual" mesh="left_shoulder_roll_link" />
+                <geom size="0.03 0.015" pos="-0.004 0.006 -0.053" type="cylinder" rgba="0.7 0.7 0.7 1" class="collision" />
+                <body name="left_shoulder_yaw_link" pos="0 0.00624 -0.1032">
+                  <inertial pos="0.010773 -0.002949 -0.072009" quat="0.716879 -0.0964829 -0.0679942 0.687134" mass="0.734" diaginertia="0.00106187 0.00103217 0.000400661" />
+                  <joint name="left_shoulder_yaw_joint" axis="0 0 1" range="-2.618 2.618" actuatorfrcrange="-25 25" />
+                  <geom class="visual" mesh="left_shoulder_yaw_link" />
+                  <geom class="collision" mesh="left_shoulder_yaw_link" />
+                  <body name="left_elbow_link" pos="0.015783 0 -0.080518">
+                    <inertial pos="0.064956 0.004454 -0.010062" quat="0.541765 0.636132 0.388821 0.388129" mass="0.6" diaginertia="0.000443035 0.000421612 0.000259353" />
+                    <joint name="left_elbow_joint" axis="0 1 0" range="-1.0472 2.0944" actuatorfrcrange="-25 25" />
+                    <geom class="visual" mesh="left_elbow_link" />
+                    <geom class="collision" mesh="left_elbow_link" />
+                    <body name="left_wrist_roll_link" pos="0.1 0.00188791 -0.01">
+                      <inertial pos="0.0171394 0.000537591 4.8864e-07" quat="0.575338 0.411667 -0.574906 0.411094" mass="0.085445" diaginertia="5.48211e-05 4.96646e-05 3.57798e-05" />
+                      <joint name="left_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" actuatorfrcrange="-25 25" />
+                      <geom class="visual" mesh="left_wrist_roll_link" />
+                      <geom class="collision" mesh="left_wrist_roll_link" />
+                      <body name="left_wrist_pitch_link" pos="0.038 0 0">
+                        <inertial pos="0.0229999 -0.00111685 -0.00111658" quat="0.249998 0.661363 0.293036 0.643608" mass="0.48405" diaginertia="0.000430353 0.000429873 0.000164648" />
+                        <joint name="left_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
+                        <geom class="visual" mesh="left_wrist_pitch_link" />
+                        <geom class="collision" mesh="left_wrist_pitch_link" />
+                        <body name="left_wrist_yaw_link" pos="0.046 0 0">
+                          <inertial pos="0.0220038 0.000494851 0.000538611" quat="0.682761 -0.121337 -0.135119 0.707713" mass="0.0845765" diaginertia="5.97564e-05 5.09807e-05 3.75684e-05" />
+                          <joint name="left_wrist_yaw_joint" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
+                          <geom class="visual" mesh="left_wrist_yaw_link" />
+                          <geom class="collision" mesh="left_wrist_yaw_link" />
+                          <body name="L_hand_base_link" pos="0.0415 0 0" quat="0.707107 0 0 0.707107" childclass="inspire_hand">
+                            <inertial pos="-0.002551 -0.066047 -0.0019357" quat="0.992433 0.118422 0.021189 0.0245586" mass="0.14143" diaginertia="0.000123583 8.41243e-05 7.6759e-05" />
+                            <site name="left_palm_site" pos="-0.025 -0.095 0" size="0.008" rgba="0 1 0 1" />
+                            <site name="left_grasp_site" pos="-0.045 -0.125 0" size="0.01" rgba="0 0.6 1 1" />
+                            <geom class="inspire_visual" mesh="L_hand_base_link" />
+                            <geom class="inspire_collision" mesh="L_hand_base_link" />
+                            <body name="L_thumb_proximal_base" pos="-0.01696 -0.0691 0.02045" quat="0.499998 0.5 -0.5 0.500002">
+                              <inertial pos="0.0048817 0.00038782 -0.00722" quat="0.445981 0.352284 0.495833 0.656617" mass="0.0018869" diaginertia="8.66031e-08 6.87331e-08 4.94199e-08" />
+                              <joint name="L_thumb_proximal_yaw_joint" range="-0.1 1.3" actuatorfrcrange="-1 1" />
+                              <geom class="inspire_visual" mesh="Link11_L" />
+                              <geom class="inspire_collision" mesh="Link11_L" />
+                              <body name="L_thumb_proximal" pos="0.0099867 0.0098242 -0.0089" quat="0.704571 -0.704573 -0.0598169 0.0598167">
+                                <inertial pos="0.021936 -0.01279 -0.0080386" quat="0.25452 0.660687 -0.251949 0.659723" mass="0.0066101" diaginertia="2.78701e-06 2.44024e-06 8.6466e-07" />
+                                <joint name="L_thumb_proximal_pitch_joint" range="-0.1 0.6" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                <geom class="inspire_visual" mesh="Link12_L" />
+                                <geom class="inspire_collision" mesh="Link12_L" />
+                                <body name="L_thumb_intermediate" pos="0.04407 -0.034553 -0.0008">
+                                  <inertial pos="0.0095531 0.0016282 -0.0072002" quat="0.30738 0.636733 -0.307526 0.636802" mass="0.0037844" diaginertia="4.6532e-07 4.48114e-07 2.45646e-07" />
+                                  <joint name="L_thumb_intermediate_joint" range="0 0.8" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                  <geom class="inspire_visual" mesh="Link13_L" />
+                                  <geom class="inspire_collision" mesh="Link13_L" />
+                                  <body name="L_thumb_distal" pos="0.020248 -0.010156 -0.0012">
+                                    <inertial pos="0.0092888 -0.004953 -0.0060033" quat="0.266264 0.65596 -0.262836 0.655544" mass="0.003344" diaginertia="2.0026e-07 1.95246e-07 8.1594e-08" />
+                                    <joint name="L_thumb_distal_joint" range="0 1.2" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                    <geom class="inspire_visual" mesh="Link14_L" />
+                                    <geom class="inspire_collision" mesh="Link14_L" />
+                                  </body>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="L_index_proximal" pos="0.00028533 -0.13653 0.032268" quat="0.999848 -0.0174526 0 0">
+                              <inertial pos="0.0012971 -0.011934 -0.0059998" quat="0.489683 0.510121 -0.489686 0.510093" mass="0.0042405" diaginertia="6.9402e-07 6.62904e-07 2.10916e-07" />
+                              <joint name="L_index_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                              <geom class="inspire_visual" mesh="Link15_L" />
+                              <geom class="inspire_collision" mesh="Link15_L" />
+                              <body name="L_index_intermediate" pos="-0.0024229 -0.032041 -0.001">
+                                <inertial pos="0.0021753 -0.019567 -0.005" quat="0.528703 0.469565 -0.528686 0.469546" mass="0.0045682" diaginertia="7.8176e-07 7.72427e-07 8.47209e-08" />
+                                <joint name="L_index_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                <geom class="inspire_visual" mesh="Link16_L" />
+                                <geom class="inspire_collision" mesh="Link16_L" />
+                              </body>
+                            </body>
+                            <body name="L_middle_proximal" pos="0.00028533 -0.1371 0.01295">
+                              <inertial pos="0.0012971 -0.011934 -0.0059999" quat="0.489682 0.51012 -0.489687 0.510094" mass="0.0042405" diaginertia="6.9402e-07 6.62904e-07 2.10916e-07" />
+                              <joint name="L_middle_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                              <geom class="inspire_visual" mesh="Link17_L" />
+                              <geom class="inspire_collision" mesh="Link17_L" />
+                              <body name="L_middle_intermediate" pos="-0.0024229 -0.032041 -0.001">
+                                <inertial pos="0.001921 -0.020796 -0.0049999" quat="0.531603 0.466115 -0.531728 0.466262" mass="0.0050397" diaginertia="9.8385e-07 9.73288e-07 9.14016e-08" />
+                                <joint name="L_middle_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                <geom class="inspire_visual" mesh="Link18_L" />
+                                <geom class="inspire_collision" mesh="Link18_L" />
+                              </body>
+                            </body>
+                            <body name="L_ring_proximal" pos="0.00028533 -0.13691 -0.0062872" quat="0.999657 0.026177 0 0">
+                              <inertial pos="0.0012971 -0.011934 -0.0059999" quat="0.489681 0.510117 -0.489689 0.510096" mass="0.0042405" diaginertia="6.9402e-07 6.62904e-07 2.10916e-07" />
+                              <joint name="L_ring_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                              <geom class="inspire_visual" mesh="Link19_L" />
+                              <geom class="inspire_collision" mesh="Link19_L" />
+                              <body name="L_ring_intermediate" pos="-0.0024229 -0.032041 -0.001">
+                                <inertial pos="0.0021753 -0.019567 -0.005" quat="0.528696 0.469558 -0.528692 0.469553" mass="0.0045682" diaginertia="7.8176e-07 7.72437e-07 8.47208e-08" />
+                                <joint name="L_ring_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                <geom class="inspire_visual" mesh="Link20_L" />
+                                <geom class="inspire_collision" mesh="Link20_L" />
+                              </body>
+                            </body>
+                            <body name="L_pinky_proximal" pos="0.00028533 -0.13571 -0.025488" quat="0.99863 0.0523361 0 0">
+                              <inertial pos="0.0012971 -0.011934 -0.0059999" quat="0.489681 0.510118 -0.489688 0.510096" mass="0.0042405" diaginertia="6.9402e-07 6.62904e-07 2.10916e-07" />
+                              <joint name="L_pinky_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                              <geom class="inspire_visual" mesh="Link21_L" />
+                              <geom class="inspire_collision" mesh="Link21_L" />
+                              <body name="L_pinky_intermediate" pos="-0.0024229 -0.032041 -0.001">
+                                <inertial pos="0.0024788 -0.016208 -0.0050001" quat="0.526839 0.471729 -0.526752 0.471641" mass="0.0036036" diaginertia="4.4881e-07 4.43809e-07 6.5736e-08" />
+                                <joint name="L_pinky_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                                <geom class="inspire_visual" mesh="Link22_L" />
+                                <geom class="inspire_collision" mesh="Link22_L" />
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+            <body name="right_shoulder_pitch_link" pos="0.0039563 -0.10021 0.24778" quat="0.990264 -0.139201 1.38722e-05 9.86868e-05">
+              <inertial pos="0 -0.035892 -0.011628" quat="0.68225 -0.326267 0.0130458 0.654152" mass="0.718" diaginertia="0.000465864 0.000432842 0.000406394" />
+              <joint name="right_shoulder_pitch_joint" axis="0 1 0" range="-3.0892 2.6704" actuatorfrcrange="-25 25" />
+              <geom class="visual" mesh="right_shoulder_pitch_link" />
+              <geom size="0.03 0.025" pos="0 -0.04 -0.01" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.7 0.7 0.7 1" class="collision" />
+              <body name="right_shoulder_roll_link" pos="0 -0.038 -0.013831" quat="0.990268 0.139172 0 0">
+                <inertial pos="-0.000227 -0.00727 -0.063243" quat="0.712604 -0.00710317 -0.0196223 0.701256" mass="0.643" diaginertia="0.000691311 0.000618011 0.000388977" />
+                <joint name="right_shoulder_roll_joint" axis="1 0 0" range="-2.2515 1.5882" actuatorfrcrange="-25 25" />
+                <geom class="visual" mesh="right_shoulder_roll_link" />
+                <geom size="0.03 0.015" pos="-0.004 -0.006 -0.053" type="cylinder" rgba="0.7 0.7 0.7 1" class="collision" />
+                <body name="right_shoulder_yaw_link" pos="0 -0.00624 -0.1032">
+                  <inertial pos="0.010773 0.002949 -0.072009" quat="0.687134 -0.0679942 -0.0964829 0.716879" mass="0.734" diaginertia="0.00106187 0.00103217 0.000400661" />
+                  <joint name="right_shoulder_yaw_joint" axis="0 0 1" range="-2.618 2.618" actuatorfrcrange="-25 25" />
+                  <geom class="visual" mesh="right_shoulder_yaw_link" />
+                  <geom class="collision" mesh="right_shoulder_yaw_link" />
+                  <body name="right_elbow_link" pos="0.015783 0 -0.080518">
+                    <inertial pos="0.064956 -0.004454 -0.010062" quat="0.388129 0.388821 0.636132 0.541765" mass="0.6" diaginertia="0.000443035 0.000421612 0.000259353" />
+                    <joint name="right_elbow_joint" axis="0 1 0" range="-1.0472 2.0944" actuatorfrcrange="-25 25" />
+                    <geom class="visual" mesh="right_elbow_link" />
+                    <geom class="collision" mesh="right_elbow_link" />
+                    <body name="right_wrist_roll_link" pos="0.1 -0.00188791 -0.01">
+                      <inertial pos="0.0171394 -0.000537591 4.8864e-07" quat="0.411667 0.575338 -0.411094 0.574906" mass="0.085445" diaginertia="5.48211e-05 4.96646e-05 3.57798e-05" />
+                      <joint name="right_wrist_roll_joint" axis="1 0 0" range="-1.97222 1.97222" actuatorfrcrange="-25 25" />
+                      <geom class="visual" mesh="right_wrist_roll_link" />
+                      <geom class="collision" mesh="right_wrist_roll_link" />
+                      <body name="right_wrist_pitch_link" pos="0.038 0 0">
+                        <inertial pos="0.0229999 0.00111685 -0.00111658" quat="0.643608 0.293036 0.661363 0.249998" mass="0.48405" diaginertia="0.000430353 0.000429873 0.000164648" />
+                        <joint name="right_wrist_pitch_joint" axis="0 1 0" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
+                        <geom class="visual" mesh="right_wrist_pitch_link" />
+                        <geom class="collision" mesh="right_wrist_pitch_link" />
+                        <body name="right_wrist_yaw_link" pos="0.046 0 0">
+                          <inertial pos="0.0220038 -0.000494851 0.000538611" quat="0.707713 -0.135119 -0.121337 0.682761" mass="0.0845765" diaginertia="5.97564e-05 5.09807e-05 3.75684e-05" />
+                          <joint name="right_wrist_yaw_joint" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
+                          <geom class="visual" mesh="right_wrist_yaw_link" />
+                          <geom class="collision" mesh="right_wrist_yaw_link" />
+                          <body name="R_hand_base_link" pos="0.0415 0 0" quat="0 0.707107 -0.707107 0" childclass="inspire_hand">
+                            <inertial pos="-0.0025264 -0.066047 0.0019598" quat="0.993005 -0.113528 -0.0210604 0.0246792" mass="0.14143" diaginertia="0.000122991 8.41186e-05 7.61951e-05" />
+                            <site name="right_palm_site" pos="-0.025 -0.095 0" size="0.008" rgba="0 1 0 1" />
+                            <site name="right_grasp_site" pos="-0.045 -0.125 0" size="0.01" rgba="0 0.6 1 1" />
+                            <geom class="inspire_visual" mesh="R_hand_base_link" />
+                            <geom class="inspire_collision" mesh="R_hand_base_link" />
+                            <body name="R_thumb_proximal_base" pos="-0.01696 -0.0691 -0.02045" quat="0.499998 0.5 -0.5 0.500002">
+                              <inertial pos="-0.0048064 0.0009382 -0.00757" quat="0.515015 0.680854 0.408023 0.323596" mass="0.0018869" diaginertia="8.66026e-08 6.8732e-08 4.94194e-08" />
+                              <joint name="R_thumb_proximal_yaw_joint" range="-0.1 1.3" actuatorfrcrange="-1 1" axis="0 0 -1" />
+                              <geom class="inspire_visual" mesh="Link11_R" />
+                              <geom class="inspire_collision" mesh="Link11_R" />
+                              <body name="R_thumb_proximal" pos="-0.0088099 0.010892 -0.00925" quat="0.0996843 0.0996847 0.700046 0.700044">
+                                <inertial pos="0.021932 0.012785 -0.0080386" quat="-0.254474 0.660716 0.251893 0.659733" mass="0.0066075" diaginertia="2.78601e-06 2.43933e-06 8.64566e-07" />
+                                <joint name="R_thumb_proximal_pitch_joint" range="-0.1 0.6" actuatorfrcrange="-1 1" />
+                                <geom class="inspire_visual" mesh="Link12_R" />
+                                <geom class="inspire_collision" mesh="Link12_R" />
+                                <body name="R_thumb_intermediate" pos="0.04407 0.034553 -0.0008">
+                                  <inertial pos="0.0095544 -0.0016282 -0.0071997" quat="0.636718 0.307389 -0.636802 0.307548" mass="0.0037847" diaginertia="4.6531e-07 4.48089e-07 2.45661e-07" />
+                                  <joint name="R_thumb_intermediate_joint" range="0 0.8" actuatorfrcrange="-1 1" />
+                                  <geom class="inspire_visual" mesh="Link13_R" />
+                                  <geom class="inspire_collision" mesh="Link13_R" />
+                                  <body name="R_thumb_distal" pos="0.020248 0.010156 -0.0012">
+                                    <inertial pos="0.0092888 0.0049529 -0.0060033" quat="-0.266294 0.655967 0.262806 0.655537" mass="0.0033441" diaginertia="2.0026e-07 1.95247e-07 8.1593e-08" />
+                                    <joint name="R_thumb_distal_joint" range="0 1.2" actuatorfrcrange="-1 1" />
+                                    <geom class="inspire_visual" mesh="Link14_R" />
+                                    <geom class="inspire_collision" mesh="Link14_R" />
+                                  </body>
+                                </body>
+                              </body>
+                            </body>
+                            <body name="R_index_proximal" pos="0.00028533 -0.13653 -0.032268" quat="0.0174454 -0.999848 0 0">
+                              <inertial pos="0.0012259 0.011942 -0.0060001" quat="0.50867 0.49121 -0.508643 0.491172" mass="0.0042403" diaginertia="6.9398e-07 6.62871e-07 2.10909e-07" />
+                              <joint name="R_index_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                              <geom class="inspire_visual" mesh="Link15_R" />
+                              <geom class="inspire_collision" mesh="Link15_R" />
+                              <body name="R_index_intermediate" pos="-0.0026138 0.032026 -0.001">
+                                <inertial pos="0.0019697 0.019589 -0.005" quat="0.466766 0.531146 -0.46678 0.531159" mass="0.0045683" diaginertia="7.8179e-07 7.72465e-07 8.47212e-08" />
+                                <joint name="R_index_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                                <geom class="inspire_visual" mesh="Link16_R" />
+                                <geom class="inspire_collision" mesh="Link16_R" />
+                              </body>
+                            </body>
+                            <body name="R_middle_proximal" pos="0.00028533 -0.1371 -0.01295" quat="-3.67321e-06 -1 0 0">
+                              <inertial pos="0.001297 0.011934 -0.0060001" quat="0.510131 0.489693 -0.510105 0.489653" mass="0.0042403" diaginertia="6.9397e-07 6.62865e-07 2.10915e-07" />
+                              <joint name="R_middle_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                              <geom class="inspire_visual" mesh="Link17_R" />
+                              <geom class="inspire_collision" mesh="Link17_R" />
+                              <body name="R_middle_intermediate" pos="-0.0024229 0.032041 -0.001">
+                                <inertial pos="0.001921 0.020796 -0.005" quat="0.466148 0.531627 -0.466229 0.531705" mass="0.0050396" diaginertia="9.8384e-07 9.73279e-07 9.14014e-08" />
+                                <joint name="R_middle_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                                <geom class="inspire_visual" mesh="Link18_R" />
+                                <geom class="inspire_collision" mesh="Link18_R" />
+                              </body>
+                            </body>
+                            <body name="R_ring_proximal" pos="0.00028533 -0.13691 0.0062872" quat="0.0261933 0.999657 0 0">
+                              <inertial pos="0.001297 0.011934 -0.0060002" quat="0.510129 0.489691 -0.510107 0.489654" mass="0.0042403" diaginertia="6.9397e-07 6.62865e-07 2.10915e-07" />
+                              <joint name="R_ring_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                              <geom class="inspire_visual" mesh="Link19_R" />
+                              <geom class="inspire_collision" mesh="Link19_R" />
+                              <body name="R_ring_intermediate" pos="-0.0024229 0.032041 -0.001">
+                                <inertial pos="0.0021753 0.019567 -0.005" quat="0.469539 0.528681 -0.46957 0.528709" mass="0.0045683" diaginertia="7.8177e-07 7.72448e-07 8.4722e-08" />
+                                <joint name="R_ring_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                                <geom class="inspire_visual" mesh="Link20_R" />
+                                <geom class="inspire_collision" mesh="Link20_R" />
+                              </body>
+                            </body>
+                            <body name="R_pinky_proximal" pos="0.00028533 -0.13571 0.025488" quat="0.0523224 0.99863 0 0">
+                              <inertial pos="0.001297 0.011934 -0.0060001" quat="0.51013 0.489693 -0.510106 0.489653" mass="0.0042403" diaginertia="6.9397e-07 6.62865e-07 2.10915e-07" />
+                              <joint name="R_pinky_proximal_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                              <geom class="inspire_visual" mesh="Link21_R" />
+                              <geom class="inspire_collision" mesh="Link21_R" />
+                              <body name="R_pinky_intermediate" pos="-0.0024229 0.032041 -0.001">
+                                <inertial pos="0.0024748 0.016203 -0.0050031" quat="0.47398 0.528862 -0.469291 0.524799" mass="0.0035996" diaginertia="4.4867e-07 4.43723e-07 6.56538e-08" />
+                                <joint name="R_pinky_intermediate_joint" range="0 1.7" actuatorfrcrange="-1 1" />
+                                <geom class="inspire_visual" mesh="Link22_R" />
+                                <geom class="inspire_collision" mesh="Link22_R" />
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <light name="light_main" pos="0.3 0.2 3.2" dir="0 0 -1" directional="true" diffuse="0.85 0.85 0.82" specular="0.25 0.25 0.25" />
+    <light name="light_north_fill" pos="0.4 -0.8 2.2" dir="0 0.85 -0.52" directional="true" diffuse="0.55 0.55 0.55" castshadow="false" />
+    <light name="light_south_fill" pos="0.0 1.0 2.2" dir="0 -0.85 -0.52" directional="true" diffuse="0.35 0.35 0.35" castshadow="false" />
+    <geom name="floor_vis" type="plane" pos="0.325 -0.075 0" size="4.0 4.0 0.05" group="2" contype="0" conaffinity="0" material="mat_floor" />
+    <geom name="floor_col" type="plane" pos="0.325 -0.075 0" size="4.0 4.0 0.05" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" />
+    <body name="room_walls">
+      <geom name="wall_north_vis" type="box" pos="0.325 2.4 1.3" size="2.825 0.05 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_north_col" type="box" pos="0.325 2.4 1.3" size="2.825 0.05 1.3" group="3" contype="1" conaffinity="3" />
+      <geom name="wall_west_vis" type="box" pos="-2.5 -0.075 1.3" size="0.05 2.475 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_west_col" type="box" pos="-2.5 -0.075 1.3" size="0.05 2.475 1.3" group="3" contype="1" conaffinity="3" />
+      <geom name="wall_east_vis" type="box" pos="3.15 -0.075 1.3" size="0.05 2.475 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_east_col" type="box" pos="3.15 -0.075 1.3" size="0.05 2.475 1.3" group="3" contype="1" conaffinity="3" />
+    </body>
+    <body name="KitchenCounter">
+      <geom name="counter_base_vis" type="box" pos="-0.1 1.86 0.355" size="1.28 0.33 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="counter_base_col" type="box" pos="-0.1 1.86 0.355" size="1.28 0.33 0.355" group="3" contype="1" conaffinity="3" />
+      <geom name="counter_top_vis" type="box" pos="-0.1 1.85 0.73" size="1.3 0.35 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_top" />
+      <geom name="counter_top_col" type="box" pos="-0.1 1.85 0.73" size="1.3 0.35 0.02" group="3" contype="1" conaffinity="3" />
+    </body>
+    <body name="DiningTable">
+      <geom name="table_top_vis" type="box" pos="0 -1.25 0.73" size="0.75 0.425 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_wood_table" />
+      <geom name="table_top_col" type="box" pos="0 -1.25 0.73" size="0.75 0.425 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="table_leg_0_vis" type="box" pos="-0.67 -1.595 0.355" size="0.03 0.03 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="table_leg_0_col" type="box" pos="-0.67 -1.595 0.355" size="0.03 0.03 0.355" group="3" contype="1" conaffinity="3" />
+      <geom name="table_leg_1_vis" type="box" pos="0.67 -1.595 0.355" size="0.03 0.03 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="table_leg_1_col" type="box" pos="0.67 -1.595 0.355" size="0.03 0.03 0.355" group="3" contype="1" conaffinity="3" />
+      <geom name="table_leg_2_vis" type="box" pos="-0.67 -0.905 0.355" size="0.03 0.03 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="table_leg_2_col" type="box" pos="-0.67 -0.905 0.355" size="0.03 0.03 0.355" group="3" contype="1" conaffinity="3" />
+      <geom name="table_leg_3_vis" type="box" pos="0.67 -0.905 0.355" size="0.03 0.03 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="table_leg_3_col" type="box" pos="0.67 -0.905 0.355" size="0.03 0.03 0.355" group="3" contype="1" conaffinity="3" />
+    </body>
+    <body name="SideCabinet">
+      <geom name="cab_top_vis" type="box" pos="-1.9 0.2 0.73" size="0.3 0.5 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_top" />
+      <geom name="cab_top_col" type="box" pos="-1.9 0.2 0.73" size="0.3 0.5 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="cab_bottom_vis" type="box" pos="-1.9 0.2 0.215" size="0.29 0.49 0.215" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="cab_bottom_col" type="box" pos="-1.9 0.2 0.215" size="0.29 0.49 0.215" group="3" contype="1" conaffinity="3" />
+      <geom name="cab_back_vis" type="box" pos="-2.17 0.2 0.57" size="0.03 0.5 0.14" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="cab_back_col" type="box" pos="-2.17 0.2 0.57" size="0.03 0.5 0.14" group="3" contype="1" conaffinity="3" />
+      <geom name="cab_side_s_vis" type="box" pos="-1.9 -0.27 0.57" size="0.3 0.03 0.14" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="cab_side_s_col" type="box" pos="-1.9 -0.27 0.57" size="0.3 0.03 0.14" group="3" contype="1" conaffinity="3" />
+      <geom name="cab_side_n_vis" type="box" pos="-1.9 0.47 0.57" size="0.3 0.23 0.14" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="cab_side_n_col" type="box" pos="-1.9 0.47 0.57" size="0.3 0.23 0.14" group="3" contype="1" conaffinity="3" />
+      <body name="side_drawer" pos="-1.87 0.0 0.565">
+        <inertial pos="0 0 0" mass="1.8" diaginertia="0.04 0.04 0.04" />
+        <joint name="side_drawer_joint" type="slide" axis="1 0 0" range="0 0.34" damping="5" />
+        <geom name="drw_bot_vis" type="box" pos="0 0 -0.105" size="0.24 0.21 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_bot_col" type="box" pos="0 0 -0.105" size="0.24 0.21 0.012" group="3" contype="1" conaffinity="3" />
+        <geom name="drw_front_vis" type="box" pos="0.255 0 0" size="0.015 0.235 0.115" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_front_col" type="box" pos="0.255 0 0" size="0.015 0.235 0.115" group="3" contype="1" conaffinity="3" />
+        <geom name="drw_back_vis" type="box" pos="-0.235 0 -0.01" size="0.012 0.21 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_back_col" type="box" pos="-0.235 0 -0.01" size="0.012 0.21 0.095" group="3" contype="1" conaffinity="3" />
+        <geom name="drw_l_vis" type="box" pos="0 0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_l_col" type="box" pos="0 0.2 -0.01" size="0.24 0.012 0.095" group="3" contype="1" conaffinity="3" />
+        <geom name="drw_r_vis" type="box" pos="0 -0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_r_col" type="box" pos="0 -0.2 -0.01" size="0.24 0.012 0.095" group="3" contype="1" conaffinity="3" />
+        <geom name="drw_handle_vis" type="box" pos="0.285 0 0.02" size="0.015 0.08 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+        <geom name="drw_handle_col" type="box" pos="0.285 0 0.02" size="0.015 0.08 0.012" group="3" contype="1" conaffinity="3" />
+      </body>
+    </body>
+    <body name="Microwave" pos="0.7 1.85 0.906">
+      <geom name="mw_tray" pos="-0.00488904 -0.01272559 -0.12117022" quat="1.0 0.0 0.0 0.0" size="0.15272502601146698 0.0017746438970789313" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom name="mw_stop_button" pos="0.26505053 -0.21284153 -0.12445283" quat="1.0 0.0 0.0 0.0" size="0.014366177842020988 0.000769797305110842 0.01334370207041502" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom name="mw_start_button" pos="0.20863220 -0.21284153 -0.12470591" quat="1.0 0.0 0.0 0.0" size="0.014642727561295033 0.0007697980618104339 0.013612133450806141" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="mw_Body001_vis" material="mw_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom pos="0.00022452 0.21556661 0.00195000" quat="1.0 0.0 0.0 0.0" size="0.2843378782272339 0.023882132023572922 0.15333765745162964" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.24260980 0.00965590 0.00372144" quat="1.0 0.0 0.0 0.0" size="0.041503578424453735 0.20020213723182678 0.15156620740890503" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.22390804 0.00897172 0.00337590" quat="1.0 0.0 0.0 0.0" size="0.06065431982278824 0.1993701159954071 0.15191176533699036" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.05128234 0.00906298 0.14960418" quat="1.0 0.0 0.0 0.0" size="0.22826983034610748 0.19998085498809814 0.005683446768671274" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.05162154 0.00064078 -0.14206440" quat="1.0 0.0 0.0 0.0" size="0.22826983034610748 0.19134223461151123 0.006302667781710625" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.23655933 -0.19828415 0.00371492" quat="1.0 0.0 0.0 0.0" size="0.04786551743745804 0.012290961109101772 0.152129665017128" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.04321811 0.24391250 0.00400957" quat="1.0 0.0 0.0 0.0" size="0.20306691527366638 0.002654001582413912 0.1391487866640091" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.23369126 0.01649758 -0.15050511" quat="1.0 0.0 0.0 0.0" size="0.021882038563489914 0.20807993412017822 0.005352536216378212" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.22992377 0.01649758 -0.15050511" quat="1.0 0.0 0.0 0.0" size="0.021882038563489914 0.20807993412017822 0.005352542735636234" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.25150034 -0.20093538 0.00392083" quat="1.0 0.0 0.0 0.0" size="0.03274006396532059 0.009257613681256771 0.15176571905612946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <body name="mw_door">
+        <joint axis="0.0 0.0 1.0" pos="-0.20478417 -0.20020254 0.00938616" limited="true" name="mw_microjoint" range="-1.5707963267948966 0.0" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="mw_door_vis" material="mw_door_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.00457589 -0.20070133 0.00471165" quat="1.0 0.0 0.0 0.0" size="0.19244207441806793 0.009490731172263622 0.14833500981330872" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.00446908 -0.19849996 0.00441974" quat="1.0 0.0 0.0 0.0" size="0.1926005482673645 0.005018194671720266 0.1278620958328247" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="mw_door_handle_main" pos="0.16236411 -0.24132748 0.00146638" quat="1.0 0.0 0.0 0.0" size="0.014240493066608906 0.005890222266316414 0.10606895387172699" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16241534 -0.23755424 0.12476714" quat="0.972201943397522 -0.2341439425945282 0.0 0.0" size="0.013812358491122723 0.006593006197363138 0.012758745811879635" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16241534 -0.22180322 0.13282467" quat="1.0 0.0 0.0 0.0" size="0.013812358491122723 0.012901995331048965 0.006874673068523407" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16241534 -0.23527494 -0.12196973" quat="0.2628830671310425 -0.9648277163505554 0.0 0.0" size="0.013812358491122723 0.0065930066630244255 0.012758745811879635" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16241534 -0.22180322 -0.12715862" quat="1.0 0.0 0.0 0.0" size="0.013812358491122723 0.012901995331048965 0.006874673999845982" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="mw_door_main" pos="-0.00457589 -0.20800541 0.00471165" quat="1.0 0.0 0.0 0.0" size="0.19244268536567688 0.00218672095797956 0.14833538234233856" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <body name="mw_door_Clear">
+          <geom type="mesh" mesh="mw_door_Clear_vis" material="mw_door_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+          <geom pos="-0.00446908 -0.19849996 0.00441974" quat="1.0 0.0 0.0 0.0" size="0.1926005482673645 0.005018194671720266 0.1278620958328247" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        </body>
+      </body>
+      <body name="mw_Disc001">
+        <joint axis="0.0 0.0 1.0" pos="-0.00632300 -0.01359365 -0.11086820" limited="false" name="mw_Disc001_joint" range="0 360" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="mw_Disc001_vis" material="mw_Disc001_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.00589897 -0.01519557 -0.12682248" quat="1.0 0.0 0.0 0.0" size="0.14966647326946259 0.00367545522749424" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+    </body>
+    <body name="Fridge" pos="2.05 1.82 0.946">
+      <geom type="mesh" mesh="fridge_Body001_vis" material="fridge_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom pos="0.42698514 0.08066897 0.00000005" quat="1.0 0.0 0.0 0.0" size="0.031174317002296448 0.3472144603729248 0.9458772540092468" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00000001 0.08080845 0.92501152" quat="1.0 0.0 0.0 0.0" size="0.45815926790237427 0.34735387563705444 0.020865734666585922" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00021509 0.32882654 -0.00000006" quat="1.0 0.0 0.0 0.0" size="0.42810675501823425 0.09933542460203171 0.9458773732185364" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.05885063 -0.00889797 0.00005195" quat="1.0 0.0 0.0 0.0" size="0.03430929034948349 0.24979962408542633 0.904093861579895" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.38924086 -0.00037825 -0.16249698" quat="1.0 0.0 0.0 0.0" size="0.014247119426727295 0.24221399426460266 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.42725158 0.08080837 -0.00283943" quat="1.0 0.0 0.0 0.0" size="0.030907582491636276 0.34735387563705444 0.9430378675460815" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00012399 -0.00500056 -0.51172590" quat="1.0 0.0 0.0 0.0" size="0.4170524477958679 0.23744818568229675 0.008542299270629883" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.10091834 -0.00037825 -0.16249698" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.24221399426460266 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.01441544 -0.00037825 -0.16249698" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.24221399426460266 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.38873923 -0.00037825 -0.16249698" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.24221399426460266 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.38698617 0.02549064 0.19387200" quat="1.0 0.0 0.0 0.0" size="0.01128388661891222 0.21634510159492493 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.01441544 0.01845139 0.19387200" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.22338435053825378 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.10091834 0.01845139 0.19387200" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.22338435053825378 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.38924086 0.01845139 0.19387200" quat="1.0 0.0 0.0 0.0" size="0.014247119426727295 0.22338435053825378 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.38924086 0.01506027 0.54034185" quat="1.0 0.0 0.0 0.0" size="0.014247119426727295 0.22677546739578247 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.10091834 0.01506022 0.54034185" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.22677552700042725 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.01441544 0.01506025 0.54034185" quat="1.0 0.0 0.0 0.0" size="0.016719326376914978 0.22677549719810486 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.38557416 0.01506019 0.54034185" quat="1.0 0.0 0.0 0.0" size="0.010424098931252956 0.22677555680274963 0.008260749280452728" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00000001 0.08080845 -0.92495960" quat="1.0 0.0 0.0 0.0" size="0.45815926790237427 0.34735387563705444 0.020917614921927452" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.21467027 -0.00734162 -0.14780229" quat="1.0 0.0 0.0 0.0" size="0.19012895226478577 0.2397892326116562 0.006109719164669514" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.21467030 0.01845565 0.20975785" quat="1.0 0.0 0.0 0.0" size="0.19012895226478577 0.21399196982383728 0.006064644083380699" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.21517804 0.01845564 0.55493498" quat="1.0 0.0 0.0 0.0" size="0.1883099377155304 0.21399198472499847 0.005926718935370445" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.16200835 -0.00734162 -0.14759985" quat="1.0 0.0 0.0 0.0" size="0.255168080329895 0.2397892326116562 0.004432696849107742" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.16200833 0.01845565 0.20889238" quat="1.0 0.0 0.0 0.0" size="0.255168080329895 0.21399196982383728 0.00443270243704319" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.16150059 0.01845564 0.55527371" quat="1.0 0.0 0.0 0.0" size="0.25334906578063965 0.21399198472499847 0.004432702902704477" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <body name="fridge_freezer_door">
+        <joint axis="0.0 0.0 -1.0" pos="-0.41386953 -0.35010860 0.00172258" limited="true" name="fridge_freezer_door_joint" range="0.0 1.5707963267948966" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_freezer_door_vis" material="fridge_freezer_door_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.37522584 -0.22543121 -0.04279220" quat="1.0 0.0 0.0 0.0" size="0.005302963778376579 0.03438347578048706 0.045121245086193085" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.26483190 -0.19807667 -0.04080178" quat="1.0 0.0 0.0 0.0" size="0.10756411403417587 0.002234865678474307 0.03930643945932388" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.15266697 -0.22482333 -0.04247972" quat="1.0 0.0 0.0 0.0" size="0.006141011603176594 0.03377559408545494 0.045045383274555206" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.25909418 -0.22559907 -0.08286168" quat="1.0 0.0 0.0 0.0" size="0.1115652471780777 0.033953163772821426 0.004646170884370804" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23082300 -0.34350312 0.59181035" quat="0.9999542236328125 0.0 -0.0 -0.00956775899976492" size="0.17186114192008972 0.029590152204036713 0.3520924150943756" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.38943523 -0.34112275 0.00611198" quat="0.972369909286499 0.0 -0.0 -0.2334454208612442" size="0.005014027468860149 0.024861134588718414 0.9377908110618591" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.26915872 -0.35612572 0.25117961" quat="0.9998664259910583 0.0 -0.0 -0.016344254836440086" size="0.04307648912072182 0.03443373367190361 0.03533017635345459" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.27079976 -0.35453693 0.35156155" quat="0.9998664259910583 0.0 -0.0 -0.016344254836440086" size="0.11950033903121948 0.033889371901750565 0.07683902978897095" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.25136417 -0.27029238 0.65660053" quat="1.0 0.0 0.0 0.0" size="0.13150446116924286 0.050830140709877014 0.24646736681461334" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.25637665 -0.28425828 0.12595451" quat="1.0 0.0 0.0 0.0" size="0.1384330540895462 0.026513097807765007 0.2620489001274109" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.09543417 -0.34735370 -0.31798622" quat="0.9996857047080994 0.0 -0.0 -0.02506900392472744" size="0.0363582968711853 0.029590152204036713 0.6141636371612549" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.13271867 -0.34318704 0.00611198" quat="0.972369909286499 0.0 0.0 0.23344537615776062" size="0.017285535112023354 0.031519815325737 0.9377908110618591" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23089856 -0.34318919 -0.48917717" quat="0.9996857047080994 0.0 -0.0 -0.02506900392472744" size="0.17186114192008972 0.02695966698229313 0.44297271966934204" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_freezer_door_handle_1" pos="-0.09533772 -0.39624262 0.55151278" quat="1.0 0.0 0.0 0.0" size="0.009819971397519112 0.019211111590266228 0.022575894370675087" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_freezer_door_handle_2" pos="-0.09533772 -0.39624262 -0.31407154" quat="1.0 0.0 0.0 0.0" size="0.009819971397519112 0.019211111590266228 0.022575894370675087" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_freezer_door_handle_main" pos="-0.09540906 -0.42169658 0.12845853" quat="1.0 0.0 0.0 0.0" size="0.016213277354836464 0.007124675903469324 0.5508098006248474" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_freezer_door_main" pos="-0.23032171 -0.31723160 0.01248714" quat="0.9996857047080994 0.0 -0.0 -0.02506900392472744" size="0.16839608550071716 0.006266779266297817 0.9257198572158813" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="fridge_freezer_drawer0">
+        <joint axis="0.0 -1.0 0.0" pos="-0.23265472 -0.01705072 -0.75517172" limited="true" name="fridge_freezer_drawer0_joint" range="0.0 0.38" type="slide" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_freezer_drawer0_vis" material="fridge_freezer_drawer0_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.23235098 -0.00592006 -0.88401026" quat="1.0 0.0 0.0 0.0" size="0.1212400272488594 0.16665911674499512 0.0026573622599244118" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.11750753 -0.00760160 -0.74947304" quat="1.0 0.0 0.0 0.0" size="0.0025875847786664963 0.16834062337875366 0.13188670575618744" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.34949386 -0.00592004 -0.74947298" quat="1.0 0.0 0.0 0.0" size="0.004083841573446989 0.16665898263454437 0.13188646733760834" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23235092 0.15800629 -0.75032580" quat="1.0 0.0 0.0 0.0" size="0.1212395504117012 0.0027260123752057552 0.13103343546390533" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23265472 -0.18613959 -0.65703362" quat="1.0 0.0 0.0 0.0" size="0.12792569398880005 0.008694227784872055 0.04190560802817345" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23265472 -0.18613959 -0.81837386" quat="1.0 0.0 0.0 0.0" size="0.12792569398880005 0.008694223128259182 0.07567212730646133" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.14710841 -0.18613959 -0.72074133" quat="1.0 0.0 0.0 0.0" size="0.04237939417362213 0.008694218471646309 0.02444271557033062" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.31693524 -0.18613959 -0.72074133" quat="1.0 0.0 0.0 0.0" size="0.043645162135362625 0.008694213815033436 0.024442696943879128" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="fridge_freezer_drawer1">
+        <joint axis="0.0 -1.0 0.0" pos="-0.23265471 -0.01705071 -0.35980609" limited="true" name="fridge_freezer_drawer1_joint" range="0.0 0.38" type="slide" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_freezer_drawer1_vis" material="fridge_freezer_drawer1_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.22984093 0.15972414 -0.35759538" quat="1.0 0.0 0.0 0.0" size="0.11616400629281998 0.0027535995468497276 0.13470062613487244" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.34888843 -0.00413724 -0.35759538" quat="1.0 0.0 0.0 0.0" size="0.002895521931350231 0.16662105917930603 0.13470056653022766" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.11633713 -0.00425482 -0.35759532" quat="1.0 0.0 0.0 0.0" size="0.0026138965040445328 0.1665034294128418 0.1347004622220993" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.22984093 -0.00413735 -0.48960572" quat="1.0 0.0 0.0 0.0" size="0.11616405099630356 0.16662085056304932 0.002684305189177394" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23265472 -0.18701235 -0.26209244" quat="1.0 0.0 0.0 0.0" size="0.12792569398880005 0.009566946886479855 0.04190546274185181" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.23265472 -0.18701238 -0.42343268" quat="1.0 0.0 0.0 0.0" size="0.12792569398880005 0.009566977620124817 0.07567182928323746" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.14710841 -0.18701238 -0.32580015" quat="1.0 0.0 0.0 0.0" size="0.04237939417362213 0.009566972963511944 0.02444256842136383" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.31693524 -0.18701238 -0.32580015" quat="1.0 0.0 0.0 0.0" size="0.043645162135362625 0.00956697203218937 0.024442549794912338" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="fridge_fridge_door">
+        <joint axis="0.0 0.0 1.0" pos="0.41376165 -0.34795133 0.00211309" limited="true" name="fridge_fridge_door_joint" range="0.0 1.5707963267948966" type="hinge" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_fridge_door_vis" material="fridge_fridge_door_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.36393893 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.04552877 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.23466266 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.27008093 0.21138166" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03606615960597992 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.30705244 0.25901428" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.30705244 0.04429203" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.27036232 -0.00383185" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03578478842973709 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.23522539 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.04552877 -0.27132130 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.03665407747030258 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.36393893 -0.27132130 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.03665407747030258 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.04552877 -0.27067304 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.037302352488040924 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20620792 -0.23392884 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.15882854163646698 0.0021437890827655792 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.26971406 0.44394171" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03643306344747543 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.30705244 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.26927984 0.66656345" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.036867283284664154 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.23306040 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.04552877 -0.27023882 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.037736572325229645 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.36393893 -0.27023882 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.037736572325229645 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.36393893 -0.27067304 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.037302352488040924 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.20467269 -0.30705244 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.19871688 -0.27813245 0.88513750" quat="1.0 0.0 0.0 0.0" size="0.1943289339542389 0.029394090175628662 0.010065913200378418" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.38557315 -0.27813245 0.38135272" quat="1.0 0.0 0.0 0.0" size="0.00825885683298111 0.029394090175628662 0.5138506889343262" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.01671923 -0.27813245 0.38135272" quat="1.0 0.0 0.0 0.0" size="0.010247983038425446 0.029394090175628662 0.5138506889343262" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.19871688 -0.27813245 -0.12632507" quat="1.0 0.0 0.0 0.0" size="0.1943289339542389 0.029394090175628662 0.010065913200378418" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_fridge_door_handle_1" pos="-0.01220005 -0.39408535 0.55151278" quat="1.0 0.0 0.0 0.0" size="0.009819971397519112 0.019211111590266228 0.022575894370675087" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_fridge_door_handle_2" pos="-0.01220005 -0.39408535 -0.31407154" quat="1.0 0.0 0.0 0.0" size="0.009819971397519112 0.019211111590266228 0.022575894370675087" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_fridge_door_handle_main" pos="-0.01227140 -0.41953931 0.12845853" quat="1.0 0.0 0.0 0.0" size="0.016213277354836464 0.007124675903469324 0.5508098006248474" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="fridge_fridge_door_main" pos="0.18149900 -0.35948218 0.00623475" quat="1.0 0.0 0.0 0.0" size="0.2255043089389801 0.014911549165844917 0.9396424889564514" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <body name="fridge_fridge_door_Clear">
+          <geom type="mesh" mesh="fridge_fridge_door_Clear_vis" material="fridge_fridge_door_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+          <geom pos="0.36393893 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.04552877 -0.27103997 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.03693544864654541 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.23466266 0.25901425" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.27008093 0.21138166" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03606615960597992 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.30705244 0.25901428" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.04862546920776367" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.30705244 0.04429203" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.27036232 -0.00383185" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03578478842973709 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.23522539 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.04552877 -0.27132130 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.03665407747030258 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.36393893 -0.27132130 0.04429202" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.03665407747030258 0.048766158521175385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.04552877 -0.27067304 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.037302352488040924 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20620792 -0.23392884 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.15882854163646698 0.0021437890827655792 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.26971406 0.44394171" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.03643306344747543 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.30705244 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.26927984 0.66656345" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.036867283284664154 0.00257178395986557" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.23306040 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.0021437890827655792 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.04552877 -0.27023882 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.00410880520939827 0.037736572325229645 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.36393893 -0.27023882 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.037736572325229645 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.36393893 -0.27067304 0.49079651" quat="1.0 0.0 0.0 0.0" size="0.004108804743736982 0.037302352488040924 0.049426592886447906" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+          <geom pos="0.20467269 -0.30705244 0.71322936" quat="1.0 0.0 0.0 0.0" size="0.16337506473064423 0.002143790014088154 0.04884042590856552" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        </body>
+      </body>
+      <body name="fridge_fridge_drawer0">
+        <joint axis="0.0 -1.0 0.0" pos="0.17305024 -0.01006073 -0.73673165" limited="true" name="fridge_fridge_drawer0_joint" range="0.0 0.38" type="slide" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_fridge_drawer0_vis" material="fridge_fridge_drawer0_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.17305024 -0.18585273 -0.62097239" quat="1.0 0.0 0.0 0.0" size="0.18761920928955078 0.005388692021369934 0.04415958374738693" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17010270 0.17243024 -0.73432636" quat="1.0 0.0 0.0 0.0" size="0.17976348102092743 0.0028909482061862946 0.1528046578168869" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.00051176 -0.00578065 -0.73432636" quat="1.0 0.0 0.0 0.0" size="0.002890831558033824 0.17439395189285278 0.15280412137508392" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.34639353 -0.00578065 -0.73432636" quat="1.0 0.0 0.0 0.0" size="0.002890823408961296 0.17439338564872742 0.15280362963676453" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17010269 -0.00578065 -0.88517845" quat="1.0 0.0 0.0 0.0" size="0.1797623336315155 0.17439281940460205 0.002818058244884014" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17305024 -0.18585273 -0.79820126" quat="1.0 0.0 0.0 0.0" size="0.18761920928955078 0.005388680845499039 0.09185288846492767" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.28982618 -0.18585273 -0.68601984" quat="1.0 0.0 0.0 0.0" size="0.07084327191114426 0.005388678517192602 0.026378987357020378" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.05474281 -0.18585273 -0.68601984" quat="1.0 0.0 0.0 0.0" size="0.06931177526712418 0.005388676188886166 0.026378970593214035" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="fridge_fridge_drawer1">
+        <joint axis="0.0 -1.0 0.0" pos="0.17305025 -0.01006071 -0.34244418" limited="true" name="fridge_fridge_drawer1_joint" range="0.0 0.38" type="slide" damping="1" frictionloss="1" armature=".01" stiffness="0.05" />
+        <geom type="mesh" mesh="fridge_fridge_drawer1_vis" material="fridge_fridge_drawer1_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.17261046 0.00047634 -0.48904181" quat="1.0 0.0 0.0 0.0" size="0.17567558586597443 0.18519148230552673 0.0027973607648164034" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.34541163 0.00458516 -0.33916187" quat="1.0 0.0 0.0 0.0" size="0.002874444704502821 0.18108250200748444 0.15289714932441711" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.00014037 0.00038666 -0.33916187" quat="1.0 0.0 0.0 0.0" size="0.003205449553206563 0.18528084456920624 0.1528969407081604" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17261049 0.17709264 -0.33969507" quat="1.0 0.0 0.0 0.0" size="0.17567558586597443 0.008558593690395355 0.15342991054058075" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17305024 -0.18585273 -0.22932392" quat="1.0 0.0 0.0 0.0" size="0.18761920928955078 0.00538866501301527 0.04415936395525932" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.17305024 -0.18585273 -0.40655282" quat="1.0 0.0 0.0 0.0" size="0.18761920928955078 0.005388662684708834 0.09185229986906052" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.28982618 -0.18585273 -0.29437137" quat="1.0 0.0 0.0 0.0" size="0.07084327191114426 0.005388660356402397 0.026378842070698738" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.05474281 -0.18585273 -0.29437137" quat="1.0 0.0 0.0 0.0" size="0.06931177526712418 0.005388658028095961 0.026378823444247246" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="fridge_Body001_Clear">
+        <geom type="mesh" mesh="fridge_Body001_Clear_vis" material="fridge_Body001_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.16200835 -0.00734162 -0.14759985" quat="1.0 0.0 0.0 0.0" size="0.255168080329895 0.2397892326116562 0.004432696849107742" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16200833 0.01845565 0.20889238" quat="1.0 0.0 0.0 0.0" size="0.255168080329895 0.21399196982383728 0.00443270243704319" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.16150059 0.01845564 0.55527371" quat="1.0 0.0 0.0 0.0" size="0.25334906578063965 0.21399198472499847 0.004432702902704477" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+    </body>
+    <body name="obj_GlassCup" pos="-0.65 1.66 0.828">
+      <freejoint name="jnt_obj_GlassCup" />
+      <geom type="mesh" mesh="cup_GlassCup002_Clear_vis" material="cup_GlassCup002_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_7" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_8" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_9" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_10" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_11" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_12" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="cup_GlassCup002_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+    </body>
+    <body name="obj_Jar" pos="-0.15 1.66 0.865">
+      <freejoint name="jnt_obj_Jar" />
+      <geom type="mesh" mesh="jar_Jar002_Clear_vis" material="jar_Jar002_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="jar_Jar002_Prop">
+        <geom type="mesh" mesh="jar_Jar002_Prop_vis" material="jar_Jar002_Prop_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_7" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_8" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_9" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_10" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_11" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_12" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="jar_Jar002_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+    </body>
+    <body name="obj_Kettle" pos="-1.08 1.8 0.753">
+      <freejoint name="jnt_obj_Kettle" />
+      <geom type="mesh" mesh="kettle_Kettle001_vis" material="kettle_Kettle001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_8_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_9_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_11_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_10_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_12_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_13_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_17_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_16_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_14_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_15_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_18_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_19_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_22_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_23_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_21_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_20_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_2_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_3_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_1_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_0_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_4_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_5_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_7_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+      <geom type="mesh" mesh="kettle_Kettle001_collision_6_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.010417" />
+    </body>
+    <body name="obj_HoneyBottle" pos="0.695 1.837 0.855">
+      <freejoint name="jnt_obj_HoneyBottle" />
+      <geom type="mesh" mesh="honey_HoneyBottle001_vis" material="honey_HoneyBottle001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="honey_HoneyBottle001_Clear">
+        <geom type="mesh" mesh="honey_HoneyBottle001_Clear_vis" material="honey_HoneyBottle001_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="honey_HoneyBottle001_Prop">
+        <geom type="mesh" mesh="honey_HoneyBottle001_Prop_vis" material="honey_HoneyBottle001_Prop_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="honey_HoneyBottle001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.250000" />
+    </body>
+    <body name="obj_Juice" pos="2.21 1.81 0.95">
+      <freejoint name="jnt_obj_Juice" />
+      <geom type="mesh" mesh="juice_Juice001_vis" material="juice_Juice001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="juice_Juice001_Clear">
+        <geom type="mesh" mesh="juice_Juice001_Clear_vis" material="juice_Juice001_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="juice_Juice001_Lid">
+        <geom type="mesh" mesh="juice_Juice001_Lid_vis" material="juice_Juice001_Lid_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="juice_Juice001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.250000" />
+    </body>
+    <body name="obj_FruitBowl" pos="-0.38 -1.2 0.828">
+      <freejoint name="jnt_obj_FruitBowl" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_vis" material="bowl_FruitBowl001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="bowl_FruitBowl001_Prop">
+        <geom type="mesh" mesh="bowl_FruitBowl001_Prop_vis" material="bowl_FruitBowl001_Prop_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_7" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_8" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_9" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_10" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_11" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_12" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+      <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="left_wrist_yaw_link" body2="L_thumb_proximal_base" />
+    <exclude body1="right_wrist_yaw_link" body2="R_thumb_proximal_base" />
+  </contact>
+  <actuator>
+    <position class="g1" name="left_hip_pitch_joint" joint="left_hip_pitch_joint" />
+    <position class="g1" name="left_hip_roll_joint" joint="left_hip_roll_joint" />
+    <position class="g1" name="left_hip_yaw_joint" joint="left_hip_yaw_joint" />
+    <position class="g1" name="left_knee_joint" joint="left_knee_joint" />
+    <position class="g1" name="left_ankle_pitch_joint" joint="left_ankle_pitch_joint" />
+    <position class="g1" name="left_ankle_roll_joint" joint="left_ankle_roll_joint" />
+    <position class="g1" name="right_hip_pitch_joint" joint="right_hip_pitch_joint" />
+    <position class="g1" name="right_hip_roll_joint" joint="right_hip_roll_joint" />
+    <position class="g1" name="right_hip_yaw_joint" joint="right_hip_yaw_joint" />
+    <position class="g1" name="right_knee_joint" joint="right_knee_joint" />
+    <position class="g1" name="right_ankle_pitch_joint" joint="right_ankle_pitch_joint" />
+    <position class="g1" name="right_ankle_roll_joint" joint="right_ankle_roll_joint" />
+    <position class="g1" name="waist_yaw_joint" joint="waist_yaw_joint" />
+    <position class="g1" name="waist_roll_joint" joint="waist_roll_joint" />
+    <position class="g1" name="waist_pitch_joint" joint="waist_pitch_joint" />
+    <position class="g1" name="left_shoulder_pitch_joint" joint="left_shoulder_pitch_joint" />
+    <position class="g1" name="left_shoulder_roll_joint" joint="left_shoulder_roll_joint" />
+    <position class="g1" name="left_shoulder_yaw_joint" joint="left_shoulder_yaw_joint" />
+    <position class="g1" name="left_elbow_joint" joint="left_elbow_joint" />
+    <position class="g1" name="left_wrist_roll_joint" joint="left_wrist_roll_joint" />
+    <position class="g1" name="left_wrist_pitch_joint" joint="left_wrist_pitch_joint" />
+    <position class="g1" name="left_wrist_yaw_joint" joint="left_wrist_yaw_joint" />
+    <position class="g1" name="right_shoulder_pitch_joint" joint="right_shoulder_pitch_joint" />
+    <position class="g1" name="right_shoulder_roll_joint" joint="right_shoulder_roll_joint" />
+    <position class="g1" name="right_shoulder_yaw_joint" joint="right_shoulder_yaw_joint" />
+    <position class="g1" name="right_elbow_joint" joint="right_elbow_joint" />
+    <position class="g1" name="right_wrist_roll_joint" joint="right_wrist_roll_joint" />
+    <position class="g1" name="right_wrist_pitch_joint" joint="right_wrist_pitch_joint" />
+    <position class="g1" name="right_wrist_yaw_joint" joint="right_wrist_yaw_joint" />
+    <position class="inspire_hand" name="L_thumb_proximal_yaw_joint" joint="L_thumb_proximal_yaw_joint" />
+    <position class="inspire_hand" name="L_thumb_proximal_pitch_joint" joint="L_thumb_proximal_pitch_joint" />
+    <position class="inspire_hand" name="L_index_proximal_joint" joint="L_index_proximal_joint" />
+    <position class="inspire_hand" name="L_middle_proximal_joint" joint="L_middle_proximal_joint" />
+    <position class="inspire_hand" name="L_ring_proximal_joint" joint="L_ring_proximal_joint" />
+    <position class="inspire_hand" name="L_pinky_proximal_joint" joint="L_pinky_proximal_joint" />
+    <position class="inspire_hand" name="R_thumb_proximal_yaw_joint" joint="R_thumb_proximal_yaw_joint" />
+    <position class="inspire_hand" name="R_thumb_proximal_pitch_joint" joint="R_thumb_proximal_pitch_joint" />
+    <position class="inspire_hand" name="R_index_proximal_joint" joint="R_index_proximal_joint" />
+    <position class="inspire_hand" name="R_middle_proximal_joint" joint="R_middle_proximal_joint" />
+    <position class="inspire_hand" name="R_ring_proximal_joint" joint="R_ring_proximal_joint" />
+    <position class="inspire_hand" name="R_pinky_proximal_joint" joint="R_pinky_proximal_joint" />
+    <position name="act_side_drawer" joint="side_drawer_joint" kp="60" kv="12" forcerange="-40 40" />
+    <position name="act_mw_door" joint="mw_microjoint" kp="20" kv="4" forcerange="-30 30" />
+    <position name="act_mw_disc" joint="mw_Disc001_joint" kp="20" kv="4" forcerange="-20 20" />
+    <position name="act_fridge_freezer_door_joint" joint="fridge_freezer_door_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_freezer_drawer0_joint" joint="fridge_freezer_drawer0_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_freezer_drawer1_joint" joint="fridge_freezer_drawer1_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_door" joint="fridge_fridge_door_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_fridge_drawer0_joint" joint="fridge_fridge_drawer0_joint" kp="40" kv="8" forcerange="-60 60" />
+    <position name="act_fridge_fridge_drawer1_joint" joint="fridge_fridge_drawer1_joint" kp="40" kv="8" forcerange="-60 60" />
+  </actuator>
+  <equality>
+    <joint joint1="L_thumb_intermediate_joint" joint2="L_thumb_proximal_pitch_joint" polycoef="0 1.6 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="L_thumb_distal_joint" joint2="L_thumb_proximal_pitch_joint" polycoef="0 2.4 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="L_index_intermediate_joint" joint2="L_index_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="L_middle_intermediate_joint" joint2="L_middle_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="L_ring_intermediate_joint" joint2="L_ring_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="L_pinky_intermediate_joint" joint2="L_pinky_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_thumb_intermediate_joint" joint2="R_thumb_proximal_pitch_joint" polycoef="0 1.6 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_thumb_distal_joint" joint2="R_thumb_proximal_pitch_joint" polycoef="0 2.4 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_index_intermediate_joint" joint2="R_index_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_middle_intermediate_joint" joint2="R_middle_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_ring_intermediate_joint" joint2="R_ring_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <joint joint1="R_pinky_intermediate_joint" joint2="R_pinky_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_GlassCup" body1="R_hand_base_link" body2="obj_GlassCup" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_Jar" body1="R_hand_base_link" body2="obj_Jar" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_Kettle" body1="R_hand_base_link" body2="obj_Kettle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_HoneyBottle" body1="R_hand_base_link" body2="obj_HoneyBottle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_Juice" body1="R_hand_base_link" body2="obj_Juice" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_FruitBowl" body1="R_hand_base_link" body2="obj_FruitBowl" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+  </equality>
+  <sensor>
+    <gyro site="imu_in_torso" name="imu-torso-angular-velocity" cutoff="34.9" noise="0.0005" />
+    <accelerometer site="imu_in_torso" name="imu-torso-linear-acceleration" cutoff="157" noise="0.01" />
+    <gyro site="imu_in_pelvis" name="imu-pelvis-angular-velocity" cutoff="34.9" noise="0.0005" />
+    <accelerometer site="imu_in_pelvis" name="imu-pelvis-linear-acceleration" cutoff="157" noise="0.01" />
+  </sensor>
+  <keyframe>
+    <key name="init" qpos="0 0.25 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.65 1.66 0.828 1 0 0 0 -0.15 1.66 0.865 1 0 0 0 -1.08 1.8 0.753 1 0 0 0 0.695 1.837 0.855 1 0 0 0 2.21 1.81 0.95 1 0 0 0 -0.38 -1.2 0.828 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+  </keyframe>
+</mujoco>
