@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 _LLM_PROXY_MODE: Optional[object] = None
+_LLM_PROXY_LOCK = threading.Lock()
 
 
 def _llm_open(req: urllib.request.Request, timeout_s: int):
@@ -17,18 +19,29 @@ def _llm_open(req: urllib.request.Request, timeout_s: int):
     global _LLM_PROXY_MODE
     https_proxy = os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    if _LLM_PROXY_MODE is None:
-        try:
-            return direct.open(req, timeout=timeout_s)
-        except urllib.error.URLError:
-            if not https_proxy:
+
+    with _LLM_PROXY_LOCK:
+        mode = _LLM_PROXY_MODE
+        if mode is None:
+            probe_timeout = min(5, timeout_s) if https_proxy else timeout_s
+            try:
+                resp = direct.open(req, timeout=probe_timeout)
+                _LLM_PROXY_MODE = False
+                return resp
+            except urllib.error.HTTPError:
+                _LLM_PROXY_MODE = False
                 raise
-            _LLM_PROXY_MODE = https_proxy
-    elif _LLM_PROXY_MODE is False:
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if not https_proxy:
+                    raise
+                _LLM_PROXY_MODE = https_proxy
+                mode = https_proxy
+
+    if mode is False:
         return direct.open(req, timeout=timeout_s)
-    if _LLM_PROXY_MODE:
+    if mode:
         opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({"https": _LLM_PROXY_MODE, "http": _LLM_PROXY_MODE})
+            urllib.request.ProxyHandler({"https": mode, "http": mode})
         )
         return opener.open(req, timeout=timeout_s)
     return direct.open(req, timeout=timeout_s)

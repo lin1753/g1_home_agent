@@ -123,12 +123,15 @@ def navigate_to(sim: G1HomeSim, target_name: str) -> Dict[str, Any]:
     if canon is None:
         return _err("OBJECT_NOT_FOUND", f"场景中不存在 '{target_name}'")
 
+    drawer_open = bool(sim.is_container_open("Drawer"))
     if canon in sim.meta["objects"]:
         obj_pos = sim.object_pos(canon)
         rec_name = sim.infer_object_receptacle(canon)
-        gx, gy, gyaw = compute_dock_pose(sim.meta, canon, live_obj_pos=obj_pos, live_obj_receptacle=rec_name)
+        gx, gy, gyaw = compute_dock_pose(
+            sim.meta, canon, live_obj_pos=obj_pos, live_obj_receptacle=rec_name, drawer_open=drawer_open
+        )
     else:
-        gx, gy, gyaw = compute_dock_pose(sim.meta, canon)
+        gx, gy, gyaw = compute_dock_pose(sim.meta, canon, drawer_open=drawer_open)
 
     px, py, _, _ = sim.robot_pose()
     waypoints = sim.planner.plan(
@@ -181,7 +184,7 @@ def _toggle_container(sim: G1HomeSim, container_name: str, open_it: bool) -> Dic
         return _ok(container=canon, is_open=False, note="already_closed")
 
     px, py, _, _ = sim.robot_pose()
-    dx, dy, _ = compute_dock_pose(sim.meta, canon)
+    dx, dy, _ = compute_dock_pose(sim.meta, canon, drawer_open=bool(sim.is_container_open("Drawer")))
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.25:
         return _err(
@@ -230,7 +233,13 @@ def pickup(sim: G1HomeSim, object_name: str) -> Dict[str, Any]:
 
     px, py, _, _ = sim.robot_pose()
     obj_pos = sim.object_pos(canon)
-    dx, dy, _ = compute_dock_pose(sim.meta, canon, live_obj_pos=obj_pos, live_obj_receptacle=rec_name)
+    dx, dy, _ = compute_dock_pose(
+        sim.meta,
+        canon,
+        live_obj_pos=obj_pos,
+        live_obj_receptacle=rec_name,
+        drawer_open=bool(sim.is_container_open("Drawer")),
+    )
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.05:
         return _err(
@@ -263,7 +272,7 @@ def put_down(sim: G1HomeSim, receptacle_name: str) -> Dict[str, Any]:
         )
 
     px, py, _, _ = sim.robot_pose()
-    dx, dy, _ = compute_dock_pose(sim.meta, canon)
+    dx, dy, _ = compute_dock_pose(sim.meta, canon, drawer_open=bool(sim.is_container_open("Drawer")))
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.15:
         return _err(

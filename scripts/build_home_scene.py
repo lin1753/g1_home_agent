@@ -674,7 +674,7 @@ def build_scene():
                 "surface_z": 0.472,
                 "dock_pose": [-1.28, 0.10, math.pi],
                 "placement_slots": [
-                    [-1.60, 0.0, 0.474],
+                    [-1.47, 0.0, 0.474],
                 ],
                 "openable": True,
                 "container_joint": "side_drawer_joint",

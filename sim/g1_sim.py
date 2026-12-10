@@ -45,8 +45,8 @@ def _yaw_from_quat(quat: np.ndarray) -> float:
 class G1HomeSim:
     """宇树 G1 居家厨房纯仿真环境控制器。"""
 
-    def __init__(self, recorder: Optional[VideoRecorder] = None):
-        torch.set_num_threads(4)
+    def __init__(self, recorder: Optional[VideoRecorder] = None, torch_threads: int = 4):
+        torch.set_num_threads(int(torch_threads))
         self.m = mujoco.MjModel.from_xml_path(SCENE_XML)
         self.d = mujoco.MjData(self.m)
         with open(SCENE_META, "r", encoding="utf-8") as f:
@@ -120,7 +120,7 @@ class G1HomeSim:
     def attach_recorder(self, recorder: Optional[VideoRecorder]):
         self.recorder = recorder
 
-    def reset(self, obstacle_pos: Optional[List[float]] = None):
+    def reset(self, obstacle_pos: Optional[List[float]] = None, init_held: Optional[str] = None):
         mujoco.mj_resetDataKeyframe(self.m, self.d, 0)
         self.d.eq_active[:] = 0
         # 保留 12 个 Inspire mimic 约束 (在 scene XML 中位于前面; weld_obj_* 保持 0)
@@ -142,6 +142,37 @@ class G1HomeSim:
         mujoco.mj_forward(self.m, self.d)
         px, py, _, pyaw = self.robot_pose()
         self.hold_station(0.6, hold_xy=(px, py), hold_yaw=pyaw)
+
+        if init_held is not None:
+            if init_held not in self.meta["objects"]:
+                raise ValueError(f"未知 init_held 物体: {init_held}")
+            if not self.hold_station(0.5, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**ARM_CARRY, **HAND_GRASP}):
+                raise RuntimeError(f"init_held={init_held} 举臂姿态稳态失败")
+            grasp_sid = self.m.site("right_grasp_site").id
+            gpos = self.d.site_xpos[grasp_sid].copy()
+            j = self.m.joint(self.meta["objects"][init_held]["joint"])
+            qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+            self.d.qpos[qa:qa + 3] = gpos
+            self.d.qpos[qa + 3:qa + 7] = np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
+            self.d.qvel[va:va + 6] = 0.0
+            mujoco.mj_forward(self.m, self.d)
+
+            eq_name = self.meta["objects"][init_held]["weld"]
+            eq_id = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, eq_name)
+            obj_bid = self.m.body(self.meta["objects"][init_held]["body"]).id
+            q_hand_neg = np.zeros(4, dtype=float)
+            q_rel = np.zeros(4, dtype=float)
+            mujoco.mju_negQuat(q_hand_neg, self.d.xquat[self.r_hand_bid])
+            mujoco.mju_mulQuat(q_rel, q_hand_neg, self.d.xquat[obj_bid])
+
+            self.m.eq_data[eq_id, 0:3] = np.array([0.0, 0.0, 0.0])
+            self.m.eq_data[eq_id, 3:6] = np.array([-0.045, -0.125, 0.0])
+            self.m.eq_data[eq_id, 6:10] = q_rel
+            self.m.eq_data[eq_id, 10] = 1.0
+            self._set_obj_collision(init_held, enabled=False)
+            self.d.eq_active[eq_id] = 1
+            self.held_object = init_held
+            self.hold_station(0.3, hold_xy=(px, py), hold_yaw=pyaw)
 
     def set_obstacle(self, pos: Optional[List[float]] = None):
         p = pos if pos is not None else self.meta["obstacle_box"]["default_pos"]
@@ -205,10 +236,11 @@ class G1HomeSim:
         order = ["Microwave", "Fridge", "Drawer", "KitchenCounter", "DiningTable", "SideCabinet"]
         for rname in order:
             ax0, ax1, ay0, ay1, az0, az1 = self.meta["receptacles"][rname]["aabb"]
-            # Drawer 滑出时 x 上限扩展到 -1.25
+            # Drawer 滑出时 x 上限扩展到 -1.25；且 Drawer 位于 SideCabinet 台面(z=0.75)之下，严禁 z 上界越过 0.70 误判台面物品
             if rname == "Drawer" and self.is_container_open("Drawer"):
                 ax1 = -1.25
-            if (ax0 - 0.05) <= x <= (ax1 + 0.05) and (ay0 - 0.05) <= y <= (ay1 + 0.05) and (az0 - 0.05) <= z <= (az1 + 0.15):
+            z_hi = 0.70 if rname == "Drawer" else (az1 + 0.15)
+            if (ax0 - 0.05) <= x <= (ax1 + 0.05) and (ay0 - 0.05) <= y <= (ay1 + 0.05) and (az0 - 0.05) <= z <= z_hi:
                 return rname
         return "Floor"
 
@@ -551,14 +583,23 @@ class G1HomeSim:
         if not self.hold_station(0.4, hold_xy=(px, py), hold_yaw=pyaw, act_goals=retract):
             return False, "ROBOT_FALLEN", "开关前收臂时失稳"
 
-        # 冰箱向右外摆门半径较大，开门瞬间退让一步避开门扇扫掠，到位后走回停靠位
-        swing_xy = (1.90, 0.92) if (rec_name == "Fridge" and open_it) else (px, py)
+        # 冰箱外摆门与抽屉前推行程期间退让一步避免扫撞或阻挡，到位后走回对应停靠位
+        if rec_name == "Fridge" and open_it:
+            swing_xy = (1.90, 0.92)
+        elif rec_name == "Drawer" and open_it:
+            swing_xy = (-0.95, 0.10)
+        else:
+            swing_xy = (px, py)
         if not self.hold_station(1.0, hold_xy=swing_xy, hold_yaw=pyaw, act_goals={act_name: target_val}):
             return False, "ROBOT_FALLEN", "开关容器门时失稳"
         if not self.hold_station(0.6, hold_xy=swing_xy, hold_yaw=pyaw, act_goals={act_name: target_val}):
             return False, "ROBOT_FALLEN", "等待容器门到位时失稳"
         if rec_name == "Fridge" and open_it:
             ok, err_code, detail = self.walk_to_pose((px, py), pyaw, [(px, py)], timeout_s=6.0)
+            if not ok:
+                return False, err_code, detail
+        elif rec_name == "Drawer" and open_it:
+            ok, err_code, detail = self.walk_to_pose((-1.08, 0.10), math.pi, [(-1.08, 0.10)], timeout_s=6.0)
             if not ok:
                 return False, err_code, detail
         return True, None, ""

@@ -11,6 +11,8 @@
 | `sim/` | 公共工具、布局守卫、离屏渲染与步态/物理封装 |
 | `skills/` | 人形机器人高层技能模块（导航、感知、拾取/放置、开关容器） |
 | `agent/` | 大模型 Agent 主循环与 function calling 工具模式 |
+| `eval/` | Phase 4 12 任务基准、并行可续跑 2×2 消融评测与 PIL 图表/报告生成 |
+| `docs/` | 论文级实验报告（`docs/experiment_report.md`） |
 | `demos/` | 自然语言交互演示与视频生成脚本 |
 | `scripts/` | 资产准备、场景构建与物理/视觉验证脚本 |
 | `outputs/` | 验证截图、渲染视频与实验评测日志（不入 git） |
@@ -36,7 +38,24 @@ $PY scripts/verify_skills.py
 # Phase 3: Agent 离线回归 & 在线大模型端到端验证 (需设置 AGNES_API_KEY)
 $PY scripts/verify_agent.py --mock
 $PY scripts/verify_agent.py --live
+
+# Phase 4: 12 任务可行性预检、96-Episode 2×2 消融评测与实验报告生成
+$PY eval/run_benchmark.py --verify-tasks
+$PY eval/run_benchmark.py --mock --repeats 1 --out-dir outputs/eval_mock_smoke
+$PY eval/run_benchmark.py --repeats 2 --workers 2 --out-dir outputs/eval_stage4
+$PY eval/analyze_results.py --in-dir outputs/eval_stage4 --report-out docs/experiment_report.md
 ```
+
+## Phase 4 消融实验汇总（96 Episodes，`agnes-2.5-flash`）
+
+| 组合 | error_detail | retry_limit | 任务成功率 | 平均步数 | 平均 Token | 人形稳定率 |
+|---|---|---|---|---|---|---|
+| D1R0 | ON | ∞ | 23/24 (95.8%) | 6.96 | 11273 | 24/24 (100.0%) |
+| D1R2 | ON | 2 | 23/24 (95.8%) | 6.96 | 11361 | 24/24 (100.0%) |
+| D0R0 | OFF | ∞ | 24/24 (100.0%) | 6.75 | 10768 | 24/24 (100.0%) |
+| D0R2 | OFF | 2 | 22/24 (91.7%) | 7.25 | 11786 | 24/24 (100.0%) |
+
+完整分组数据、工具错误恢复统计与可视化图表见 [docs/experiment_report.md](docs/experiment_report.md)。
 
 ## 自然语言演示入口
 

@@ -69,7 +69,7 @@ class GridPlanner:
         if mw_open:
             self._mark_box(grid, 0.35, 0.60, 1.22, 1.56, self.r * 0.65)
         if drawer_open:
-            self._mark_box(grid, -1.62, -1.28, -0.25, 0.25, self.r * 0.75)
+            self._mark_box(grid, -1.62, -1.32, -0.24, 0.24, self.r * 0.65)
 
         return grid
 
@@ -208,10 +208,13 @@ def compute_dock_pose(
     target_name: str,
     live_obj_pos: Optional[np.ndarray] = None,
     live_obj_receptacle: Optional[str] = None,
+    drawer_open: bool = False,
 ) -> Tuple[float, float, float]:
     """根据容器或物体当前位姿计算最佳停靠位 (x, y, yaw)，使右肩对准目标。"""
     recs = meta["receptacles"]
     if target_name in recs:
+        if target_name == "Drawer" and drawer_open:
+            return (-1.08, 0.10, math.pi)
         dx, dy, dyaw = recs[target_name]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
 
@@ -233,6 +236,8 @@ def compute_dock_pose(
     if rec_name == "Fridge":
         dx, dy, dyaw = recs["Fridge"]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
+    if rec_name == "Drawer" and drawer_open:
+        return (-1.08, float(np.clip(oy + 0.10, -0.20, 0.55)), math.pi)
     if rec_name in ("SideCabinet", "Drawer"):
         return (-1.28, float(np.clip(oy + 0.10, -0.20, 0.55)), math.pi)
 

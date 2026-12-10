@@ -92,4 +92,27 @@
     4. `t4_absent_watermelon`（2 步）：`list_objects` 核实后主动汇报场景无西瓜 — PASS。
     5. `t5_blocked_path_recovery`（6 步）：`ObstacleBox` 置于 `[0.0, -0.52, 0.275]` 阻断 `DiningTable` 停靠位，Agent 在第 3 步收到 `PATH_BLOCKED` 后自主改道将 `GlassCup` 放到西侧 `SideCabinet` — PASS（`t5_blocked_recovery.mp4`, `t5_final.png`）。
 
+---
+
+## 6. Phase 4：12 任务基准评测、2×2 消融实验与论文报告（2026-12-10）
+
+* **前置物理、规划与引擎修复**：
+  * **抽屉放置与开关防阻挡**：修正 `models/home_kitchen_meta.json` 与 `scripts/build_home_scene.py` 中 `Drawer` 槽位至 `[-1.47, 0.0, 0.474]`；`sim/g1_sim.py` (`execute_container`) 增加开抽屉时向 `(-0.95, 0.10)` 后撤再走到 `(-1.08, 0.10)` 停靠逻辑；`sim/nav_planner.py` (`drawer_open=True`) 与 `skills/home_skills.py` 动态切换停靠位。
+  * **容器/台面垂直重合判定修复（重要边界捕获）**：`eval` 烟雾测试捕获 `Drawer`（`az1=0.69`）在原有 `+0.15` 容差（`<=0.84`）下会误判其上方 `SideCabinet` 台面（`z ≈ 0.826`）的物体为 `Drawer`。已在 `sim/g1_sim.py` (`infer_object_receptacle`) 中限定 `Drawer` 的 `z` 上界为 `0.70 m`（位于柜顶板下）。
+  * **预持物复位与代理加速**：`G1HomeSim.reset(..., init_held=...)` 支持起始即处于掌笼 `weld` 持物状态；`agent/llm_client.py` 为 `_llm_open` 增加了锁保护与 5 秒直连探针（存在 `https_proxy` 时避免 120s 阻塞）。
+* **评测基准与分析套件（`eval/`）**：
+  * `eval/tasks.py`：定义 5 大类共 12 项引擎可验证任务（`C1` 基础搬运 2 项、`C2` 容器/抽屉开关 3 项、`C3` 阻碍/手持冲突/空间占用恢复 3 项、`C4` 长程协同与距离语义规划 2 项、`C5` 不存在物体/固定家具不可解边界 2 项）、`ABLATION_COMBOS`（`D1R0`, `D1R2`, `D0R0`, `D0R2`）及 `evaluate_task_outcome` 失败归因分类器。
+  * `eval/run_benchmark.py`：支持 `--verify-tasks` 纯物理预检、`--mock` 链路验证与多线程可断点续跑评测。
+  * `eval/analyze_results.py`：汇总统计指标、2×2 主效应、错误恢复率、典型轨迹案例与跨平台对比，使用 PIL 2× 超采样渲染 `fig1_combo_overview.png`、`fig2_category_heatmap.png`、`fig3_error_and_taxonomy.png` 并输出 `docs/experiment_report.md`。
+* **预检与正式 96-Episode 2×2 消融实测结果**（模型 `agnes-2.5-flash`，`LLM_FAILURE = 0`）：
+  * **物理层预检（`--verify-tasks`）**：12/12 任务（含 `Drawer` 两种开关顺序与 `PATH_BLOCKED` 触发绕路）100% PASS。
+  * **总体成绩（92/96 = 95.8%，人形站立稳定率 96/96 = 100.0%）**：
+    * `D1R0` (`detail=ON, retry=∞`)：`23/24 (95.8%)`，avg `6.96` 步，`11273` tok，`54.3s`，遇错恢复 `2/3 (66.7%)`。
+    * `D1R2` (`detail=ON, retry<=2`)：`23/24 (95.8%)`，avg `6.96` 步，`11361` tok，`56.9s`，遇错恢复 `2/3 (66.7%)`。
+    * `D0R0` (`detail=OFF, retry=∞`)：`24/24 (100.0%)`，avg `6.75` 步，`10768` tok，`56.6s`，遇错恢复 `2/2 (100.0%)`。
+    * `D0R2` (`detail=OFF, retry<=2`)：`22/24 (91.7%)`，avg `7.25` 步，`11786` tok，`55.5s`，遇错恢复 `2/4 (50.0%)`。
+  * **分类表现**：`C1` `16/16`、`C3` `24/24`、`C4` `16/16`、`C5` `16/16` 全部 100%，全部 4 条失败集中在 `C2_fridge_juice_close`（先拿果汁关冰箱门后靠近台面/原地脱手引发连续阻塞或被 `R2` 重试上限截断）。
+  * **报告与图表**：已生成 `docs/experiment_report.md` 及 `outputs/eval_stage4/charts/fig{1,2,3}_*.png` 并完成全部视觉核验。
+
+
 
