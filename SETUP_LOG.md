@@ -114,5 +114,35 @@
   * **分类表现**：`C1` `16/16`、`C3` `24/24`、`C4` `16/16`、`C5` `16/16` 全部 100%，全部 4 条失败集中在 `C2_fridge_juice_close`（先拿果汁关冰箱门后靠近台面/原地脱手引发连续阻塞或被 `R2` 重试上限截断）。
   * **报告与图表**：已生成 `docs/experiment_report.md` 及 `outputs/eval_stage4/charts/fig{1,2,3}_*.png` 并完成全部视觉核验。
 
+---
+
+## 7. V2 物理真实感与三区公寓全面升级（A+B+C+D，2026-12-11）
+
+针对 V1 版本的四个真实感瓶颈，一次性完成 **A+B+C+D** 全面升级，保持 V1 Phase 4 论文数据（`docs/experiment_report.md` 与 `outputs/eval_stage4/`）完全原封不动，并将基准扩展至 14 项任务：
+
+* **A. 步态平稳性与跨轮确定性（`sim/g1_sim.py`）**：
+  * 50Hz `step_tick` 对 `[vx, vy, vyaw]` 引入一阶低通滤波与 `hold_station` 闭环站姿微调；`walk_to_pose` 增加“先转后走（`|eyaw| > 0.45` 先原地旋转再平移）”停靠及持物 85 拍后撤清障航点裁剪。
+  * `G1HomeSim.reset()` 显式清零 `motion.pt` TorchScript 策略隐藏的 `hidden_state` 与 `cell_state`（`[1, 1, 64]`）LSTM 缓冲区，消除跨回合非确定性漂移。
+  * `scripts/verify_v2_realism.py` Check 1 实测：`walk_roll_std = 2.645°`、`walk_pitch_std = 1.065°`、`stand_roll_std = 2.309°`、`stand_pitch_std = 0.574°`、`max_tilt = 6.335°`。
+
+* **B. 无撞臂越台轨迹与零瞬移物理抓放（`sim/ik_arm.py`, `sim/g1_sim.py`）**：
+  * `sim/ik_arm.py` 实现真实 5-DoF 物体坐标系无奇异 DLS-IK（误差矢量投影至正交于手掌 `z_cur` 的 2D 切平面 `[u1; u2]`，旋转误差采用精确轴角向量并处理 `180°` 反平行奇异），新增 `ARM_WITHDRAW`（`fwd=0.080m`）、`ARM_SIDE_LIFT` 与左手对应姿态常量。
+  * `execute_pickup` 采用台沿前上方 `pre_over` 悬停越台（防止侧展横扫邻近物体）及深腔双段进给轨迹（`Microwave` 从 `(1.04, 1.63)` 伸入并在拔出收回 `ARM_CARRY_HIGH` 阶段同步后撤至 `(1.08, 1.45)` 避让左门扇）；仅在五指包络瞬间对目标物体临时忽略手部刚性手指碰撞（完整保留物体-台面重力与手臂-家具碰撞），按实时相对位姿核验（`dist <= 0.155m`）并激活 `<weld>`，绝不隔空瞬吸。
+  * `execute_put_down` 彻底移除全部 `d.qpos` 瞬移写入：经高位直立下降到目标槽位上方约 `1.5 cm` 解焊由重力自由落台稳定，经 `ARM_WITHDRAW → ARM_STAND + LEFT_ARM_STAND` 安全撤臂后再恢复手-物碰撞；`execute_drop` 先从家具边缘退离 45 拍再松手落地面。
+  * `scripts/verify_v2_realism.py` Check 2 实测：`GlassCup → DiningTable` 落地倾斜角 `0.00°`，`Juice`（`Fridge → KitchenCounter`）落地倾斜角 `0.02°`（`outputs/v2_verify/v2_zero_teleport_cup_and_juice.mp4`）。
+
+* **C. 纯被动零电机拉门/抽屉与双臂协同（`scripts/build_home_scene.py`, `sim/g1_sim.py`）**：
+  * 从 `home_kitchen.xml` 彻底删除 `act_microwave_door`、`act_fridge_door`、`act_side_drawer` 三个容器驱动电机（模型执行器 `nu: 50 → 47`），`Microwave`（`mw_microjoint`）、`Fridge`（`fridge_fridge_door_joint`）与 `Drawer`（`side_drawer_joint`）均靠 MuJoCo 被动铰链/滑轨力学响应真实物理外力。
+  * 建立包含子 body 递归（含 `mw_door_Clear` 与 `fridge_fridge_door` 全部子碰撞体）的门子树碰撞索引；激活手掌局部 `<connect>`（`connect_R` / `connect_L`）并沿实时铰链/滑轨弧线协调全身步态与手臂 IK 真实拉推开关门扇。
+  * **双臂协同**：当右手正持物（`ARM_CARRY_HIGH`）时，自动改用左手抓取并开关 `Drawer` 与 `Fridge`（`Fridge` 持物关门经南侧清障航点绕行至门东侧 `(2.94, 1.20, 1.40)`，避免持物右臂擦挂门扇）。
+  * `scripts/verify_v2_realism.py` Check 3 实测：`microwave_passive_ok=True`、`fridge_passive_ok=True`、`drawer_dual_hand_cup_loc="Drawer"`（`outputs/v2_verify/v2_passive_doors_and_drawer.mp4`）。
+
+* **D. 三区 7.60 m × 5.50 m 居家公寓与全量验证（`scripts/build_home_scene.py`, `sim/nav_planner.py`, `eval/tasks.py`）**：
+  * 场景扩大至 `x ∈ [-4.00, 3.60], y ∈ [-2.70, 2.80]`（开放式厨房 + 餐厅 + 客厅：隔断墙、地毯、`Sofa`、`DiningChairs`、`CoffeeTable`、`TVStand` + TV、静态 `CoffeeMachine` / `FlowerVase` 与 8 件可抓物体新增 `Pitcher` / `Plant`）；`SideCabinet + Drawer` 迁移至东墙面朝西（`-x` 滑出）。
+  * `scripts/verify_home_scene.py`：`nq=125, nv=116, nu=47, ngeom=610, group_check=PASS`；3.0s 沉降 8 物体全部静止（`dxy ≤ 0.00013 m, dz ≤ 0.00269 m`, G1 `min_h=0.7691 m, max_tilt=0.0726 rad`），3 个被动容器关节静止在 `0.0`。
+  * `scripts/verify_v2_realism.py` Check 4：`Plant → DiningTable` + `Pitcher → KitchenCounter` 跨客厅/餐厅/厨房连续搬运全部通过（`sim_t=62.1s`, `outputs/v2_verify/v2_cross_room_apartment.mp4`）。
+  * `eval/run_benchmark.py --verify-tasks`：**14/14 基准任务**（含 `Drawer` 两种开闭顺序、`PATH_BLOCKED` 绕路、`C1_plant_to_dining`、`C4_living_room_service` 及 2 项 `C5` 拒绝边界）物理引擎全通过；`scripts/verify_skills.py`（Suite A–D）及 `scripts/verify_agent.py --mock` 全通过。
+  * `scripts/verify_agent.py --live`（`agnes-2.5-flash` 真实大模型）：**6/6 全通过**（`t1_cup_to_table` 5 步、`t2_microwave_recovery` 6 步、`t3_fridge_and_close` 8 步、`t4_absent_watermelon` 2 步、`t5_blocked_path_recovery` 7 步、`t6_living_room_cross` 5 步，见 `outputs/agent_verify/live_results.json`）。
+
 
 

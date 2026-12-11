@@ -79,7 +79,7 @@ def _handle_slash(sim: G1HomeSim, line: str) -> bool:
         out_p = arg or os.path.join(OUT, "demo_snap.png")
         if not os.path.isabs(out_p):
             out_p = os.path.join(OUT, out_p)
-        cam = {"lookat": [0.25, 0.35, 0.80], "distance": 4.1, "azimuth": 65.0, "elevation": -25.0}
+        cam = {"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78.0, "elevation": -30.0}
         saved = save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), out_p)
         res = {"success": True, "saved": saved}
     else:

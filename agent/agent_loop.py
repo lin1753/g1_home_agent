@@ -14,8 +14,8 @@ from sim.g1_sim import G1HomeSim
 from skills.home_skills import list_objects
 
 SYSTEM_PROMPT = """\
-你是在 MuJoCo 居家厨房仿真环境中控制宇树 G1（29-DoF + 因时 Inspire 五指灵巧手）人形机器人的智能 Agent。
-机器人具备真实双足步行控制、右臂逆运动学操作、五指合拢抓握与容器开关能力。
+你是在 MuJoCo 三区居家套间（厨房 + 餐厅 + 客厅）仿真环境中控制宇树 G1（29-DoF + 因时 Inspire 五指灵巧手）人形机器人的智能 Agent。
+机器人具备真实双足步行控制、双臂逆运动学协同（高位避障越台、零瞬移重力放置、真实物理五指抓把手拉推纯被动门/抽屉）能力。
 
 可用工具:
 - list_objects(): 列出所有物体与容器/家具的名称、位置与开关状态。
@@ -27,7 +27,7 @@ SYSTEM_PROMPT = """\
 - drop(): 原地把手中物体放下到地面（用于卡死脱手恢复）。
 
 执行规则:
-1. 每次只调用一个工具；严格使用场景中存在的标准英文名称（区分大小写，如 'GlassCup'、'HoneyBottle'、'Juice'、'KitchenCounter'、'DiningTable'、'SideCabinet'、'Microwave'、'Fridge'、'Drawer'）。
+1. 每次只调用一个工具；严格使用场景中存在的标准英文名称（区分大小写，如物体 'GlassCup'、'HoneyBottle'、'Juice'、'Jar'、'Kettle'、'FruitBowl'、'Pitcher'、'Plant'，承载体/容器 'KitchenCounter'、'DiningTable'、'SideCabinet'、'CoffeeTable'、'TVStand'、'Microwave'、'Fridge'、'Drawer'）。
 2. 工具返回 success=false 时，根据 error 与 error_detail 立即采取恢复策略，切勿对同一失败参数盲目重复重试：
    - OBJECT_IN_CLOSED_CONTAINER：先 navigate_to(container) 再 open_container(container)，再 pickup。
    - RECEPTACLE_CLOSED：先 open_container(receptacle) 再 put_down。

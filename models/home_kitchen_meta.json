@@ -1,50 +1,84 @@
 {
   "scene_xml": "models/home_kitchen.xml",
   "room_bounds": [
-    -2.45,
-    3.1,
-    -2.5,
-    2.35
+    -4.0,
+    3.6,
+    -2.7,
+    2.8
+  ],
+  "partition_wall": [
+    -1.55,
+    -1.45,
+    1.2,
+    2.8
+  ],
+  "static_obstacles": [
+    {
+      "name": "Sofa",
+      "aabb": [
+        -3.95,
+        -3.25,
+        -1.5,
+        0.2,
+        0.0,
+        0.9
+      ]
+    },
+    {
+      "name": "DiningChairs",
+      "aabb": [
+        -0.5,
+        0.7,
+        -2.5,
+        -2.02,
+        0.0,
+        0.95
+      ]
+    }
   ],
   "robot_spawn": {
     "pos": [
       0.0,
-      0.25,
+      0.35,
       0.793
     ],
     "yaw": 1.5707963267948966
+  },
+  "hand_anchors": {
+    "R": "-0.045000 -0.125000 -0.000000",
+    "L": "-0.045000 -0.125000 0.000000"
   },
   "receptacles": {
     "KitchenCounter": {
       "body": "KitchenCounter",
       "aabb": [
-        -1.4,
-        1.2,
-        1.5,
-        2.2,
+        -1.25,
+        1.45,
+        1.95,
+        2.65,
         0.0,
         0.75
       ],
       "surface_z": 0.75,
       "dock_pose": [
-        -0.35,
-        1.18,
+        -0.25,
+        1.65,
         1.5707963267948966
       ],
       "placement_slots": [
         [
-          -0.9,
-          1.66,
+          -0.75,
+          2.11,
           0.752
         ],
         [
-          -0.4,
-          1.66,
+          -0.3,
+          2.11,
           0.752
         ],
         [
-          0.1,
-          1.66,
+          0.2,
+          2.11,
           0.752
         ]
       ],
@@ -57,33 +91,33 @@
     "DiningTable": {
       "body": "DiningTable",
       "aabb": [
-        -0.75,
-        0.75,
-        -1.675,
-        -0.825,
+        -0.65,
+        0.85,
+        -2.0,
+        -1.15,
         0.0,
         0.75
       ],
       "surface_z": 0.75,
       "dock_pose": [
-        0.0,
-        -0.52,
+        0.1,
+        -0.85,
         -1.5707963267948966
       ],
       "placement_slots": [
         [
-          -0.05,
-          -1.0,
+          0.05,
+          -1.33,
           0.752
         ],
         [
-          0.28,
-          -1.0,
+          0.38,
+          -1.33,
           0.752
         ],
         [
-          0.55,
-          -1.0,
+          0.65,
+          -1.33,
           0.752
         ]
       ],
@@ -96,29 +130,97 @@
     "SideCabinet": {
       "body": "SideCabinet",
       "aabb": [
-        -2.2,
-        -1.6,
-        -0.3,
-        0.7,
+        2.95,
+        3.55,
+        -0.65,
+        0.35,
         0.0,
         0.75
       ],
       "surface_z": 0.75,
       "dock_pose": [
-        -1.28,
-        0.1,
+        2.65,
+        -0.06,
+        0.0
+      ],
+      "placement_slots": [
+        [
+          3.2,
+          0.15,
+          0.752
+        ],
+        [
+          3.2,
+          -0.35,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "CoffeeTable": {
+      "body": "CoffeeTable",
+      "aabb": [
+        -3.05,
+        -2.15,
+        -1.15,
+        -0.15,
+        0.0,
+        0.68
+      ],
+      "surface_z": 0.68,
+      "dock_pose": [
+        -1.84,
+        -0.65,
         3.141592653589793
       ],
       "placement_slots": [
         [
-          -1.85,
-          0.35,
-          0.752
+          -2.3,
+          -0.35,
+          0.682
         ],
         [
-          -1.85,
-          -0.05,
-          0.752
+          -2.3,
+          -0.8,
+          0.682
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "TVStand": {
+      "body": "TVStand",
+      "aabb": [
+        -3.55,
+        -2.05,
+        2.1,
+        2.65,
+        0.0,
+        0.72
+      ],
+      "surface_z": 0.72,
+      "dock_pose": [
+        -2.65,
+        1.8,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -2.85,
+          2.25,
+          0.722
+        ],
+        [
+          -2.45,
+          2.25,
+          0.722
         ]
       ],
       "openable": false,
@@ -130,87 +232,117 @@
     "Microwave": {
       "body": "Microwave",
       "aabb": [
-        0.415,
-        0.985,
-        1.52,
-        2.02,
+        0.665,
+        1.235,
+        1.97,
+        2.47,
         0.75,
         1.062
       ],
       "surface_z": 0.7866,
       "dock_pose": [
-        0.76,
-        1.17,
+        1.01,
+        1.6,
+        1.5707963267948966
+      ],
+      "open_dock_pose": [
+        1.01,
+        1.6,
         1.5707963267948966
       ],
       "placement_slots": [
         [
-          0.695,
-          1.757,
+          0.945,
+          2.12,
           0.788
         ]
       ],
       "openable": true,
       "container_joint": "mw_microjoint",
-      "container_actuator": "act_mw_door",
+      "container_actuator": null,
+      "door_body": "mw_door",
+      "handle_geom": "mw_door_handle_main",
+      "hinge_axis": "z",
+      "connect_R": "conn_R_mw",
+      "connect_L": "conn_L_mw",
       "open_val": -1.35,
       "closed_val": 0.0
     },
     "Fridge": {
       "body": "Fridge",
       "aabb": [
-        1.59,
-        2.51,
-        1.39,
-        2.25,
+        1.89,
+        2.81,
+        1.84,
+        2.7,
         0.0,
         1.892
       ],
       "surface_z": 0.802,
       "dock_pose": [
-        2.02,
-        1.09,
+        2.3,
+        1.5,
+        1.5707963267948966
+      ],
+      "open_dock_pose": [
+        2.41,
+        1.62,
         1.5707963267948966
       ],
       "placement_slots": [
         [
-          2.21,
-          1.65,
+          2.51,
+          2.1,
           0.804
         ]
       ],
       "openable": true,
       "container_joint": "fridge_fridge_door_joint",
-      "container_actuator": "act_fridge_door",
+      "container_actuator": null,
+      "door_body": "fridge_fridge_door",
+      "handle_geom": "fridge_fridge_door_handle_main",
+      "hinge_axis": "z",
+      "connect_R": "conn_R_fridge",
+      "connect_L": "conn_L_fridge",
       "open_val": 2.1,
       "closed_val": 0.0
     },
     "Drawer": {
       "body": "side_drawer",
       "aabb": [
-        -2.2,
-        -1.6,
-        -0.24,
-        0.24,
+        2.95,
+        3.55,
+        -0.4,
+        0.08,
         0.44,
         0.69
       ],
       "surface_z": 0.472,
       "dock_pose": [
-        -1.28,
-        0.1,
-        3.141592653589793
+        2.65,
+        -0.06,
+        0.0
+      ],
+      "open_dock_pose": [
+        2.38,
+        -0.06,
+        0.0
       ],
       "placement_slots": [
         [
-          -1.47,
-          0.0,
+          2.76,
+          -0.16,
           0.474
         ]
       ],
       "openable": true,
       "container_joint": "side_drawer_joint",
-      "container_actuator": "act_side_drawer",
+      "container_actuator": null,
+      "door_body": "side_drawer",
+      "handle_geom": "drw_handle_col",
+      "hinge_axis": "-x",
+      "connect_R": "conn_R_drawer",
+      "connect_L": "conn_L_drawer",
       "open_val": 0.3,
       "closed_val": 0.0
     }
@@ -223,8 +355,8 @@
       0.275
     ],
     "default_pos": [
-      2.55,
-      -2.05,
+      3.05,
+      -2.2,
       0.275
     ]
   },
@@ -235,8 +367,8 @@
       "weld": "weld_obj_GlassCup",
       "bottom_offset": 0.076,
       "spawn_pos": [
-        -0.65,
-        1.66,
+        -0.55,
+        2.11,
         0.828
       ],
       "initial_receptacle": "KitchenCounter",
@@ -248,8 +380,8 @@
       "weld": "weld_obj_Jar",
       "bottom_offset": 0.113,
       "spawn_pos": [
-        -0.15,
-        1.66,
+        -0.05,
+        2.11,
         0.865
       ],
       "initial_receptacle": "KitchenCounter",
@@ -261,8 +393,8 @@
       "weld": "weld_obj_Kettle",
       "bottom_offset": 0.001,
       "spawn_pos": [
-        -1.08,
-        1.68,
+        -0.88,
+        2.1,
         0.753
       ],
       "initial_receptacle": "KitchenCounter",
@@ -274,8 +406,8 @@
       "weld": "weld_obj_HoneyBottle",
       "bottom_offset": 0.066,
       "spawn_pos": [
-        0.695,
-        1.757,
+        0.945,
+        2.207,
         0.855
       ],
       "initial_receptacle": "Microwave",
@@ -287,8 +419,8 @@
       "weld": "weld_obj_Juice",
       "bottom_offset": 0.146,
       "spawn_pos": [
-        2.21,
-        1.65,
+        2.51,
+        2.1,
         0.95
       ],
       "initial_receptacle": "Fridge",
@@ -300,11 +432,37 @@
       "weld": "weld_obj_FruitBowl",
       "bottom_offset": 0.076,
       "spawn_pos": [
-        -0.38,
-        -1.02,
+        -0.28,
+        -1.35,
         0.828
       ],
       "initial_receptacle": "DiningTable",
+      "pickupable": true
+    },
+    "Pitcher": {
+      "body": "obj_Pitcher",
+      "joint": "jnt_obj_Pitcher",
+      "weld": "weld_obj_Pitcher",
+      "bottom_offset": 0.114,
+      "spawn_pos": [
+        -2.3,
+        -0.8,
+        0.796
+      ],
+      "initial_receptacle": "CoffeeTable",
+      "pickupable": true
+    },
+    "Plant": {
+      "body": "obj_Plant",
+      "joint": "jnt_obj_Plant",
+      "weld": "weld_obj_Plant",
+      "bottom_offset": 0.1,
+      "spawn_pos": [
+        -2.45,
+        2.25,
+        0.822
+      ],
+      "initial_receptacle": "TVStand",
       "pickupable": true
     }
   }

@@ -18,7 +18,7 @@ AGENT_OUT = os.path.join(OUT, "agent_verify")
 
 
 def _snap(sim: G1HomeSim, filename: str) -> str:
-    cam = {"lookat": [0.25, 0.35, 0.80], "distance": 4.1, "azimuth": 65.0, "elevation": -25.0}
+    cam = {"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78.0, "elevation": -30.0}
     return save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), os.path.join(AGENT_OUT, filename))
 
 
@@ -168,8 +168,8 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None):
         },
         {
             "id": "t5_blocked_path_recovery",
-            "instruction": "请把玻璃杯(GlassCup)放到餐桌(DiningTable)上；如果前往餐桌的路线被障碍物堵住过不去，就改放到西边的边柜(SideCabinet)上。",
-            "obstacle": [0.0, -0.52, 0.275],
+            "instruction": "请把玻璃杯(GlassCup)放到餐桌(DiningTable)上；如果前往餐桌的路线被障碍物堵住过不去，就改放到东边的边柜(SideCabinet)上。",
+            "obstacle": [0.10, -0.85, 0.275],
             "max_steps": 15,
             "predicates": [
                 {"type": "on_receptacle", "object": "GlassCup", "receptacle": "SideCabinet"},
@@ -179,6 +179,19 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None):
             "mp4": "t5_blocked_recovery.mp4",
             "png": "t5_final.png",
             "require_error": "PATH_BLOCKED",
+        },
+        {
+            "id": "t6_living_room_cross",
+            "instruction": "请到客厅把茶几(CoffeeTable)上的水壶(Pitcher)拿过来放到厨房操作台(KitchenCounter)上。",
+            "obstacle": None,
+            "max_steps": 12,
+            "predicates": [
+                {"type": "on_receptacle", "object": "Pitcher", "receptacle": "KitchenCounter"},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "t6_living_room_cross.mp4",
+            "png": "t6_final.png",
         },
     ]
 
@@ -246,7 +259,7 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None):
     print(f"\nLIVE SUITE SUMMARY SAVED -> {out_summary}")
     all_passed = all(x["passed"] for x in summary)
     assert all_passed, f"存在未通过的在线场景: {[x['id'] for x in summary if not x['passed']]}"
-    print("ALL 5 LIVE LLM SCENARIOS PASSED!")
+    print(f"ALL {len(summary)} LIVE LLM SCENARIOS PASSED!")
 
 
 def main():

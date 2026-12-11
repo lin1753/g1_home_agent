@@ -35,11 +35,15 @@ OBJECT_DIRS = {
     "FruitBowl001": "objects/lightwheel/fruit_bowl/FruitBowl001",
     "Kettle001": "objects/lightwheel/kettle/Kettle001",
     "Jar002": "objects/lightwheel/jar/Jar002",
+    "Pitcher001": "objects/lightwheel/pitcher/Pitcher001",
+    "Plant002": "objects/lightwheel/plant/Plant002",
+    "FlowerVase001": "objects/lightwheel/flower_vase/FlowerVase001",
 }
 
 FIXTURE_DIRS = {
     "Microwave011": "fixtures/microwaves/Microwave011",
     "Refrigerator031": "fixtures/fridges/Refrigerator031",
+    "CoffeeMachine036": "fixtures/coffee_machines/CoffeeMachine036",
 }
 
 TEXTURES = {

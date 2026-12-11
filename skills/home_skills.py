@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Optional
 
+import numpy as np
+
 from sim.g1_sim import G1HomeSim
 from sim.nav_planner import compute_dock_pose
 
@@ -124,14 +126,31 @@ def navigate_to(sim: G1HomeSim, target_name: str) -> Dict[str, Any]:
         return _err("OBJECT_NOT_FOUND", f"场景中不存在 '{target_name}'")
 
     drawer_open = bool(sim.is_container_open("Drawer"))
+    fridge_open = bool(sim.is_container_open("Fridge"))
     if canon in sim.meta["objects"]:
         obj_pos = sim.object_pos(canon)
         rec_name = sim.infer_object_receptacle(canon)
         gx, gy, gyaw = compute_dock_pose(
-            sim.meta, canon, live_obj_pos=obj_pos, live_obj_receptacle=rec_name, drawer_open=drawer_open
+            sim.meta, canon, live_obj_pos=obj_pos, live_obj_receptacle=rec_name,
+            drawer_open=drawer_open, fridge_open=fridge_open,
         )
+    elif canon in sim.meta["receptacles"] and (not sim.meta["receptacles"][canon]["openable"]) and (sim.held_object is not None):
+        slot = sim.find_free_slot(canon)
+        if slot is not None:
+            gx, gy, gyaw = compute_dock_pose(
+                sim.meta,
+                sim.held_object,
+                live_obj_pos=np.array([slot[0], slot[1], slot[2]], dtype=float),
+                live_obj_receptacle=canon,
+                drawer_open=drawer_open,
+                fridge_open=fridge_open,
+            )
+        else:
+            gx, gy, gyaw = compute_dock_pose(sim.meta, canon, drawer_open=drawer_open, fridge_open=fridge_open)
+    elif canon == "Microwave" and sim.held_object is not None:
+        gx, gy, gyaw = (1.01, 1.50, math.pi / 2.0)
     else:
-        gx, gy, gyaw = compute_dock_pose(sim.meta, canon, drawer_open=drawer_open)
+        gx, gy, gyaw = compute_dock_pose(sim.meta, canon, drawer_open=drawer_open, fridge_open=fridge_open)
 
     px, py, _, _ = sim.robot_pose()
     waypoints = sim.planner.plan(
@@ -184,7 +203,12 @@ def _toggle_container(sim: G1HomeSim, container_name: str, open_it: bool) -> Dic
         return _ok(container=canon, is_open=False, note="already_closed")
 
     px, py, _, _ = sim.robot_pose()
-    dx, dy, _ = compute_dock_pose(sim.meta, canon, drawer_open=bool(sim.is_container_open("Drawer")))
+    dx, dy, _ = compute_dock_pose(
+        sim.meta,
+        canon,
+        drawer_open=bool(sim.is_container_open("Drawer")),
+        fridge_open=bool(sim.is_container_open("Fridge")),
+    )
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.25:
         return _err(
@@ -239,6 +263,7 @@ def pickup(sim: G1HomeSim, object_name: str) -> Dict[str, Any]:
         live_obj_pos=obj_pos,
         live_obj_receptacle=rec_name,
         drawer_open=bool(sim.is_container_open("Drawer")),
+        fridge_open=bool(sim.is_container_open("Fridge")),
     )
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.05:
@@ -272,7 +297,12 @@ def put_down(sim: G1HomeSim, receptacle_name: str) -> Dict[str, Any]:
         )
 
     px, py, _, _ = sim.robot_pose()
-    dx, dy, _ = compute_dock_pose(sim.meta, canon, drawer_open=bool(sim.is_container_open("Drawer")))
+    dx, dy, _ = compute_dock_pose(
+        sim.meta,
+        canon,
+        drawer_open=bool(sim.is_container_open("Drawer")),
+        fridge_open=bool(sim.is_container_open("Fridge")),
+    )
     dist_dock = math.hypot(px - dx, py - dy)
     if dist_dock > 1.15:
         return _err(
@@ -287,7 +317,7 @@ def put_down(sim: G1HomeSim, receptacle_name: str) -> Dict[str, Any]:
         return _err("RECEPTACLE_FULL", f"承载体 '{canon}' 的所有预设放置槽位均已被占用", receptacle=canon)
 
     placed_obj = sim.held_object
-    ok, err_code, detail = sim.execute_put_down(slot, placed_obj)
+    ok, err_code, detail = sim.execute_put_down(slot, placed_obj, rec_name=canon)
     if not ok:
         return _err(err_code, detail, object=placed_obj, receptacle=canon)
     return _ok(object=placed_obj, receptacle=canon, slot=slot)

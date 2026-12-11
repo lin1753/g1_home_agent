@@ -42,17 +42,17 @@ class VideoRecorder:
             px, py, pz = float(d.qpos[0]), float(d.qpos[1]), float(d.qpos[2])
             w, x, y, z = d.qpos[3:7]
             yaw = float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
-            # 在机器人右后上方跟踪 (MuJoCo azimuth=0 在 -x 方向, +90 在 -y 方向)
+            # 在机器人右后上方近景跟踪，便于清晰观察手臂抓放与拉门物理交互
             az_deg = float(np.degrees(yaw)) - 25.0
-            self._cam.lookat[:] = [px, py, max(0.75, pz)]
-            self._cam.distance = 2.3
+            self._cam.lookat[:] = [px, py, max(0.78, pz + 0.05)]
+            self._cam.distance = 2.15
             self._cam.azimuth = az_deg
-            self._cam.elevation = -22.0
+            self._cam.elevation = -18.0
         else:
-            self._cam.lookat[:] = [0.25, 0.35, 0.80]
-            self._cam.distance = 4.1
-            self._cam.azimuth = 65.0
-            self._cam.elevation = -25.0
+            self._cam.lookat[:] = [-0.25, 0.10, 0.75]
+            self._cam.distance = 6.4
+            self._cam.azimuth = 78.0
+            self._cam.elevation = -30.0
 
     def maybe_capture(self, d: mujoco.MjData, sim_t: float, force: bool = False):
         if not force and self._last_t is not None and (sim_t - self._last_t) < self._dt_frame - 1e-6:

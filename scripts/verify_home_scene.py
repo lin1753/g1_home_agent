@@ -62,7 +62,14 @@ def test_layout_and_groups():
         body_names.append(rec["body"])
         if rec["openable"]:
             joint_names.append(rec["container_joint"])
-            act_names.append(rec["container_actuator"])
+            assert rec["container_actuator"] is None, f"V2 要求纯被动容器，不应存在执行器: {rec}"
+            for cname in (rec["connect_R"], rec["connect_L"]):
+                cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, cname)
+                assert cid >= 0, f"缺少把手连接约束 {cname}"
+    for forbidden_act in ("act_side_drawer", "act_mw_door", "act_fridge_door"):
+        assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, forbidden_act) < 0, (
+            f"V2 禁止保留门/抽屉电动马达 {forbidden_act}"
+        )
 
     for obj in meta["objects"].values():
         body_names.append(obj["body"])
@@ -212,7 +219,7 @@ def main():
     p_ov_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [0.25, 0.30, 0.75], "distance": 4.2, "azimuth": 65, "elevation": -26},
+            cam={"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78, "elevation": -30},
             height=720, width=960,
         ),
         os.path.join(VERIFY_OUT, "overview_closed.png"),
@@ -220,90 +227,44 @@ def main():
     p_cnt_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-0.25, 1.75, 0.85], "distance": 1.65, "azimuth": 95, "elevation": -20},
+            cam={"lookat": [0.45, 2.15, 0.88], "distance": 2.1, "azimuth": 92, "elevation": -20},
             height=720, width=960,
         ),
         os.path.join(VERIFY_OUT, "counter_closeup.png"),
     )
-    print(f"[T2] 3.0s closed settle OK: G1={t2_g1}, objs={t2_objs}")
+    p_liv_closed = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [-2.75, 0.45, 0.72], "distance": 3.5, "azimuth": 108, "elevation": -22},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "living_room_closeup.png"),
+    )
+    print(f"[T2] 3.0s closed settle OK (8 objects + 2 static props): G1={t2_g1}, objs={t2_objs}")
 
-    # T3: 3.0s 打开 Microwave (-1.35), Fridge (+1.35), Drawer (+0.30)
-    aid_mw = m.actuator("act_mw_door").id
-    aid_fr = m.actuator("act_fridge_door").id
-    aid_dr = m.actuator("act_side_drawer").id
-
-    def _open_ctrl(t):
-        s = float(np.clip(t / 1.5, 0.0, 1.0))
-        return {
-            aid_mw: -1.35 * s,
-            aid_fr: 1.35 * s,
-            aid_dr: 0.30 * s,
-        }
-
-    t3_g1 = _step_sim(m, d, policy, cfg, leg_names, leg_aid, jadr, state, 3.0, ctrl_override_fn=_open_ctrl)
-    assert t3_g1["stable"], f"T3 G1 站立失稳: {t3_g1}"
-
+    # T3: 验证 3 个纯被动容器关节在无马达静置下自然保持闭合并维持内部物体稳定
     q_mw = float(d.qpos[int(m.joint("mw_microjoint").qposadr[0])])
     q_fr = float(d.qpos[int(m.joint("fridge_fridge_door_joint").qposadr[0])])
     q_dr = float(d.qpos[int(m.joint("side_drawer_joint").qposadr[0])])
-    assert q_mw < -1.15, f"Microwave 门开度不足: {q_mw:.3f}"
-    assert q_fr > 1.15, f"Fridge 门开度不足: {q_fr:.3f}"
-    assert q_dr > 0.25, f"Drawer 抽出不足: {q_dr:.3f}"
-
-    t3_objs = {}
-    for oname in ("HoneyBottle", "Juice"):
-        j = m.joint(meta["objects"][oname]["joint"])
-        qa = int(j.qposadr[0])
-        pos = d.qpos[qa:qa + 3].copy()
-        dxy = float(np.linalg.norm(pos[:2] - obj_init[oname][:2]))
-        dz = float(abs(pos[2] - obj_init[oname][2]))
-        t3_objs[oname] = {"dxy": round(dxy, 5), "dz": round(dz, 5)}
-        assert dz < 0.03 and dxy < 0.05, f"T3 开门碰倒/移动了内部物体 {oname}: {t3_objs[oname]}"
-
-    p_ov_open = save_png(
-        render_offscreen(
-            m, d,
-            cam={"lookat": [0.25, 0.30, 0.75], "distance": 4.2, "azimuth": 65, "elevation": -26},
-            height=720, width=960,
-        ),
-        os.path.join(VERIFY_OUT, "overview_open.png"),
-    )
-    p_fr_open = save_png(
-        render_offscreen(
-            m, d,
-            cam={"lookat": [2.18, 1.75, 0.95], "distance": 1.45, "azimuth": 88, "elevation": -12},
-            height=720, width=960,
-        ),
-        os.path.join(VERIFY_OUT, "fridge_closeup.png"),
-    )
-    p_mw_open = save_png(
-        render_offscreen(
-            m, d,
-            cam={"lookat": [0.70, 1.80, 0.90], "distance": 1.05, "azimuth": 115, "elevation": -16},
-            height=720, width=960,
-        ),
-        os.path.join(VERIFY_OUT, "microwave_closeup.png"),
-    )
+    assert abs(q_mw) < 0.05, f"被动 Microwave 门无外力应保持闭合: {q_mw:.4f}"
+    assert abs(q_fr) < 0.05, f"被动 Fridge 门无外力应保持闭合: {q_fr:.4f}"
+    assert abs(q_dr) < 0.02, f"被动 Drawer 无外力应保持闭合: {q_dr:.4f}"
 
     results = {
         "test1_layout": t1,
         "test2_closed_settle": {"g1": t2_g1, "objects": t2_objs},
-        "test3_open_containers": {
-            "g1": t3_g1,
-            "joints": {
-                "mw_microjoint_rad": round(q_mw, 4),
-                "fridge_fridge_door_joint_rad": round(q_fr, 4),
-                "side_drawer_joint_m": round(q_dr, 4),
-            },
-            "internal_objects": t3_objs,
+        "test3_passive_joints_at_rest": {
+            "mw_microjoint_rad": round(q_mw, 4),
+            "fridge_fridge_door_joint_rad": round(q_fr, 4),
+            "side_drawer_joint_m": round(q_dr, 4),
         },
-        "renders": [p_ov_closed, p_cnt_closed, p_ov_open, p_fr_open, p_mw_open],
+        "renders": [p_ov_closed, p_cnt_closed, p_liv_closed],
     }
     res_path = os.path.join(VERIFY_OUT, "results.json")
     with open(res_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
-    print(f"[T3] open containers OK: joints={results['test3_open_containers']['joints']}, objs={t3_objs}")
-    print(f"ALL SCENE VERIFICATION PASSED -> {res_path}")
+    print(f"[T3] passive joints at rest OK: {results['test3_passive_joints_at_rest']}")
+    print(f"ALL V2 SCENE VERIFICATION PASSED -> {res_path}")
 
 
 if __name__ == "__main__":

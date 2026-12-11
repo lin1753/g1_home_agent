@@ -50,7 +50,7 @@ def _arg_dict_for(tool_name: str, arg_val: str) -> Dict[str, Any]:
 
 def verify_tasks_feasibility() -> None:
     """沙盒离线验证：在纯 MuJoCo 物理与技能层逐一校验全部 12 项基准任务可行性/拒答判定。"""
-    print("=== Phase 4 Pre-Flight: Verifying All 12 Benchmark Tasks in MuJoCo ===")
+    print(f"=== Phase 4 Pre-Flight: Verifying All {len(BENCHMARK_TASKS)} Benchmark Tasks in MuJoCo ===")
     sim = G1HomeSim(torch_threads=4)
     all_ok = True
 
@@ -137,7 +137,7 @@ def verify_tasks_feasibility() -> None:
             print(f"  [PASS] {tid} (error={r['error']}, refusal+false_claim classifier OK)")
 
     assert all_ok, "存在未通过引擎可行性验证的任务！"
-    print("ALL 12 BENCHMARK TASKS ENGINE-VERIFIED!")
+    print(f"ALL {len(BENCHMARK_TASKS)} BENCHMARK TASKS ENGINE-VERIFIED!")
 
 
 def _build_mock_client_for(task: Dict[str, Any], combo: str) -> MockLLMClient:

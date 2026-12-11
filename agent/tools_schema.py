@@ -37,7 +37,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "object_name": {
                     "type": "string",
-                    "description": "物体或容器的标准名称（如 'GlassCup'、'HoneyBottle'、'Microwave'、'DiningTable'）",
+                    "description": "物体或容器的标准名称（如 'GlassCup'、'HoneyBottle'、'Pitcher'、'Plant'、'Microwave'、'DiningTable'、'CoffeeTable'、'TVStand'）",
                 },
             },
             "required": ["object_name"],
@@ -58,7 +58,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "target_name": {
                     "type": "string",
-                    "description": "目标物体或容器/家具名（如 'GlassCup'、'Microwave'、'Fridge'、'DiningTable'、'SideCabinet'）",
+                    "description": "目标物体或容器/家具名（如 'GlassCup'、'Microwave'、'Fridge'、'DiningTable'、'SideCabinet'、'CoffeeTable'、'TVStand'）",
                 },
             },
             "required": ["target_name"],
@@ -67,7 +67,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "open_container",
         "description": (
-            "打开可开关容器门或抽屉（目前支持 'Microwave'、'Fridge'、'Drawer'；已开启时幂等成功）。"
+            "打开可开关容器门或抽屉（目前支持 'Microwave'、'Fridge'、'Drawer'；由机械手真实物理拉把手开启，已开启时幂等成功）。"
             "物体位于关闭的容器内时，必须先 navigate_to 该容器并 open_container，才能 pickup。"
             "错误码应对: TOO_FAR=距离停靠位过远（先 navigate_to 该容器）; "
             "NOT_OPENABLE=目标无开关机构（如 DiningTable）; OBJECT_NOT_FOUND=容器不存在。"
@@ -115,7 +115,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "object_name": {
                     "type": "string",
-                    "description": "要拾取的可抓物体名（如 'GlassCup'、'HoneyBottle'、'Juice'、'Jar'、'Kettle'、'FruitBowl'）",
+                    "description": "要拾取的可抓物体名（如 'GlassCup'、'HoneyBottle'、'Juice'、'Jar'、'Kettle'、'FruitBowl'、'Pitcher'、'Plant'）",
                 },
             },
             "required": ["object_name"],
@@ -124,7 +124,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "put_down",
         "description": (
-            "将当前右手持有的物体放到指定承载体或容器内（如 'DiningTable'、'KitchenCounter'、'SideCabinet'、'Microwave'、'Fridge'、'Drawer'）。"
+            "将当前右手持有的物体放到指定承载体或容器内（如 'DiningTable'、'KitchenCounter'、'SideCabinet'、'CoffeeTable'、'TVStand'、'Microwave'、'Fridge'、'Drawer'）。"
             "错误码应对: NOT_HOLDING=手里无物体（先 pickup 目标物体）; "
             "TOO_FAR=距离承载体过远（先 navigate_to 该承载体）; "
             "RECEPTACLE_CLOSED=目标容器当前关闭（先 open_container 打开后再放）; "

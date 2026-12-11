@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""sim/nav_planner.py — 2D 栅格 A* 避障路径规划与停靠位姿计算。"""
+"""sim/nav_planner.py — V2 三区居家 2D 栅格 A* 避障路径规划与停靠位姿计算。"""
 from __future__ import annotations
 
 import heapq
@@ -10,7 +10,7 @@ import numpy as np
 
 
 class GridPlanner:
-    """基于居家场景 AABB 与动态障碍物/开门扫掠区的 2D 栅格 A* 规划器。"""
+    """基于三区居家场景 AABB、隔断墙、静态家具与动态障碍/开门扫掠区的 2D 栅格 A* 规划器。"""
 
     def __init__(self, meta: Dict, resolution: float = 0.08, robot_radius: float = 0.26):
         self.meta = meta
@@ -45,16 +45,26 @@ class GridPlanner:
         drawer_open: bool = False,
     ) -> np.ndarray:
         grid = np.zeros((self.nx, self.ny), dtype=bool)
-        # 墙体与边界安全边距
         grid[self._gx < self.xmin + self.r] = True
         grid[self._gx > self.xmax - self.r] = True
         grid[self._gy < self.ymin + self.r] = True
         grid[self._gy > self.ymax - self.r] = True
 
-        # 静态家具 AABB
-        for rec_name in ("KitchenCounter", "DiningTable", "SideCabinet", "Fridge"):
-            ax0, ax1, ay0, ay1, _, _ = self.meta["receptacles"][rec_name]["aabb"]
+        # 客厅与厨房半隔断墙 + 静态家具 (Sofa, 餐椅等)
+        if "partition_wall" in self.meta:
+            px0, px1, py0, py1 = self.meta["partition_wall"]
+            self._mark_box(grid, px0, px1, py0, py1, self.r)
+        for so in self.meta.get("static_obstacles", []):
+            ax0, ax1, ay0, ay1 = so["aabb"][:4]
             self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
+
+        # 承载体 AABB (Microwave/Drawer 在其它家具内，不重复占格；Fridge 开门后箱体前沿为 y=2.00)
+        for rec_name in ("KitchenCounter", "DiningTable", "SideCabinet", "Fridge", "CoffeeTable", "TVStand"):
+            if rec_name in self.meta["receptacles"]:
+                ax0, ax1, ay0, ay1, _, _ = self.meta["receptacles"][rec_name]["aabb"]
+                if rec_name == "Fridge" and fridge_open:
+                    ay0 = 2.00
+                self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
 
         # 动态障碍箱 ObstacleBox
         if obstacle_pos is not None:
@@ -63,13 +73,13 @@ class GridPlanner:
                 hx, hy, _ = self.meta["obstacle_box"]["half_size"]
                 self._mark_box(grid, ox - hx, ox + hx, oy - hy, oy + hy, self.r)
 
-        # 开启容器门的扫掠占区
+        # V2 开启容器门/抽屉的扫掠占区
         if fridge_open:
-            self._mark_box(grid, 2.36, 2.85, 1.00, 1.55, self.r * 0.75)
+            self._mark_box(grid, 2.66, 3.15, 1.45, 2.00, self.r * 0.75)
         if mw_open:
-            self._mark_box(grid, 0.35, 0.60, 1.22, 1.56, self.r * 0.65)
+            self._mark_box(grid, 0.66, 0.79, 1.48, 2.01, self.r * 0.60)
         if drawer_open:
-            self._mark_box(grid, -1.62, -1.32, -0.24, 0.24, self.r * 0.65)
+            self._mark_box(grid, 2.66, 2.98, -0.40, 0.08, self.r * 0.65)
 
         return grid
 
@@ -134,7 +144,6 @@ class GridPlanner:
         if start_cell is None:
             return None
 
-        # 8-连通 A*
         neighbors = [
             (1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
             (1, 1, 1.4142), (1, -1, 1.4142), (-1, 1, 1.4142), (-1, -1, 1.4142),
@@ -184,7 +193,6 @@ class GridPlanner:
         pts = [self._cell_to_world(ix, iy) for ix, iy in cell_path]
         pts[-1] = (float(goal_xy[0]), float(goal_xy[1]))
 
-        # 如果起点曾落在边缘，先加入逃逸点再连主路径
         pruned: List[Tuple[float, float]] = [pts[0]]
         i = 0
         while i < len(pts) - 1:
@@ -196,8 +204,6 @@ class GridPlanner:
             pruned.append(pts[j])
             i = j
 
-        # 若起点本身空闲且接近 pruned[0] 且直线可达 pruned[1]，去掉冗余起点；
-        # 若起点处于膨胀区内(grid[sx, sy] 为 True)，保留逃逸点让机器人先退回安全栅格
         if not grid[sx, sy] and len(pruned) >= 2 and math.hypot(pruned[0][0] - start_xy[0], pruned[0][1] - start_xy[1]) < 0.12:
             pruned = pruned[1:]
         return pruned
@@ -209,12 +215,17 @@ def compute_dock_pose(
     live_obj_pos: Optional[np.ndarray] = None,
     live_obj_receptacle: Optional[str] = None,
     drawer_open: bool = False,
+    fridge_open: bool = False,
 ) -> Tuple[float, float, float]:
     """根据容器或物体当前位姿计算最佳停靠位 (x, y, yaw)，使右肩对准目标。"""
     recs = meta["receptacles"]
     if target_name in recs:
         if target_name == "Drawer" and drawer_open:
-            return (-1.08, 0.10, math.pi)
+            op = recs["Drawer"].get("open_dock_pose", [2.38, -0.06, 0.0])
+            return (float(op[0]), float(op[1]), float(op[2]))
+        if target_name == "Fridge" and fridge_open:
+            op = recs["Fridge"].get("open_dock_pose", recs["Fridge"]["dock_pose"])
+            return (float(op[0]), float(op[1]), float(op[2]))
         dx, dy, dyaw = recs[target_name]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
 
@@ -227,30 +238,34 @@ def compute_dock_pose(
     )
 
     if rec_name == "KitchenCounter":
-        return (float(np.clip(ox - 0.10, -1.25, 0.45)), 1.18, math.pi / 2.0)
+        return (float(np.clip(ox - 0.10, -1.05, 0.65)), 1.65, math.pi / 2.0)
     if rec_name == "DiningTable":
-        return (float(np.clip(ox + 0.10, -0.65, 0.65)), -0.52, -math.pi / 2.0)
+        return (float(np.clip(ox + 0.10, -0.55, 0.75)), -0.85, -math.pi / 2.0)
     if rec_name == "Microwave":
         dx, dy, dyaw = recs["Microwave"]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
     if rec_name == "Fridge":
-        dx, dy, dyaw = recs["Fridge"]["dock_pose"]
+        pose = recs["Fridge"].get("open_dock_pose", recs["Fridge"]["dock_pose"]) if fridge_open else recs["Fridge"]["dock_pose"]
+        dx, dy, dyaw = pose
         return (float(dx), float(dy), float(dyaw))
-    if rec_name == "Drawer" and drawer_open:
-        return (-1.08, float(np.clip(oy + 0.10, -0.20, 0.55)), math.pi)
     if rec_name in ("SideCabinet", "Drawer"):
-        return (-1.28, float(np.clip(oy + 0.10, -0.20, 0.55)), math.pi)
+        dx = 2.38 if drawer_open else 2.65
+        return (dx, float(np.clip(oy + 0.10, -0.50, 0.25)), 0.0)
+    if rec_name == "CoffeeTable":
+        # 朝向 -x 时右肩位于世界 +y 方向 +0.10m，故停靠位向 -y 偏移 0.10m
+        return (-1.84, float(np.clip(oy - 0.10, -1.05, -0.25)), math.pi)
+    if rec_name == "TVStand":
+        return (float(np.clip(ox - 0.10, -3.30, -2.25)), 1.80, math.pi / 2.0)
 
     # 地面物体：朝向物体且从房间中心一侧退后 0.42m，右肩偏移补偿
-    cx, cy = 0.0, 0.20
+    cx, cy = 0.0, 0.25
     vx, vy = cx - ox, cy - oy
     norm = math.hypot(vx, vy)
     if norm < 1e-4:
         vx, vy, norm = 0.0, -1.0, 1.0
     ux, uy = vx / norm, vy / norm
     yaw = math.atan2(-uy, -ux)
-    # 右肩在机体 -y 方向 0.10m，故停靠点沿机体 +y 偏移 0.10m
     rx, ry = -math.sin(yaw), math.cos(yaw)
-    dock_x = float(np.clip(ox + 0.42 * ux + 0.10 * rx, -2.0, 2.6))
-    dock_y = float(np.clip(oy + 0.42 * uy + 0.10 * ry, -2.0, 1.9))
+    dock_x = float(np.clip(ox + 0.42 * ux + 0.10 * rx, -3.6, 3.2))
+    dock_y = float(np.clip(oy + 0.42 * uy + 0.10 * ry, -2.3, 2.3))
     return (dock_x, dock_y, yaw)

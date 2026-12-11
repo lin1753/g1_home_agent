@@ -24,7 +24,7 @@ SKILL_OUT = os.path.join(OUT, "skill_verify")
 
 def _snap(sim: G1HomeSim, filename: str, cam=None) -> str:
     if cam is None:
-        cam = {"lookat": [0.25, 0.35, 0.80], "distance": 4.1, "azimuth": 65.0, "elevation": -25.0}
+        cam = {"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78.0, "elevation": -30.0}
     return save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), os.path.join(SKILL_OUT, filename))
 
 
@@ -39,9 +39,9 @@ def run_suite_a(sim: G1HomeSim):
         cases.append({"case": label, "error": res["error"], "detail": res["error_detail"]})
         print(f"  [Suite A] {label}: {res['error']} OK")
 
-    # 感知只读检查
+    # 感知只读检查 (V2: 8 物体 + 8 承载体 = 16)
     lo = list_objects(sim)
-    assert lo["success"] and len(lo["items"]) == 12
+    assert lo["success"] and len(lo["items"]) == 16, f"期望 16 项, 实得 {len(lo['items'])}"
     gi = get_object_info(sim, "honeybottle")
     assert gi["success"] and gi["name"] == "HoneyBottle" and gi["in_closed_container"] is True
 
@@ -56,7 +56,7 @@ def run_suite_a(sim: G1HomeSim):
     _check("open_fridge_too_far", open_container(sim, "Fridge"), "TOO_FAR")
     _check("pickup_cup_too_far", pickup(sim, "GlassCup"), "TOO_FAR")
 
-    sim.set_obstacle([0.0, -0.52, 0.275])
+    sim.set_obstacle([0.10, -0.85, 0.275])
     _check("nav_path_blocked", navigate_to(sim, "DiningTable"), "PATH_BLOCKED")
     sim.set_obstacle(None)
     return cases
@@ -85,7 +85,7 @@ def run_suite_b(sim: G1HomeSim):
 
         p_picked = _snap(
             sim, "chain1_picked.png",
-            cam={"lookat": [-0.45, 1.15, 0.90], "distance": 1.65, "azimuth": 40.0, "elevation": -18.0},
+            cam={"lookat": [-0.35, 1.65, 0.90], "distance": 1.65, "azimuth": 40.0, "elevation": -18.0},
         )
 
         for fn, arg in [
@@ -102,7 +102,7 @@ def run_suite_b(sim: G1HomeSim):
         assert loc == "DiningTable", f"GlassCup 期望在 DiningTable, 实得 {loc}"
         p_placed = _snap(
             sim, "chain1_placed.png",
-            cam={"lookat": [-0.05, -0.85, 0.85], "distance": 1.85, "azimuth": 135.0, "elevation": -22.0},
+            cam={"lookat": [0.05, -1.25, 0.85], "distance": 1.85, "azimuth": 135.0, "elevation": -22.0},
         )
         mp4 = rec.save(os.path.join(SKILL_OUT, "chain1_cup_to_table.mp4"))
         print(f"  [Suite B] PASS -> loc={loc}, mp4={mp4}")
@@ -133,7 +133,7 @@ def run_suite_c(sim: G1HomeSim):
             steps.append({"op": f"{fn.__name__}({arg})", "res": r})
         renders.append(_snap(
             sim, "chain2_honey_picked.png",
-            cam={"lookat": [0.75, 1.35, 0.92], "distance": 1.65, "azimuth": 125.0, "elevation": -18.0},
+            cam={"lookat": [1.00, 1.80, 0.92], "distance": 1.65, "azimuth": 125.0, "elevation": -18.0},
         ))
 
         seq2 = [
@@ -150,7 +150,7 @@ def run_suite_c(sim: G1HomeSim):
             steps.append({"op": f"{fn.__name__}({arg})", "res": r})
         renders.append(_snap(
             sim, "chain2_juice_picked.png",
-            cam={"lookat": [2.05, 1.30, 0.95], "distance": 1.85, "azimuth": 48.0, "elevation": -18.0},
+            cam={"lookat": [2.35, 1.75, 0.95], "distance": 1.85, "azimuth": 48.0, "elevation": -18.0},
         ))
 
         seq3 = [
