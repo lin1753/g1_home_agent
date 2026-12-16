@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""sim/nav_planner.py — V2 三区居家 2D 栅格 A* 避障路径规划与停靠位姿计算。"""
+"""sim/nav_planner.py — V4 六区多房间 2D 栅格 A* 避障规划、穿门检测与人体工学停靠位姿计算。"""
 from __future__ import annotations
 
 import heapq
@@ -9,10 +9,19 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 
-class GridPlanner:
-    """基于三区居家场景 AABB、隔断墙、静态家具与动态障碍/开门扫掠区的 2D 栅格 A* 规划器。"""
+def get_room_name(meta: Dict, x: float, y: float) -> str:
+    """根据 (x, y) 坐标查询所在功能区/房间名称。"""
+    for rname, rinfo in meta.get("rooms", {}).items():
+        x0, x1, y0, y1 = rinfo["bounds"]
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            return rname
+    return "Hallway"
 
-    def __init__(self, meta: Dict, resolution: float = 0.08, robot_radius: float = 0.26):
+
+class GridPlanner:
+    """基于六区公寓墙体、静态家具、可开合门扇/扫掠区与动态障碍的 2D 栅格 A* 规划器。"""
+
+    def __init__(self, meta: Dict, resolution: float = 0.08, robot_radius: float = 0.25):
         self.meta = meta
         self.res = float(resolution)
         self.r = float(robot_radius)
@@ -37,12 +46,29 @@ class GridPlanner:
         )
         grid[mask] = True
 
+    def _merged_open_states(
+        self,
+        open_states: Optional[Dict[str, bool]],
+        fridge_open: bool,
+        mw_open: bool,
+        drawer_open: bool,
+    ) -> Dict[str, bool]:
+        merged = dict(open_states) if open_states else {}
+        if fridge_open:
+            merged["Fridge"] = True
+        if mw_open:
+            merged["Microwave"] = True
+        if drawer_open:
+            merged["Drawer"] = True
+        return merged
+
     def build_occupancy(
         self,
         obstacle_pos: Optional[np.ndarray] = None,
         fridge_open: bool = False,
         mw_open: bool = False,
         drawer_open: bool = False,
+        open_states: Optional[Dict[str, bool]] = None,
     ) -> np.ndarray:
         grid = np.zeros((self.nx, self.ny), dtype=bool)
         grid[self._gx < self.xmin + self.r] = True
@@ -50,36 +76,46 @@ class GridPlanner:
         grid[self._gy < self.ymin + self.r] = True
         grid[self._gy > self.ymax - self.r] = True
 
-        # 客厅与厨房半隔断墙 + 静态家具 (Sofa, 餐椅等)
-        if "partition_wall" in self.meta:
+        ost = self._merged_open_states(open_states, fridge_open, mw_open, drawer_open)
+
+        # 1. 外墙与室内隔断墙
+        for wb in self.meta.get("walls", []):
+            self._mark_box(grid, wb[0], wb[1], wb[2], wb[3], self.r)
+        if "partition_wall" in self.meta and not self.meta.get("walls"):
             px0, px1, py0, py1 = self.meta["partition_wall"]
             self._mark_box(grid, px0, px1, py0, py1, self.r)
+
+        # 2. 静态家具 / 障碍
         for so in self.meta.get("static_obstacles", []):
             ax0, ax1, ay0, ay1 = so["aabb"][:4]
             self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
 
-        # 承载体 AABB (Microwave/Drawer 在其它家具内，不重复占格；Fridge 开门后箱体前沿为 y=2.00)
-        for rec_name in ("KitchenCounter", "Stove", "DiningTable", "SideCabinet", "Fridge", "CoffeeTable", "TVStand"):
-            if rec_name in self.meta["receptacles"]:
-                ax0, ax1, ay0, ay1, _, _ = self.meta["receptacles"][rec_name]["aabb"]
-                if rec_name == "Fridge" and fridge_open:
+        # 3. 落地承载体与可开关门/扫掠区
+        for rec_name, rec in self.meta.get("receptacles", {}).items():
+            is_door = bool(rec.get("is_room_door", False))
+            nested = bool(rec.get("nested_in_parent", False))
+            is_open = bool(ost.get(rec_name, False))
+
+            if (not nested) and (not is_door):
+                ax0, ax1, ay0, ay1 = rec["aabb"][:4]
+                if rec_name == "Fridge" and is_open:
                     ay0 = 2.00
                 self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
 
-        # 动态障碍箱 ObstacleBox
+            if is_door and (not is_open) and rec.get("door_closed_block_aabb"):
+                bx0, bx1, by0, by1 = rec["door_closed_block_aabb"][:4]
+                self._mark_box(grid, bx0, bx1, by0, by1, self.r)
+
+            if is_open and rec.get("door_sweep_open_aabb"):
+                sx0, sx1, sy0, sy1 = rec["door_sweep_open_aabb"][:4]
+                self._mark_box(grid, sx0, sx1, sy0, sy1, self.r * 0.65)
+
+        # 4. 动态障碍箱 ObstacleBox
         if obstacle_pos is not None:
             ox, oy, oz = float(obstacle_pos[0]), float(obstacle_pos[1]), float(obstacle_pos[2])
             if oz > 0.0 and self.xmin <= ox <= self.xmax and self.ymin <= oy <= self.ymax:
                 hx, hy, _ = self.meta["obstacle_box"]["half_size"]
                 self._mark_box(grid, ox - hx, ox + hx, oy - hy, oy + hy, self.r)
-
-        # V2 开启容器门/抽屉的扫掠占区
-        if fridge_open:
-            self._mark_box(grid, 2.66, 3.15, 1.45, 2.00, self.r * 0.75)
-        if mw_open:
-            self._mark_box(grid, 0.66, 0.79, 1.48, 2.01, self.r * 0.60)
-        if drawer_open:
-            self._mark_box(grid, 2.66, 2.98, -0.40, 0.08, self.r * 0.65)
 
         return grid
 
@@ -127,12 +163,14 @@ class GridPlanner:
         fridge_open: bool = False,
         mw_open: bool = False,
         drawer_open: bool = False,
+        open_states: Optional[Dict[str, bool]] = None,
     ) -> Optional[List[Tuple[float, float]]]:
         grid = self.build_occupancy(
             obstacle_pos=obstacle_pos,
             fridge_open=fridge_open,
             mw_open=mw_open,
             drawer_open=drawer_open,
+            open_states=open_states,
         )
         sx, sy = self._world_to_cell(start_xy[0], start_xy[1])
         gx, gy = self._world_to_cell(goal_xy[0], goal_xy[1])
@@ -208,6 +246,34 @@ class GridPlanner:
             pruned = pruned[1:]
         return pruned
 
+    def plan_with_door_check(
+        self,
+        start_xy: Tuple[float, float],
+        goal_xy: Tuple[float, float],
+        obstacle_pos: Optional[np.ndarray] = None,
+        open_states: Optional[Dict[str, bool]] = None,
+    ) -> Tuple[Optional[List[Tuple[float, float]]], List[str]]:
+        """规划路径；若因关闭的室内房门被阻断，返回 (None, [blocking_door_names])。"""
+        ost = dict(open_states) if open_states else {}
+        path = self.plan(start_xy, goal_xy, obstacle_pos=obstacle_pos, open_states=ost)
+        if path is not None:
+            return path, []
+
+        room_doors = [
+            name for name, rec in self.meta.get("receptacles", {}).items()
+            if rec.get("is_room_door", False) and not ost.get(name, False)
+        ]
+        if not room_doors:
+            return None, []
+
+        ost_open = dict(ost)
+        for dn in room_doors:
+            ost_open[dn] = True
+        path_unlocked = self.plan(start_xy, goal_xy, obstacle_pos=obstacle_pos, open_states=ost_open)
+        if path_unlocked is not None:
+            return None, room_doors
+        return None, []
+
 
 def compute_dock_pose(
     meta: Dict,
@@ -217,19 +283,33 @@ def compute_dock_pose(
     drawer_open: bool = False,
     fridge_open: bool = False,
     hand: str = "right",
+    open_states: Optional[Dict[str, bool]] = None,
+    robot_xy: Optional[Tuple[float, float]] = None,
 ) -> Tuple[float, float, float]:
-    """根据容器、电器或物体位姿及左右手侧偏计算最佳停靠位 (x, y, yaw)。"""
+    """根据容器、电器、房间门或物体位姿及左右手侧偏计算最佳停靠位 (x, y, yaw)。"""
     recs = meta["receptacles"]
     apps = meta.get("appliances", {})
+    ost = dict(open_states) if open_states else {}
+    if drawer_open:
+        ost["Drawer"] = True
+    if fridge_open:
+        ost["Fridge"] = True
+
     if target_name in recs:
-        if target_name == "Drawer" and drawer_open:
-            op = recs["Drawer"].get("open_dock_pose", [2.38, -0.06, 0.0])
-            return (float(op[0]), float(op[1]), float(op[2]))
-        if target_name == "Fridge" and fridge_open:
-            op = recs["Fridge"].get("open_dock_pose", recs["Fridge"]["dock_pose"])
-            return (float(op[0]), float(op[1]), float(op[2]))
-        dx, dy, dyaw = recs[target_name]["dock_pose"]
+        rec = recs[target_name]
+        if rec.get("is_room_door") and robot_xy is not None:
+            if float(robot_xy[0]) >= 3.55 and "dock_pose_east" in rec:
+                dx, dy, dyaw = rec["dock_pose_east"]
+                return (float(dx), float(dy), float(dyaw))
+            if "dock_pose_west" in rec:
+                dx, dy, dyaw = rec["dock_pose_west"]
+                return (float(dx), float(dy), float(dyaw))
+        if rec.get("openable") and ost.get(target_name, False) and "open_dock_pose" in rec:
+            dx, dy, dyaw = rec["open_dock_pose"]
+            return (float(dx), float(dy), float(dyaw))
+        dx, dy, dyaw = rec["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
+
     if target_name in apps:
         dx, dy, dyaw = apps[target_name]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
@@ -248,29 +328,41 @@ def compute_dock_pose(
     else:
         lat = 0.10
 
-    if rec_name == "KitchenCounter":
-        return (float(np.clip(ox - lat, -1.05, 0.65)), 1.65, math.pi / 2.0)
-    if rec_name == "Stove":
-        return (float(np.clip(ox - lat, -1.95, -1.45)), 1.62, math.pi / 2.0)
-    if rec_name == "DiningTable":
-        return (float(np.clip(ox + lat, -0.55, 0.75)), -0.85, -math.pi / 2.0)
-    if rec_name == "Microwave":
-        dx, dy, dyaw = recs["Microwave"]["dock_pose"]
-        return (float(dx), float(dy), float(dyaw))
-    if rec_name == "Fridge":
-        pose = recs["Fridge"].get("open_dock_pose", recs["Fridge"]["dock_pose"]) if fridge_open else recs["Fridge"]["dock_pose"]
-        dx, dy, dyaw = pose
-        return (float(dx), float(dy), float(dyaw))
-    if rec_name in ("SideCabinet", "Drawer"):
-        dx = 2.38 if drawer_open else 2.65
-        return (dx, float(np.clip(oy + lat, -0.50, 0.25)), 0.0)
-    if rec_name == "CoffeeTable":
-        return (-2.54, float(np.clip(oy - lat, -1.05, -0.25)), math.pi)
-    if rec_name == "TVStand":
-        return (float(np.clip(ox - lat, -4.00, -2.95)), 1.80, math.pi / 2.0)
+    if rec_name in recs:
+        rec = recs[rec_name]
+        if rec.get("openable") and ost.get(rec_name, False) and "open_dock_pose" in rec:
+            dx, dy, dyaw = rec["open_dock_pose"]
+            return (float(dx), float(dy), float(dyaw))
+        if rec_name in ("Microwave", "Fridge", "Oven", "Wardrobe"):
+            dx, dy, dyaw = rec["dock_pose"]
+            return (float(dx), float(dy), float(dyaw))
+        if rec_name in ("SideCabinet", "Drawer"):
+            base_rec = recs["SideCabinet"]
+            dx = float(recs["Drawer"]["open_dock_pose"][0]) if ost.get("Drawer", False) else float(base_rec["dock_pose"][0])
+            yr = base_rec.get("dock_y_range", [-0.50, 0.25])
+            return (dx, float(np.clip(oy + lat, yr[0], yr[1])), float(base_rec["dock_pose"][2]))
+        if rec_name in ("Nightstand", "NightstandDrawer"):
+            base_rec = recs["Nightstand"]
+            dx = float(recs["NightstandDrawer"]["open_dock_pose"][0]) if ost.get("NightstandDrawer", False) else float(base_rec["dock_pose"][0])
+            yr = base_rec.get("dock_y_range", [-0.30, 0.10])
+            return (dx, float(np.clip(oy + lat, yr[0], yr[1])), float(base_rec["dock_pose"][2]))
 
-    # 地面物体：朝向物体且从房间中心一侧退后 0.42m，带肩偏补偿
-    cx, cy = 0.0, 0.25
+        bdx, bdy, bdyaw = rec["dock_pose"]
+        bdx, bdy, bdyaw = float(bdx), float(bdy), float(bdyaw)
+        # 机器人正前方 (cos yaw, sin yaw)，右肩平移 (-lat*sin(yaw), +lat*cos(yaw))
+        sx = -lat * math.sin(bdyaw)
+        sy = lat * math.cos(bdyaw)
+        if "dock_x_range" in rec:
+            xr = rec["dock_x_range"]
+            return (float(np.clip(ox + sx, xr[0], xr[1])), bdy, bdyaw)
+        if "dock_y_range" in rec:
+            yr = rec["dock_y_range"]
+            return (bdx, float(np.clip(oy + sy, yr[0], yr[1])), bdyaw)
+        return (bdx, bdy, bdyaw)
+
+    # 地面物体：朝向物体且从房间空旷侧退后 0.42m，带肩偏补偿
+    xmin, xmax, ymin, ymax = meta["room_bounds"]
+    cx, cy = 0.0, -0.50
     vx, vy = cx - ox, cy - oy
     norm = math.hypot(vx, vy)
     if norm < 1e-4:
@@ -278,6 +370,6 @@ def compute_dock_pose(
     ux, uy = vx / norm, vy / norm
     yaw = math.atan2(-uy, -ux)
     rx, ry = -math.sin(yaw), math.cos(yaw)
-    dock_x = float(np.clip(ox + 0.42 * ux + lat * rx, -4.3, 3.2))
-    dock_y = float(np.clip(oy + 0.42 * uy + lat * ry, -2.3, 2.3))
+    dock_x = float(np.clip(ox + 0.42 * ux + lat * rx, xmin + 0.40, xmax - 0.40))
+    dock_y = float(np.clip(oy + 0.42 * uy + lat * ry, ymin + 0.40, ymax - 0.40))
     return (dock_x, dock_y, yaw)

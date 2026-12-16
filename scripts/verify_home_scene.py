@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sim.common import ASSETS, MODELS, OUT, assert_layout, render_offscreen, save_png  # noqa: E402
+from sim.nav_planner import GridPlanner, compute_dock_pose, get_room_name  # noqa: E402
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
@@ -66,9 +67,17 @@ def test_layout_and_groups():
             for cname in (rec["connect_R"], rec["connect_L"]):
                 cid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, cname)
                 assert cid >= 0, f"缺少把手连接约束 {cname}"
-    for forbidden_act in ("act_side_drawer", "act_mw_door", "act_fridge_door"):
+    for forbidden_act in (
+        "act_side_drawer",
+        "act_mw_door",
+        "act_fridge_door",
+        "act_oven_door",
+        "act_bedroom_door",
+        "act_ns_drawer",
+        "act_wardrobe_door",
+    ):
         assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, forbidden_act) < 0, (
-            f"V2 禁止保留门/抽屉电动马达 {forbidden_act}"
+            f"V4 禁止保留门/抽屉电动马达 {forbidden_act}"
         )
 
     for obj in meta["objects"].values():
@@ -232,40 +241,57 @@ def main():
     p_ov_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-0.55, 0.10, 0.75], "distance": 7.0, "azimuth": 78, "elevation": -30},
+            cam={"lookat": [-0.10, -1.15, 0.65], "distance": 11.4, "azimuth": 90, "elevation": -42},
             height=720, width=960,
         ),
-        os.path.join(VERIFY_OUT, "overview_closed.png"),
+        os.path.join(VERIFY_OUT, "v4_overview_full.png"),
     )
     p_cnt_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-0.15, 2.25, 0.96], "distance": 3.4, "azimuth": 90, "elevation": -20},
+            cam={"lookat": [-0.65, 2.25, 0.96], "distance": 5.3, "azimuth": 90, "elevation": -20},
             height=720, width=960,
         ),
-        os.path.join(VERIFY_OUT, "kitchen_closeup.png"),
+        os.path.join(VERIFY_OUT, "v4_kitchen_closeup.png"),
     )
     p_liv_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-3.45, 0.20, 0.85], "distance": 3.8, "azimuth": 122, "elevation": -20},
+            cam={"lookat": [-4.85, -1.55, 0.75], "distance": 6.4, "azimuth": 118, "elevation": -36},
             height=720, width=960,
         ),
-        os.path.join(VERIFY_OUT, "living_room_closeup.png"),
+        os.path.join(VERIFY_OUT, "v4_living_study.png"),
+    )
+    p_bed_closed = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [4.90, 0.65, 0.80], "distance": 4.8, "azimuth": 108, "elevation": -38},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "v4_bedroom.png"),
+    )
+    p_ent_closed = save_png(
+        render_offscreen(
+            m, d,
+            cam={"lookat": [2.20, -3.50, 0.75], "distance": 6.6, "azimuth": 92, "elevation": -38},
+            height=720, width=960,
+        ),
+        os.path.join(VERIFY_OUT, "v4_entryway_dining.png"),
     )
     p_head = save_png(
-        render_offscreen(m, d, cam="head_cam", height=480, width=640),
-        os.path.join(VERIFY_OUT, "head_cam_view.png"),
+        render_offscreen(m, d, cam="head_cam", height=720, width=960),
+        os.path.join(VERIFY_OUT, "v4_head_cam.png"),
     )
-    print(f"[T2] 3.0s closed settle OK ({len(t2_objs)} objects + props): G1={t2_g1}, objs={t2_objs}")
+    print(f"[T2] 3.0s closed settle OK ({len(t2_objs)} objects): G1={t2_g1}, objs={t2_objs}")
 
-    # T3: 验证 3 个纯被动容器关节与电器关节在无马达静置下自然保持闭合/初始状态
-    q_mw = float(d.qpos[int(m.joint("mw_microjoint").qposadr[0])])
-    q_fr = float(d.qpos[int(m.joint("fridge_fridge_door_joint").qposadr[0])])
-    q_dr = float(d.qpos[int(m.joint("side_drawer_joint").qposadr[0])])
-    assert abs(q_mw) < 0.05, f"被动 Microwave 门无外力应保持闭合: {q_mw:.4f}"
-    assert abs(q_fr) < 0.05, f"被动 Fridge 门无外力应保持闭合: {q_fr:.4f}"
-    assert abs(q_dr) < 0.02, f"被动 Drawer 无外力应保持闭合: {q_dr:.4f}"
+    # T3: 验证 7 个纯被动容器/房门/衣柜关节与电器关节在无马达静置下自然保持闭合/初始状态
+    passive_rest = {}
+    for rec_name, rec in meta["receptacles"].items():
+        if rec.get("openable"):
+            jn = rec["container_joint"]
+            qv = float(d.qpos[int(m.joint(jn).qposadr[0])])
+            assert abs(qv) < 0.05, f"被动 {rec_name} 关节 {jn} 无外力应保持闭合: {qv:.4f}"
+            passive_rest[jn] = round(qv, 4)
 
     app_rest = {}
     for app_name, app in meta.get("appliances", {}).items():
@@ -274,22 +300,49 @@ def main():
             assert abs(qa) < 0.05, f"电器 {app_name} 关节 {app['joint']} 应静止于 0: {qa:.4f}"
             app_rest[app["joint"]] = round(qa, 4)
 
+    # T4: 多房间 & 穿门检测规划器校验
+    planner = GridPlanner(meta)
+    spawn_xy = (0.0, 0.35)
+    assert get_room_name(meta, 0.0, 2.0) == "Kitchen"
+    assert get_room_name(meta, -5.0, -0.5) == "LivingRoom"
+    assert get_room_name(meta, 5.0, 0.5) == "Bedroom"
+    assert get_room_name(meta, -4.5, -4.0) == "Study"
+    assert get_room_name(meta, 2.0, -4.0) == "Entryway"
+
+    open_routes = {}
+    for tgt in ("CoffeeTable", "StudyDesk", "EntryConsole", "SinkCounter", "Oven", "BedroomDoor"):
+        gx, gy, _ = compute_dock_pose(meta, tgt, robot_xy=spawn_xy)
+        p_found, blockers = planner.plan_with_door_check(spawn_xy, (gx, gy))
+        assert p_found is not None and not blockers, f"预期可达目标 {tgt} 被阻断: path={p_found}, blockers={blockers}"
+        open_routes[tgt] = len(p_found)
+
+    ns_x, ns_y, _ = compute_dock_pose(meta, "Nightstand")
+    p_closed, blockers_closed = planner.plan_with_door_check(spawn_xy, (ns_x, ns_y), open_states={"BedroomDoor": False})
+    assert p_closed is None and blockers_closed == ["BedroomDoor"], (
+        f"BedroomDoor 关闭时赴 Nightstand 应返回 ['BedroomDoor'], 实得 path={p_closed}, blockers={blockers_closed}"
+    )
+    p_opened, blockers_opened = planner.plan_with_door_check(spawn_xy, (ns_x, ns_y), open_states={"BedroomDoor": True})
+    assert p_opened is not None and not blockers_opened, (
+        f"BedroomDoor 打开后应成功穿过门洞赴 Nightstand: path={p_opened}, blockers={blockers_opened}"
+    )
+    print(f"[T4] multi-room & door-aware planner OK: routes={open_routes}, door_closed_blockers={blockers_closed}, door_open_wps={len(p_opened)}")
+
     results = {
         "test1_layout": t1,
         "test2_closed_settle": {"g1": t2_g1, "objects": t2_objs},
-        "test3_passive_joints_at_rest": {
-            "mw_microjoint_rad": round(q_mw, 4),
-            "fridge_fridge_door_joint_rad": round(q_fr, 4),
-            "side_drawer_joint_m": round(q_dr, 4),
-            **app_rest,
+        "test3_passive_joints_at_rest": {**passive_rest, **app_rest},
+        "test4_multi_room_planner": {
+            "open_routes_wps": open_routes,
+            "bedroom_closed_blockers": blockers_closed,
+            "bedroom_open_wps": len(p_opened),
         },
-        "renders": [p_ov_closed, p_cnt_closed, p_liv_closed, p_head],
+        "renders": [p_ov_closed, p_cnt_closed, p_liv_closed, p_bed_closed, p_ent_closed, p_head],
     }
     res_path = os.path.join(VERIFY_OUT, "results.json")
     with open(res_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     print(f"[T3] passive joints at rest OK: {results['test3_passive_joints_at_rest']}")
-    print(f"ALL V3 SCENE VERIFICATION PASSED -> {res_path}")
+    print(f"ALL V4 SCENE VERIFICATION PASSED -> {res_path}")
 
 
 if __name__ == "__main__":

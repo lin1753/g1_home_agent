@@ -43,6 +43,12 @@ OBJECT_DIRS = {
     "KnifeBlock001": "objects/lightwheel/knife_block/KnifeBlock001",
     "PaperTowelHolder001": "objects/lightwheel/paper_towel_holder/PaperTowelHolder001",
     "Placemat001": "objects/lightwheel/placemat/Placemat001",
+    "Tray001": "objects/lightwheel/tray/Tray001",
+    "SandwichBread001": "objects/lightwheel/sandwich_bread/SandwichBread001",
+    "SoapDispenser001": "objects/lightwheel/soap_dispenser/SoapDispenser001",
+    "Tupperware028": "objects/lightwheel/tupperware/Tupperware028",
+    "MugTree001": "objects/lightwheel/mug_tree/MugTree001",
+    "DishRack001": "objects/lightwheel/dish_rack/DishRack001",
 }
 
 FIXTURE_DIRS = {
@@ -52,17 +58,25 @@ FIXTURE_DIRS = {
     "Stove003": "fixtures/stoves/Stove003",
     "RangeHood002": "fixtures/hoods/RangeHood002",
     "Toaster001": "fixtures/toasters/Toaster001",
+    "Sink001": "fixtures/sinks/Sink001",
+    "Oven031": "fixtures/ovens/Oven031",
+    "Dishwasher034": "fixtures/dishwashers/Dishwasher034",
 }
 
 TEXTURES = {
     "light_wood_parquet.png": "textures/wood/light_wood_parquet.png",
     "light_wood_planks.png": "textures/wood/light_wood_planks.png",
+    "warm_wood_parquet.png": "textures/wood/warm_wood_parquet.png",
+    "dark_wood_parquet.png": "textures/wood/dark_wood_parquet.png",
     "marble_2.png": "textures/marble/marble_2.png",
     "marble_tiles.png": "textures/tiles/marble_tiles.png",
+    "granite.png": "textures/marble/granite.png",
     "cream-plaster.png": "textures/cream-plaster.png",
     "walnut_wood_grain.png": "textures/wood/walnut_wood_grain.png",
     "dark_wood_planks.png": "textures/wood/dark_wood_planks.png",
+    "window_bkg1.png": "textures/window_bkgs/bkg1.png",
     "window_bkg2.png": "textures/window_bkgs/bkg2.png",
+    "window_bkg3.png": "textures/window_bkgs/bkg3.png",
 }
 
 

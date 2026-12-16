@@ -1,25 +1,132 @@
 {
   "scene_xml": "models/home_kitchen.xml",
+  "version": "v4",
   "room_bounds": [
-    -4.7,
-    3.6,
-    -2.7,
+    -6.4,
+    6.2,
+    -5.2,
     2.8
   ],
-  "partition_wall": [
-    -2.38,
-    -2.28,
-    1.2,
-    2.8
+  "walls": [
+    [
+      -6.45,
+      6.25,
+      2.8,
+      2.9
+    ],
+    [
+      -6.45,
+      6.25,
+      -5.3,
+      -5.2
+    ],
+    [
+      -6.5,
+      -6.4,
+      -5.3,
+      2.9
+    ],
+    [
+      6.2,
+      6.3,
+      -5.3,
+      2.9
+    ],
+    [
+      -3.8,
+      -3.7,
+      1.0,
+      2.8
+    ],
+    [
+      3.5,
+      3.6,
+      -0.95,
+      2.8
+    ],
+    [
+      3.5,
+      3.6,
+      -2.65,
+      -2.1
+    ],
+    [
+      3.5,
+      6.2,
+      -2.65,
+      -2.55
+    ],
+    [
+      -6.4,
+      -3.5,
+      -2.65,
+      -2.55
+    ]
   ],
+  "rooms": {
+    "Kitchen": {
+      "bounds": [
+        -3.7,
+        3.5,
+        0.65,
+        2.8
+      ],
+      "label": "厨房"
+    },
+    "DiningRoom": {
+      "bounds": [
+        -3.7,
+        3.5,
+        -2.6,
+        0.65
+      ],
+      "label": "餐厅"
+    },
+    "LivingRoom": {
+      "bounds": [
+        -6.4,
+        -3.7,
+        -2.6,
+        2.8
+      ],
+      "label": "客厅"
+    },
+    "Bedroom": {
+      "bounds": [
+        3.55,
+        6.2,
+        -2.6,
+        2.8
+      ],
+      "label": "主卧"
+    },
+    "Study": {
+      "bounds": [
+        -6.4,
+        -1.6,
+        -5.2,
+        -2.6
+      ],
+      "label": "书房"
+    },
+    "Entryway": {
+      "bounds": [
+        -1.6,
+        6.2,
+        -5.2,
+        -2.6
+      ],
+      "label": "玄关"
+    }
+  },
   "static_obstacles": [
     {
       "name": "Sofa",
       "aabb": [
-        -4.65,
-        -3.95,
-        -1.5,
-        0.2,
+        -6.32,
+        -5.56,
+        -1.55,
+        0.25,
         0.0,
         0.9
       ]
@@ -29,8 +136,30 @@
       "aabb": [
         -0.5,
         0.7,
-        -2.5,
+        -2.48,
         -2.02,
+        0.0,
+        0.95
+      ]
+    },
+    {
+      "name": "DiningChairW",
+      "aabb": [
+        -1.15,
+        -0.7,
+        -1.8,
+        -1.36,
+        0.0,
+        0.95
+      ]
+    },
+    {
+      "name": "DiningChairE",
+      "aabb": [
+        0.9,
+        1.35,
+        -1.8,
+        -1.36,
         0.0,
         0.95
       ]
@@ -38,12 +167,67 @@
     {
       "name": "LivingLamp",
       "aabb": [
-        -4.43,
-        -4.07,
+        -6.06,
+        -5.7,
         -2.28,
         -1.92,
         0.0,
         1.65
+      ]
+    },
+    {
+      "name": "Bed",
+      "aabb": [
+        4.54,
+        6.16,
+        0.34,
+        2.06,
+        0.0,
+        1.15
+      ]
+    },
+    {
+      "name": "StudyChair",
+      "aabb": [
+        -3.95,
+        -3.5,
+        -4.45,
+        -3.98,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Bookshelf",
+      "aabb": [
+        -6.36,
+        -5.9,
+        -4.28,
+        -2.92,
+        0.0,
+        1.82
+      ]
+    },
+    {
+      "name": "TrashBin",
+      "aabb": [
+        3.57,
+        3.93,
+        -5.03,
+        -4.67,
+        0.0,
+        0.48
+      ]
+    },
+    {
+      "name": "CoatRack",
+      "aabb": [
+        5.65,
+        6.05,
+        -5.05,
+        -4.65,
+        0.0,
+        1.78
       ]
     }
   ],
@@ -60,8 +244,112 @@
     "L": "-0.045000 -0.125000 0.000000"
   },
   "receptacles": {
+    "SinkCounter": {
+      "body": "SinkCounter",
+      "room": "Kitchen",
+      "aabb": [
+        -3.7,
+        -2.75,
+        1.95,
+        2.65,
+        0.0,
+        0.75
+      ],
+      "surface_z": 0.75,
+      "dock_pose": [
+        -3.24,
+        1.65,
+        1.5707963267948966
+      ],
+      "dock_x_range": [
+        -3.5,
+        -2.85
+      ],
+      "placement_slots": [
+        [
+          -2.82,
+          2.12,
+          0.752
+        ],
+        [
+          -2.82,
+          2.38,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "Dishwasher": {
+      "body": "Dishwasher",
+      "room": "Kitchen",
+      "aabb": [
+        -2.75,
+        -2.14,
+        1.94,
+        2.6,
+        0.0,
+        0.812
+      ],
+      "surface_z": 0.812,
+      "dock_pose": [
+        -2.45,
+        1.62,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -2.45,
+          2.25,
+          0.814
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "Stove": {
+      "body": "Stove",
+      "room": "Kitchen",
+      "aabb": [
+        -2.14,
+        -1.3,
+        1.93,
+        2.73,
+        0.0,
+        0.932
+      ],
+      "surface_z": 0.932,
+      "dock_pose": [
+        -1.72,
+        1.62,
+        1.5707963267948966
+      ],
+      "dock_x_range": [
+        -1.95,
+        -1.45
+      ],
+      "placement_slots": [
+        [
+          -1.72,
+          2.22,
+          0.934
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
     "KitchenCounter": {
       "body": "KitchenCounter",
+      "room": "Kitchen",
       "aabb": [
         -1.25,
         1.45,
@@ -75,6 +363,10 @@
         -0.25,
         1.65,
         1.5707963267948966
+      ],
+      "dock_x_range": [
+        -1.05,
+        0.65
       ],
       "placement_slots": [
         [
@@ -91,35 +383,11 @@
           0.2,
           2.11,
           0.752
-        ]
-      ],
-      "openable": false,
-      "container_joint": null,
-      "container_actuator": null,
-      "open_val": null,
-      "closed_val": null
-    },
-    "Stove": {
-      "body": "Stove",
-      "aabb": [
-        -2.14,
-        -1.3,
-        1.93,
-        2.73,
-        0.0,
-        0.932
-      ],
-      "surface_z": 0.932,
-      "dock_pose": [
-        -1.72,
-        1.62,
-        1.5707963267948966
-      ],
-      "placement_slots": [
+        ],
         [
-          -1.72,
-          2.22,
-          0.934
+          0.52,
+          2.11,
+          0.752
         ]
       ],
       "openable": false,
@@ -130,6 +398,7 @@
     },
     "DiningTable": {
       "body": "DiningTable",
+      "room": "DiningRoom",
       "aabb": [
         -0.65,
         0.85,
@@ -143,6 +412,10 @@
         0.1,
         -0.85,
         -1.5707963267948966
+      ],
+      "dock_x_range": [
+        -0.55,
+        0.75
       ],
       "placement_slots": [
         [
@@ -169,9 +442,10 @@
     },
     "SideCabinet": {
       "body": "SideCabinet",
+      "room": "DiningRoom",
       "aabb": [
-        2.95,
-        3.55,
+        2.9,
+        3.5,
         -0.65,
         0.35,
         0.0,
@@ -179,18 +453,22 @@
       ],
       "surface_z": 0.75,
       "dock_pose": [
-        2.65,
+        2.6,
         -0.06,
         0.0
       ],
+      "dock_y_range": [
+        -0.5,
+        0.25
+      ],
       "placement_slots": [
         [
-          3.2,
+          3.15,
           -0.35,
           0.752
         ],
         [
-          3.2,
+          3.15,
           0.13,
           0.752
         ]
@@ -203,9 +481,10 @@
     },
     "CoffeeTable": {
       "body": "CoffeeTable",
+      "room": "LivingRoom",
       "aabb": [
-        -3.75,
-        -2.85,
+        -5.3,
+        -4.4,
         -1.15,
         -0.15,
         0.0,
@@ -213,18 +492,22 @@
       ],
       "surface_z": 0.68,
       "dock_pose": [
-        -2.54,
+        -4.08,
         -0.65,
         3.141592653589793
       ],
+      "dock_y_range": [
+        -1.05,
+        -0.25
+      ],
       "placement_slots": [
         [
-          -3.0,
+          -4.55,
           -0.35,
           0.682
         ],
         [
-          -3.0,
+          -4.55,
           -0.8,
           0.682
         ]
@@ -237,9 +520,10 @@
     },
     "TVStand": {
       "body": "TVStand",
+      "room": "LivingRoom",
       "aabb": [
-        -4.25,
-        -2.75,
+        -5.8,
+        -4.3,
         2.1,
         2.65,
         0.0,
@@ -247,18 +531,22 @@
       ],
       "surface_z": 0.72,
       "dock_pose": [
-        -3.35,
+        -4.9,
         1.8,
         1.5707963267948966
       ],
+      "dock_x_range": [
+        -5.55,
+        -4.5
+      ],
       "placement_slots": [
         [
-          -3.55,
+          -5.1,
           2.25,
           0.722
         ],
         [
-          -3.15,
+          -4.7,
           2.25,
           0.722
         ]
@@ -269,8 +557,122 @@
       "open_val": null,
       "closed_val": null
     },
+    "Nightstand": {
+      "body": "Nightstand",
+      "room": "Bedroom",
+      "aabb": [
+        5.52,
+        6.12,
+        -0.45,
+        0.15,
+        0.0,
+        0.62
+      ],
+      "surface_z": 0.62,
+      "dock_pose": [
+        5.18,
+        -0.08,
+        0.0
+      ],
+      "dock_y_range": [
+        -0.3,
+        0.1
+      ],
+      "placement_slots": [
+        [
+          5.74,
+          -0.04,
+          0.622
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "StudyDesk": {
+      "body": "StudyDesk",
+      "room": "Study",
+      "aabb": [
+        -5.6,
+        -4.1,
+        -5.1,
+        -4.4,
+        0.0,
+        0.75
+      ],
+      "surface_z": 0.75,
+      "dock_pose": [
+        -4.85,
+        -4.08,
+        -1.5707963267948966
+      ],
+      "dock_x_range": [
+        -5.4,
+        -4.35
+      ],
+      "placement_slots": [
+        [
+          -4.55,
+          -4.58,
+          0.752
+        ],
+        [
+          -5.15,
+          -4.58,
+          0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "EntryConsole": {
+      "body": "EntryConsole",
+      "room": "Entryway",
+      "aabb": [
+        4.2,
+        5.4,
+        -5.1,
+        -4.54,
+        0.0,
+        0.78
+      ],
+      "surface_z": 0.78,
+      "dock_pose": [
+        4.8,
+        -4.22,
+        -1.5707963267948966
+      ],
+      "dock_x_range": [
+        4.35,
+        5.25
+      ],
+      "placement_slots": [
+        [
+          4.55,
+          -4.78,
+          0.782
+        ],
+        [
+          5.05,
+          -4.78,
+          0.782
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
     "Microwave": {
       "body": "Microwave",
+      "room": "Kitchen",
+      "nested_in_parent": true,
       "aabb": [
         0.665,
         1.235,
@@ -298,11 +700,22 @@
         ]
       ],
       "openable": true,
+      "is_room_door": false,
       "container_joint": "mw_microjoint",
       "container_actuator": null,
       "door_body": "mw_door",
       "handle_geom": "mw_door_handle_main",
       "hinge_axis": "z",
+      "hinge_side": "left",
+      "open_swing_dir": "left",
+      "ergonomic_open_hand": "right",
+      "ergonomic_close_hand": "left",
+      "door_sweep_open_aabb": [
+        0.66,
+        0.79,
+        1.48,
+        2.01
+      ],
       "connect_R": "conn_R_mw",
       "connect_L": "conn_L_mw",
       "open_val": -1.35,
@@ -310,6 +723,8 @@
     },
     "Fridge": {
       "body": "Fridge",
+      "room": "Kitchen",
+      "nested_in_parent": false,
       "aabb": [
         1.89,
         2.81,
@@ -337,11 +752,22 @@
         ]
       ],
       "openable": true,
+      "is_room_door": false,
       "container_joint": "fridge_fridge_door_joint",
       "container_actuator": null,
       "door_body": "fridge_fridge_door",
       "handle_geom": "fridge_fridge_door_handle_main",
       "hinge_axis": "z",
+      "hinge_side": "right",
+      "open_swing_dir": "right",
+      "ergonomic_open_hand": "left",
+      "ergonomic_close_hand": "right",
+      "door_sweep_open_aabb": [
+        2.66,
+        3.15,
+        1.45,
+        2.0
+      ],
       "connect_R": "conn_R_fridge",
       "connect_L": "conn_L_fridge",
       "open_val": 2.1,
@@ -349,9 +775,11 @@
     },
     "Drawer": {
       "body": "side_drawer",
+      "room": "DiningRoom",
+      "nested_in_parent": true,
       "aabb": [
-        2.95,
-        3.55,
+        2.9,
+        3.5,
         -0.4,
         0.08,
         0.44,
@@ -359,37 +787,328 @@
       ],
       "surface_z": 0.472,
       "dock_pose": [
-        2.65,
+        2.6,
         -0.06,
         0.0
       ],
       "open_dock_pose": [
-        2.38,
+        2.33,
         -0.06,
         0.0
       ],
       "placement_slots": [
         [
-          2.76,
+          2.71,
           -0.16,
           0.474
         ]
       ],
       "openable": true,
+      "is_room_door": false,
       "container_joint": "side_drawer_joint",
       "container_actuator": null,
       "door_body": "side_drawer",
       "handle_geom": "drw_handle_col",
       "hinge_axis": "-x",
+      "hinge_side": "slide",
+      "open_swing_dir": "pull",
+      "ergonomic_open_hand": "nearest",
+      "ergonomic_close_hand": "nearest",
+      "door_sweep_open_aabb": [
+        2.61,
+        2.93,
+        -0.4,
+        0.08
+      ],
       "connect_R": "conn_R_drawer",
       "connect_L": "conn_L_drawer",
       "open_val": 0.3,
       "closed_val": 0.0
+    },
+    "Oven": {
+      "body": "Oven",
+      "room": "Kitchen",
+      "nested_in_parent": true,
+      "aabb": [
+        -0.66,
+        -0.04,
+        1.98,
+        2.52,
+        0.11,
+        0.72
+      ],
+      "surface_z": 0.25,
+      "dock_pose": [
+        -0.35,
+        1.56,
+        1.5707963267948966
+      ],
+      "open_dock_pose": [
+        -0.35,
+        1.38,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -0.35,
+          2.18,
+          0.255
+        ]
+      ],
+      "openable": true,
+      "is_room_door": false,
+      "container_joint": "oven_door_joint",
+      "container_actuator": null,
+      "door_body": "oven_door",
+      "handle_geom": "oven_door_handle_main",
+      "hinge_axis": "x",
+      "hinge_side": "bottom",
+      "open_swing_dir": "down",
+      "ergonomic_open_hand": "right",
+      "ergonomic_close_hand": "right",
+      "door_sweep_open_aabb": [
+        -0.66,
+        -0.04,
+        1.55,
+        2.0
+      ],
+      "connect_R": "conn_R_oven",
+      "connect_L": "conn_L_oven",
+      "open_val": 1.05,
+      "closed_val": 0.0
+    },
+    "BedroomDoor": {
+      "body": "BedroomDoor",
+      "room": "Bedroom",
+      "nested_in_parent": false,
+      "aabb": [
+        3.5,
+        3.6,
+        -2.1,
+        -0.95,
+        0.0,
+        2.1
+      ],
+      "surface_z": 0.0,
+      "dock_pose": [
+        3.1,
+        -1.68,
+        0.0
+      ],
+      "open_dock_pose": [
+        3.1,
+        -1.68,
+        0.0
+      ],
+      "dock_pose_west": [
+        3.1,
+        -1.68,
+        0.0
+      ],
+      "dock_pose_east": [
+        4.08,
+        -1.68,
+        3.141592653589793
+      ],
+      "placement_slots": [],
+      "openable": true,
+      "is_room_door": true,
+      "container_joint": "bedroom_door_joint",
+      "container_actuator": null,
+      "door_body": "BedroomDoor",
+      "handle_geom": "bdoor_handle_w_col",
+      "handle_geom_alt": "bdoor_handle_e_col",
+      "hinge_axis": "z",
+      "hinge_side": "left",
+      "open_swing_dir": "left",
+      "ergonomic_open_hand": "right",
+      "ergonomic_close_hand": "left",
+      "door_closed_block_aabb": [
+        3.46,
+        3.64,
+        -2.12,
+        -0.95
+      ],
+      "door_sweep_open_aabb": [
+        3.52,
+        4.65,
+        -1.08,
+        -0.88
+      ],
+      "connect_R": "conn_R_bdoor",
+      "connect_L": "conn_L_bdoor",
+      "open_val": 1.55,
+      "closed_val": 0.0
+    },
+    "NightstandDrawer": {
+      "body": "ns_drawer",
+      "room": "Bedroom",
+      "nested_in_parent": true,
+      "aabb": [
+        5.52,
+        6.12,
+        -0.4,
+        0.1,
+        0.34,
+        0.56
+      ],
+      "surface_z": 0.375,
+      "dock_pose": [
+        5.16,
+        -0.15,
+        0.0
+      ],
+      "open_dock_pose": [
+        4.9,
+        -0.15,
+        0.0
+      ],
+      "placement_slots": [
+        [
+          5.45,
+          -0.15,
+          0.38
+        ]
+      ],
+      "openable": true,
+      "is_room_door": false,
+      "container_joint": "ns_drawer_joint",
+      "container_actuator": null,
+      "door_body": "ns_drawer",
+      "handle_geom": "nsd_handle_col",
+      "hinge_axis": "-x",
+      "hinge_side": "slide",
+      "open_swing_dir": "pull",
+      "ergonomic_open_hand": "nearest",
+      "ergonomic_close_hand": "nearest",
+      "door_sweep_open_aabb": [
+        5.22,
+        5.54,
+        -0.4,
+        0.1
+      ],
+      "connect_R": "conn_R_nsdrw",
+      "connect_L": "conn_L_nsdrw",
+      "open_val": 0.25,
+      "closed_val": 0.0
+    },
+    "Wardrobe": {
+      "body": "wardrobe_door",
+      "room": "Bedroom",
+      "nested_in_parent": false,
+      "aabb": [
+        3.68,
+        4.68,
+        2.15,
+        2.75,
+        0.0,
+        2.05
+      ],
+      "surface_z": 0.78,
+      "dock_pose": [
+        4.32,
+        1.68,
+        1.5707963267948966
+      ],
+      "open_dock_pose": [
+        4.42,
+        1.65,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          4.18,
+          2.4,
+          0.785
+        ]
+      ],
+      "openable": true,
+      "is_room_door": false,
+      "container_joint": "wardrobe_door_joint",
+      "container_actuator": null,
+      "door_body": "wardrobe_door",
+      "handle_geom": "wdr_door_hdl_col",
+      "hinge_axis": "z",
+      "hinge_side": "left",
+      "open_swing_dir": "left",
+      "ergonomic_open_hand": "right",
+      "ergonomic_close_hand": "left",
+      "door_sweep_open_aabb": [
+        3.6,
+        3.85,
+        1.18,
+        2.15
+      ],
+      "connect_R": "conn_R_wardrobe",
+      "connect_L": "conn_L_wardrobe",
+      "open_val": -1.4,
+      "closed_val": 0.0
     }
   },
   "appliances": {
+    "Faucet": {
+      "body": "Sink",
+      "room": "Kitchen",
+      "joint": "sink_handle_joint",
+      "on_val": 0.45,
+      "off_val": 0.0,
+      "switch_pos": [
+        -3.287,
+        2.358,
+        0.804
+      ],
+      "dock_pose": [
+        -3.28,
+        1.68,
+        1.5707963267948966
+      ],
+      "indicator_geom": "sink_water_vis",
+      "on_rgba": [
+        0.35,
+        0.72,
+        0.96,
+        0.82
+      ],
+      "off_rgba": [
+        0.35,
+        0.72,
+        0.96,
+        0.0
+      ]
+    },
+    "Dishwasher": {
+      "body": "Dishwasher",
+      "room": "Kitchen",
+      "joint": "dw_button_power_joint",
+      "on_val": 0.002,
+      "off_val": 0.0,
+      "switch_pos": [
+        -2.708,
+        2.004,
+        0.742
+      ],
+      "dock_pose": [
+        -2.68,
+        1.62,
+        1.5707963267948966
+      ],
+      "indicator_geom": "dw_led_vis",
+      "on_rgba": [
+        0.15,
+        0.92,
+        0.45,
+        1.0
+      ],
+      "off_rgba": [
+        0.25,
+        0.22,
+        0.2,
+        1.0
+      ]
+    },
     "CoffeeMachine": {
       "body": "CoffeeMachine",
+      "room": "Kitchen",
       "joint": "cm_Button001_joint",
       "on_val": 0.002,
       "off_val": 0.0,
@@ -419,6 +1138,7 @@
     },
     "Toaster": {
       "body": "Toaster",
+      "room": "Kitchen",
       "joint": "toast_lever_joint",
       "on_val": 0.045,
       "off_val": 0.0,
@@ -448,6 +1168,7 @@
     },
     "Stove": {
       "body": "Stove",
+      "room": "Kitchen",
       "joint": "stove_knob_front_right_joint",
       "on_val": 1.6,
       "off_val": 0.0,
@@ -477,16 +1198,17 @@
     },
     "LivingLamp": {
       "body": "LivingLamp",
+      "room": "LivingRoom",
       "joint": null,
       "on_val": 1.0,
       "off_val": 0.0,
       "switch_pos": [
-        -4.12,
+        -5.75,
         -2.1,
         1.05
       ],
       "dock_pose": [
-        -3.62,
+        -5.25,
         -2.1,
         3.141592653589793
       ],
@@ -514,6 +1236,88 @@
         0.0,
         0.0
       ]
+    },
+    "BedroomLamp": {
+      "body": "BedroomLamp",
+      "room": "Bedroom",
+      "joint": null,
+      "on_val": 1.0,
+      "off_val": 0.0,
+      "switch_pos": [
+        5.83,
+        -0.32,
+        0.68
+      ],
+      "dock_pose": [
+        5.22,
+        -0.32,
+        0.0
+      ],
+      "indicator_geom": "blamp_shade_vis",
+      "on_rgba": [
+        0.98,
+        0.92,
+        0.74,
+        1.0
+      ],
+      "off_rgba": [
+        0.58,
+        0.54,
+        0.48,
+        1.0
+      ],
+      "light_name": "light_bedroom_lamp",
+      "on_diffuse": [
+        0.92,
+        0.82,
+        0.62
+      ],
+      "off_diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "DeskLamp": {
+      "body": "DeskLamp",
+      "room": "Study",
+      "joint": null,
+      "on_val": 1.0,
+      "off_val": 0.0,
+      "switch_pos": [
+        -4.3,
+        -4.72,
+        0.8
+      ],
+      "dock_pose": [
+        -4.3,
+        -4.08,
+        -1.5707963267948966
+      ],
+      "indicator_geom": "dlamp_shade_vis",
+      "on_rgba": [
+        0.98,
+        0.92,
+        0.74,
+        1.0
+      ],
+      "off_rgba": [
+        0.52,
+        0.52,
+        0.5,
+        1.0
+      ],
+      "light_name": "light_desk_lamp",
+      "on_diffuse": [
+        0.92,
+        0.84,
+        0.66
+      ],
+      "off_diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ]
     }
   },
   "obstacle_box": {
@@ -524,8 +1328,8 @@
       0.275
     ],
     "default_pos": [
-      3.05,
-      -2.2,
+      2.4,
+      -4.85,
       0.275
     ]
   },
@@ -548,7 +1352,8 @@
       "grasp_type": "cylindrical_side",
       "requires_bimanual": false,
       "bimanual_half_width": 0.04,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "Jar": {
       "body": "obj_Jar",
@@ -568,7 +1373,8 @@
       "grasp_type": "top_pinch",
       "requires_bimanual": false,
       "bimanual_half_width": 0.05,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "Kettle": {
       "body": "obj_Kettle",
@@ -588,7 +1394,8 @@
       "grasp_type": "handle_pinch",
       "requires_bimanual": false,
       "bimanual_half_width": 0.08,
-      "bimanual_grasp_dz": 0.09
+      "bimanual_grasp_dz": 0.09,
+      "is_tray": false
     },
     "HoneyBottle": {
       "body": "obj_HoneyBottle",
@@ -608,7 +1415,8 @@
       "grasp_type": "cylindrical_side",
       "requires_bimanual": false,
       "bimanual_half_width": 0.04,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "Juice": {
       "body": "obj_Juice",
@@ -628,7 +1436,8 @@
       "grasp_type": "cylindrical_side",
       "requires_bimanual": false,
       "bimanual_half_width": 0.04,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "FruitBowl": {
       "body": "obj_FruitBowl",
@@ -648,7 +1457,8 @@
       "grasp_type": "bimanual_or_rim",
       "requires_bimanual": false,
       "bimanual_half_width": 0.145,
-      "bimanual_grasp_dz": 0.05
+      "bimanual_grasp_dz": 0.05,
+      "is_tray": false
     },
     "Pitcher": {
       "body": "obj_Pitcher",
@@ -659,7 +1469,7 @@
       "connect_L": "conn_L_obj_Pitcher",
       "bottom_offset": 0.114,
       "spawn_pos": [
-        -3.0,
+        -4.55,
         -0.8,
         0.796
       ],
@@ -668,7 +1478,8 @@
       "grasp_type": "handle_pinch",
       "requires_bimanual": false,
       "bimanual_half_width": 0.07,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "Plant": {
       "body": "obj_Plant",
@@ -679,7 +1490,7 @@
       "connect_L": "conn_L_obj_Plant",
       "bottom_offset": 0.1,
       "spawn_pos": [
-        -3.15,
+        -4.7,
         2.25,
         0.822
       ],
@@ -688,7 +1499,8 @@
       "grasp_type": "cylindrical_side",
       "requires_bimanual": false,
       "bimanual_half_width": 0.06,
-      "bimanual_grasp_dz": 0.0
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     },
     "Pot": {
       "body": "obj_Pot",
@@ -708,7 +1520,8 @@
       "grasp_type": "bimanual_handles",
       "requires_bimanual": true,
       "bimanual_half_width": 0.185,
-      "bimanual_grasp_dz": 0.065
+      "bimanual_grasp_dz": 0.065,
+      "is_tray": false
     },
     "Basket": {
       "body": "obj_Basket",
@@ -719,7 +1532,7 @@
       "connect_L": "conn_L_obj_Basket",
       "bottom_offset": 0.002,
       "spawn_pos": [
-        3.19,
+        3.14,
         0.13,
         0.752
       ],
@@ -728,7 +1541,92 @@
       "grasp_type": "bimanual_handles",
       "requires_bimanual": true,
       "bimanual_half_width": 0.185,
-      "bimanual_grasp_dz": 0.11
+      "bimanual_grasp_dz": 0.11,
+      "is_tray": false
+    },
+    "Tray": {
+      "body": "obj_Tray",
+      "joint": "jnt_obj_Tray",
+      "weld": "weld_obj_Tray",
+      "weld_R": "weld_obj_Tray",
+      "weld_L": "weld_L_obj_Tray",
+      "connect_L": "conn_L_obj_Tray",
+      "bottom_offset": 0.002,
+      "spawn_pos": [
+        0.42,
+        -1.42,
+        0.754
+      ],
+      "initial_receptacle": "DiningTable",
+      "pickupable": true,
+      "grasp_type": "bimanual_handles",
+      "requires_bimanual": true,
+      "bimanual_half_width": 0.195,
+      "bimanual_grasp_dz": 0.015,
+      "is_tray": true
+    },
+    "SandwichBread": {
+      "body": "obj_SandwichBread",
+      "joint": "jnt_obj_SandwichBread",
+      "weld": "weld_obj_SandwichBread",
+      "weld_R": "weld_obj_SandwichBread",
+      "weld_L": "weld_L_obj_SandwichBread",
+      "connect_L": "conn_L_obj_SandwichBread",
+      "bottom_offset": 0.012,
+      "spawn_pos": [
+        0.22,
+        2.11,
+        0.764
+      ],
+      "initial_receptacle": "KitchenCounter",
+      "pickupable": true,
+      "grasp_type": "top_pinch",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.05,
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
+    },
+    "SoapDispenser": {
+      "body": "obj_SoapDispenser",
+      "joint": "jnt_obj_SoapDispenser",
+      "weld": "weld_obj_SoapDispenser",
+      "weld_R": "weld_obj_SoapDispenser",
+      "weld_L": "weld_L_obj_SoapDispenser",
+      "connect_L": "conn_L_obj_SoapDispenser",
+      "bottom_offset": 0.1,
+      "spawn_pos": [
+        -2.82,
+        2.12,
+        0.852
+      ],
+      "initial_receptacle": "SinkCounter",
+      "pickupable": true,
+      "grasp_type": "cylindrical_side",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.04,
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
+    },
+    "Tupperware": {
+      "body": "obj_Tupperware",
+      "joint": "jnt_obj_Tupperware",
+      "weld": "weld_obj_Tupperware",
+      "weld_R": "weld_obj_Tupperware",
+      "weld_L": "weld_L_obj_Tupperware",
+      "connect_L": "conn_L_obj_Tupperware",
+      "bottom_offset": 0.028,
+      "spawn_pos": [
+        5.74,
+        -0.04,
+        0.65
+      ],
+      "initial_receptacle": "Nightstand",
+      "pickupable": true,
+      "grasp_type": "top_pinch",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.07,
+      "bimanual_grasp_dz": 0.0,
+      "is_tray": false
     }
   }
 }
