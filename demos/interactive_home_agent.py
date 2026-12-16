@@ -22,6 +22,7 @@ from skills.home_skills import (  # noqa: E402
     open_container,
     pickup,
     put_down,
+    toggle_appliance,
 )
 
 
@@ -60,6 +61,9 @@ def _handle_slash(sim: G1HomeSim, line: str) -> bool:
         res = pickup(sim, arg)
     elif cmd == "/put":
         res = put_down(sim, arg)
+    elif cmd == "/toggle":
+        st = parts[2] if len(parts) > 2 else "on"
+        res = toggle_appliance(sim, arg, state=st)
     elif cmd == "/drop":
         res = drop(sim)
     elif cmd == "/reset":
@@ -79,15 +83,15 @@ def _handle_slash(sim: G1HomeSim, line: str) -> bool:
         out_p = arg or os.path.join(OUT, "demo_snap.png")
         if not os.path.isabs(out_p):
             out_p = os.path.join(OUT, out_p)
-        cam = {"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78.0, "elevation": -30.0}
+        cam = {"lookat": [-0.55, 0.10, 0.75], "distance": 7.0, "azimuth": 78.0, "elevation": -30.0}
         saved = save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), out_p)
         res = {"success": True, "saved": saved}
     else:
         res = {
             "commands": [
                 "/list", "/info <name>", "/nav <name>", "/open <name>", "/close <name>",
-                "/pickup <name>", "/put <name>", "/drop", "/obstacle <x> <y>|clear",
-                "/reset", "/snap [file.png]", "/quit",
+                "/pickup <name>", "/put <name>", "/toggle <app> [on|off]", "/drop",
+                "/obstacle <x> <y>|clear", "/reset", "/snap [file.png]", "/quit",
             ]
         }
     print(json.dumps(res, ensure_ascii=False, indent=2), flush=True)
@@ -98,9 +102,10 @@ def main():
     ap = argparse.ArgumentParser(description="G1 Inspire 居家任务自然语言 Agent 演示")
     ap.add_argument("--instruction", default=None, help="单条自然语言指令（省略则进入交互 REPL）")
     ap.add_argument("--record", default=None, help="录制全过程 MP4 视频输出路径")
-    ap.add_argument("--camera", choices=["overview", "follow"], default="overview")
+    ap.add_argument("--camera", choices=["overview", "follow", "head", "pip"], default="pip")
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--obstacle", default=None, help="放置 ObstacleBox 坐标 x,y")
+    ap.add_argument("--partial-obs", action="store_true", help="启用局部可观测模式（关闭容器内部物体初始隐藏）")
     ap.add_argument("--max-steps", type=int, default=15)
     ap.add_argument("--error-detail", type=int, choices=[0, 1], default=1)
     ap.add_argument("--max-tool-retries", type=int, default=0)
@@ -112,11 +117,12 @@ def main():
 
     obs_pos = _parse_obstacle(args.obstacle) if args.obstacle else None
     sim = G1HomeSim()
-    sim.reset(obstacle_pos=obs_pos)
+    sim.reset(obstacle_pos=obs_pos, partial_obs=bool(args.partial_obs))
 
     rec = None
     if args.record:
-        rec = VideoRecorder(sim.m, fps=args.fps, width=640, height=480, cam_mode=args.camera)
+        w, h = (800, 600) if args.camera == "pip" else (640, 480)
+        rec = VideoRecorder(sim.m, fps=args.fps, width=w, height=h, cam_mode=args.camera)
         sim.attach_recorder(rec)
         rec.maybe_capture(sim.d, sim.sim_t, force=True)
 

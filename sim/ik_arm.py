@@ -32,11 +32,32 @@ IK_JOINTS_LEFT: List[str] = [
     "left_wrist_yaw_joint",
 ]
 
+IK_JOINTS_BIMANUAL: List[str] = (
+    ["waist_yaw_joint", "waist_pitch_joint"]
+    + IK_JOINTS_RIGHT[2:]
+    + IK_JOINTS_LEFT[2:]
+)
+
 # 向后兼容 V1 符号
 IK_JOINTS = IK_JOINTS_RIGHT
 
 Q_NATURAL = np.array([0.0, 0.06, -0.45, -0.18, 0.0, 0.85, 0.0, 0.0, 0.0], dtype=float)
 Q_NATURAL_LEFT = np.array([0.0, 0.06, -0.45, 0.18, 0.0, 0.85, 0.0, 0.0, 0.0], dtype=float)
+Q_NATURAL_BIMANUAL = np.array(
+    [0.0, 0.06, -0.45, -0.20, 0.0, 0.85, 0.0, 0.0, 0.0, -0.45, 0.20, 0.0, 0.85, 0.0, 0.0, 0.0],
+    dtype=float,
+)
+
+
+def min_jerk(u: float) -> float:
+    """五次多项式最小急动度时间缩放因子 s(u) in [0, 1]。"""
+    x = float(np.clip(u, 0.0, 1.0))
+    return x * x * x * (10.0 - 15.0 * x + 6.0 * x * x)
+
+
+def strip_waist(goals: Dict[str, float]) -> Dict[str, float]:
+    """过滤腰部关节，仅保留机械臂与手部目标用于叠加另一侧手臂。"""
+    return {k: v for k, v in goals.items() if not k.startswith("waist_")}
 
 ARM_STAND: Dict[str, float] = {
     "waist_yaw_joint": 0.0,
@@ -149,6 +170,104 @@ LEFT_ARM_HIGH_READY: Dict[str, float] = {
     "left_wrist_yaw_joint": 0.0,
 }
 
+LEFT_ARM_CARRY_HIGH: Dict[str, float] = {
+    "waist_yaw_joint": 0.0,
+    "waist_roll_joint": 0.0,
+    "waist_pitch_joint": 0.0,
+    "left_shoulder_pitch_joint": -0.55,
+    "left_shoulder_roll_joint": 0.22,
+    "left_shoulder_yaw_joint": 0.0,
+    "left_elbow_joint": 0.55,
+    "left_wrist_roll_joint": 0.0,
+    "left_wrist_pitch_joint": 0.0,
+    "left_wrist_yaw_joint": 0.0,
+}
+
+LEFT_ARM_WITHDRAW: Dict[str, float] = {
+    "waist_yaw_joint": 0.0,
+    "waist_roll_joint": 0.0,
+    "waist_pitch_joint": 0.0,
+    "left_shoulder_pitch_joint": 0.05,
+    "left_shoulder_roll_joint": 0.42,
+    "left_shoulder_yaw_joint": 0.0,
+    "left_elbow_joint": 1.28,
+    "left_wrist_roll_joint": 0.0,
+    "left_wrist_pitch_joint": 0.0,
+    "left_wrist_yaw_joint": 0.0,
+}
+
+RIGHT_ARM_COUNTERBALANCE: Dict[str, float] = {
+    "right_shoulder_pitch_joint": 0.05,
+    "right_shoulder_roll_joint": -0.24,
+    "right_shoulder_yaw_joint": 0.0,
+    "right_elbow_joint": 1.22,
+    "right_wrist_roll_joint": 0.0,
+    "right_wrist_pitch_joint": 0.0,
+    "right_wrist_yaw_joint": 0.0,
+}
+
+# 双臂协同高位端持姿态：轻度后倾配平 0.5-0.6kg 重物重心，双掌保持 z >= 0.98m 越过所有台面边缘
+BI_CARRY_HIGH: Dict[str, float] = {
+    "waist_yaw_joint": 0.0,
+    "waist_roll_joint": 0.0,
+    "waist_pitch_joint": -0.14,
+    "right_shoulder_pitch_joint": -0.68,
+    "right_shoulder_roll_joint": -0.44,
+    "right_shoulder_yaw_joint": 0.0,
+    "right_elbow_joint": 0.55,
+    "right_wrist_roll_joint": 0.0,
+    "right_wrist_pitch_joint": 0.0,
+    "right_wrist_yaw_joint": 0.0,
+    "left_shoulder_pitch_joint": -0.68,
+    "left_shoulder_roll_joint": 0.44,
+    "left_shoulder_yaw_joint": 0.0,
+    "left_elbow_joint": 0.55,
+    "left_wrist_roll_joint": 0.0,
+    "left_wrist_pitch_joint": 0.0,
+    "left_wrist_yaw_joint": 0.0,
+}
+
+_GRASP_TAXONOMY: Dict[str, Dict[str, float]] = {
+    "cylindrical_side": {
+        "thumb_yaw": 1.00, "thumb_pitch": 0.45,
+        "index": 1.25, "middle": 1.25, "ring": 1.25, "pinky": 1.25,
+    },
+    "handle_pinch": {
+        "thumb_yaw": 0.85, "thumb_pitch": 0.50,
+        "index": 1.35, "middle": 1.35, "ring": 0.95, "pinky": 0.95,
+    },
+    "top_pinch": {
+        "thumb_yaw": 0.75, "thumb_pitch": 0.38,
+        "index": 0.95, "middle": 0.95, "ring": 0.65, "pinky": 0.65,
+    },
+    "bimanual_handles": {
+        "thumb_yaw": 0.65, "thumb_pitch": 0.35,
+        "index": 1.10, "middle": 1.10, "ring": 1.10, "pinky": 1.10,
+    },
+    "bimanual_or_rim": {
+        "thumb_yaw": 0.65, "thumb_pitch": 0.35,
+        "index": 1.10, "middle": 1.10, "ring": 1.10, "pinky": 1.10,
+    },
+    "press_button": {
+        "thumb_yaw": 0.50, "thumb_pitch": 0.30,
+        "index": 0.05, "middle": 1.35, "ring": 1.35, "pinky": 1.35,
+    },
+}
+
+
+def grasp_hand_pose(grasp_type: str = "cylindrical_side", side: str = "right") -> Dict[str, float]:
+    """按物体几何类别返回 Inspire 五指语义预抓/按键指型。"""
+    p = "R_" if side == "right" else "L_"
+    spec = _GRASP_TAXONOMY.get(grasp_type, _GRASP_TAXONOMY["cylindrical_side"])
+    return {
+        f"{p}thumb_proximal_yaw_joint": spec["thumb_yaw"],
+        f"{p}thumb_proximal_pitch_joint": spec["thumb_pitch"],
+        f"{p}index_proximal_joint": spec["index"],
+        f"{p}middle_proximal_joint": spec["middle"],
+        f"{p}ring_proximal_joint": spec["ring"],
+        f"{p}pinky_proximal_joint": spec["pinky"],
+    }
+
 HAND_OPEN: Dict[str, float] = {
     "R_thumb_proximal_yaw_joint": 0.0,
     "R_thumb_proximal_pitch_joint": 0.0,
@@ -184,6 +303,28 @@ HAND_GRASP_LEFT: Dict[str, float] = {
     "L_ring_proximal_joint": 1.25,
     "L_pinky_proximal_joint": 1.25,
 }
+
+
+def _tangent_rot_error(z_cur: np.ndarray, des_z: np.ndarray):
+    """计算将当前 Z 轴转向目标 des_z 的轴角误差，并投影至正交于 z_cur 的 2D 切平面。"""
+    cos_th = float(np.clip(float(np.dot(z_cur, des_z)), -1.0, 1.0))
+    th = math.acos(cos_th)
+    ax = np.cross(z_cur, des_z)
+    ax_norm = float(np.linalg.norm(ax))
+    if ax_norm > 1e-6:
+        err_r = (th / ax_norm) * ax
+    elif cos_th < 0.0:
+        ref = np.array([1.0, 0.0, 0.0]) if abs(z_cur[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        perp = np.cross(z_cur, ref)
+        err_r = math.pi * (perp / max(float(np.linalg.norm(perp)), 1e-9))
+    else:
+        err_r = np.zeros(3, dtype=float)
+    ref = np.array([1.0, 0.0, 0.0]) if abs(z_cur[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    u1 = np.cross(z_cur, ref)
+    u1 = u1 / max(float(np.linalg.norm(u1)), 1e-9)
+    u2 = np.cross(z_cur, u1)
+    basis = np.vstack([u1, u2])
+    return err_r, th, basis
 
 
 def solve_arm_ik(
@@ -271,18 +412,7 @@ def solve_arm_ik(
         cur_p = d_ik.xpos[hand_bid] + Rh @ p_loc
         err_p = target - cur_p
         z_cur = (Rh @ R_loc)[:, 2]
-        cos_th = float(np.clip(float(np.dot(z_cur, des_z)), -1.0, 1.0))
-        th = math.acos(cos_th)
-        ax = np.cross(z_cur, des_z)
-        ax_norm = float(np.linalg.norm(ax))
-        if ax_norm > 1e-6:
-            err_r = (th / ax_norm) * ax
-        elif cos_th < 0.0:
-            ref = np.array([1.0, 0.0, 0.0]) if abs(z_cur[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-            perp = np.cross(z_cur, ref)
-            err_r = math.pi * (perp / max(float(np.linalg.norm(perp)), 1e-9))
-        else:
-            err_r = np.zeros(3, dtype=float)
+        err_r, th, basis = _tangent_rot_error(z_cur, des_z)
 
         if float(np.linalg.norm(err_p)) < tol and (upright_weight <= 0.0 or th < 0.05):
             break
@@ -291,11 +421,6 @@ def solve_arm_ik(
         Jp = jacp[:, v_adrs]
         Jr = jacr[:, v_adrs]
         if upright_weight > 0.0:
-            ref = np.array([1.0, 0.0, 0.0]) if abs(z_cur[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-            u1 = np.cross(z_cur, ref)
-            u1 = u1 / max(float(np.linalg.norm(u1)), 1e-9)
-            u2 = np.cross(z_cur, u1)
-            basis = np.vstack([u1, u2])  # 2x3 tangent plane orthogonal to z_cur (free vertical spin)
             J = np.vstack([Jp, float(upright_weight) * (basis @ Jr)])
             e = np.concatenate([err_p, float(upright_weight) * (basis @ err_r)])
         else:
@@ -330,6 +455,173 @@ def solve_arm_ik(
         "ok": bool(err_norm < 0.14),
         "err_m": err_norm,
         "tilt_deg": tilt_deg,
+        "q_targets": q_targets,
+    }
+
+
+def solve_bimanual_ik(
+    m: mujoco.MjModel,
+    d_ref: mujoco.MjData,
+    target_pos_R: np.ndarray,
+    target_pos_L: np.ndarray,
+    p_local_R: Optional[np.ndarray] = None,
+    q_local_R: Optional[np.ndarray] = None,
+    p_local_L: Optional[np.ndarray] = None,
+    q_local_L: Optional[np.ndarray] = None,
+    upright_weight: float = 0.0,
+    target_z_R: Optional[np.ndarray] = None,
+    target_z_L: Optional[np.ndarray] = None,
+    q_seed: Optional[Dict[str, float]] = None,
+    max_iters: int = 160,
+    tol: float = 0.015,
+    damping: float = 0.08,
+    null_weight: float = 0.12,
+) -> Dict:
+    """求解腰部共享 2 轴 + 左右臂各 7 轴的 16-DoF 双臂耦合零空间 DLS-IK，零 mutation。"""
+    ik_joints = IK_JOINTS_BIMANUAL
+    n_j = len(ik_joints)
+    tgt_R = np.asarray(target_pos_R, dtype=float)
+    tgt_L = np.asarray(target_pos_L, dtype=float)
+
+    d_ik = mujoco.MjData(m)
+    d_ik.qpos[:] = d_ref.qpos[:]
+
+    bid_R = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "R_hand_base_link")
+    sid_R = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "right_grasp_site")
+    bid_L = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "L_hand_base_link")
+    sid_L = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "left_grasp_site")
+    assert bid_R >= 0 and sid_R >= 0 and bid_L >= 0 and sid_L >= 0
+
+    q_adrs: List[int] = []
+    v_adrs: List[int] = []
+    lo = np.zeros(n_j, dtype=float)
+    hi = np.zeros(n_j, dtype=float)
+    for k, jn in enumerate(ik_joints):
+        jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, jn)
+        assert jid >= 0, f"缺少关节 {jn}"
+        q_adrs.append(int(m.jnt_qposadr[jid]))
+        v_adrs.append(int(m.jnt_dofadr[jid]))
+        j_lo, j_hi = float(m.jnt_range[jid, 0]), float(m.jnt_range[jid, 1])
+        if jn == "waist_yaw_joint":
+            j_lo, j_hi = max(j_lo, -0.45), min(j_hi, 0.45)
+        elif jn == "waist_pitch_joint":
+            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.35)
+        lo[k], hi[k] = j_lo, j_hi
+
+    if q_seed is not None:
+        for k, (jn, qa) in enumerate(zip(ik_joints, q_adrs)):
+            val = float(q_seed.get(jn, d_ik.qpos[qa]))
+            d_ik.qpos[qa] = float(np.clip(val, lo[k], hi[k]))
+    else:
+        for k, qa in enumerate(q_adrs):
+            d_ik.qpos[qa] = float(np.clip(0.5 * (d_ik.qpos[qa] + Q_NATURAL_BIMANUAL[k]), lo[k], hi[k]))
+
+    mujoco.mj_kinematics(m, d_ref)
+    if p_local_R is None:
+        p_loc_R = d_ref.xmat[bid_R].reshape(3, 3).T @ (d_ref.site_xpos[sid_R] - d_ref.xpos[bid_R])
+    else:
+        p_loc_R = np.asarray(p_local_R, dtype=float)
+
+    if p_local_L is None:
+        p_loc_L = d_ref.xmat[bid_L].reshape(3, 3).T @ (d_ref.site_xpos[sid_L] - d_ref.xpos[bid_L])
+    else:
+        p_loc_L = np.asarray(p_local_L, dtype=float)
+
+    def _quat_mat(q):
+        if q is None:
+            return np.eye(3, dtype=float)
+        rm = np.zeros(9, dtype=float)
+        mujoco.mju_quat2Mat(rm, np.asarray(q, dtype=float))
+        return rm.reshape(3, 3)
+
+    R_loc_R = _quat_mat(q_local_R)
+    R_loc_L = _quat_mat(q_local_L)
+
+    if target_z_R is None:
+        des_z_R = np.array([0.0, 0.0, 1.0 if q_local_R is not None else -1.0], dtype=float)
+    else:
+        des_z_R = np.asarray(target_z_R, dtype=float)
+        des_z_R = des_z_R / max(float(np.linalg.norm(des_z_R)), 1e-6)
+
+    if target_z_L is None:
+        des_z_L = np.array([0.0, 0.0, 1.0], dtype=float)
+    else:
+        des_z_L = np.asarray(target_z_L, dtype=float)
+        des_z_L = des_z_L / max(float(np.linalg.norm(des_z_L)), 1e-6)
+
+    jacp_R = np.zeros((3, m.nv), dtype=float)
+    jacr_R = np.zeros((3, m.nv), dtype=float)
+    jacp_L = np.zeros((3, m.nv), dtype=float)
+    jacr_L = np.zeros((3, m.nv), dtype=float)
+
+    for _ in range(max_iters):
+        mujoco.mj_kinematics(m, d_ik)
+        mujoco.mj_comPos(m, d_ik)
+        Rh_R = d_ik.xmat[bid_R].reshape(3, 3)
+        Rh_L = d_ik.xmat[bid_L].reshape(3, 3)
+        cur_p_R = d_ik.xpos[bid_R] + Rh_R @ p_loc_R
+        cur_p_L = d_ik.xpos[bid_L] + Rh_L @ p_loc_L
+        err_p_R = tgt_R - cur_p_R
+        err_p_L = tgt_L - cur_p_L
+
+        z_cur_R = (Rh_R @ R_loc_R)[:, 2]
+        z_cur_L = (Rh_L @ R_loc_L)[:, 2]
+        err_r_R, th_R, basis_R = _tangent_rot_error(z_cur_R, des_z_R)
+        err_r_L, th_L, basis_L = _tangent_rot_error(z_cur_L, des_z_L)
+
+        if (
+            float(np.linalg.norm(err_p_R)) < tol
+            and float(np.linalg.norm(err_p_L)) < tol
+            and (upright_weight <= 0.0 or (th_R < 0.06 and th_L < 0.06))
+        ):
+            break
+
+        mujoco.mj_jac(m, d_ik, jacp_R, jacr_R, cur_p_R, bid_R)
+        mujoco.mj_jac(m, d_ik, jacp_L, jacr_L, cur_p_L, bid_L)
+        Jp_R, Jr_R = jacp_R[:, v_adrs], jacr_R[:, v_adrs]
+        Jp_L, Jr_L = jacp_L[:, v_adrs], jacr_L[:, v_adrs]
+
+        if upright_weight > 0.0:
+            w = float(upright_weight)
+            J = np.vstack([Jp_R, Jp_L, w * (basis_R @ Jr_R), w * (basis_L @ Jr_L)])
+            e = np.concatenate([err_p_R, err_p_L, w * (basis_R @ err_r_R), w * (basis_L @ err_r_L)])
+        else:
+            J = np.vstack([Jp_R, Jp_L])
+            e = np.concatenate([err_p_R, err_p_L])
+
+        JJt = J @ J.T + (damping ** 2) * np.eye(J.shape[0])
+        J_pinv = J.T @ np.linalg.inv(JJt)
+
+        q_cur = np.array([d_ik.qpos[qa] for qa in q_adrs], dtype=float)
+        dq_task = J_pinv @ e
+        null_proj = np.eye(n_j) - J_pinv @ J
+        dq_null = null_weight * (null_proj @ (Q_NATURAL_BIMANUAL - q_cur))
+        dq = dq_task + dq_null
+
+        step_norm = float(np.linalg.norm(dq))
+        if step_norm > 0.15:
+            dq *= 0.15 / step_norm
+
+        q_next = np.clip(q_cur + dq, lo, hi)
+        for k, qa in enumerate(q_adrs):
+            d_ik.qpos[qa] = float(q_next[k])
+
+    mujoco.mj_kinematics(m, d_ik)
+    Rh_R = d_ik.xmat[bid_R].reshape(3, 3)
+    Rh_L = d_ik.xmat[bid_L].reshape(3, 3)
+    cur_p_R = d_ik.xpos[bid_R] + Rh_R @ p_loc_R
+    cur_p_L = d_ik.xpos[bid_L] + Rh_L @ p_loc_L
+    err_R = float(np.linalg.norm(tgt_R - cur_p_R))
+    err_L = float(np.linalg.norm(tgt_L - cur_p_L))
+    z_cur_R = (Rh_R @ R_loc_R)[:, 2]
+    tilt_deg_R = float(math.degrees(math.acos(np.clip(float(np.dot(z_cur_R, des_z_R)), -1.0, 1.0))))
+    q_targets = {jn: float(d_ik.qpos[qa]) for jn, qa in zip(ik_joints, q_adrs)}
+    return {
+        "ok": bool(err_R < 0.15 and err_L < 0.15),
+        "err_R": err_R,
+        "err_L": err_L,
+        "err_m": max(err_R, err_L),
+        "tilt_deg": tilt_deg_R,
         "q_targets": q_targets,
     }
 

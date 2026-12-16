@@ -59,7 +59,7 @@ class GridPlanner:
             self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
 
         # 承载体 AABB (Microwave/Drawer 在其它家具内，不重复占格；Fridge 开门后箱体前沿为 y=2.00)
-        for rec_name in ("KitchenCounter", "DiningTable", "SideCabinet", "Fridge", "CoffeeTable", "TVStand"):
+        for rec_name in ("KitchenCounter", "Stove", "DiningTable", "SideCabinet", "Fridge", "CoffeeTable", "TVStand"):
             if rec_name in self.meta["receptacles"]:
                 ax0, ax1, ay0, ay1, _, _ = self.meta["receptacles"][rec_name]["aabb"]
                 if rec_name == "Fridge" and fridge_open:
@@ -216,9 +216,11 @@ def compute_dock_pose(
     live_obj_receptacle: Optional[str] = None,
     drawer_open: bool = False,
     fridge_open: bool = False,
+    hand: str = "right",
 ) -> Tuple[float, float, float]:
-    """根据容器或物体当前位姿计算最佳停靠位 (x, y, yaw)，使右肩对准目标。"""
+    """根据容器、电器或物体位姿及左右手侧偏计算最佳停靠位 (x, y, yaw)。"""
     recs = meta["receptacles"]
+    apps = meta.get("appliances", {})
     if target_name in recs:
         if target_name == "Drawer" and drawer_open:
             op = recs["Drawer"].get("open_dock_pose", [2.38, -0.06, 0.0])
@@ -228,6 +230,9 @@ def compute_dock_pose(
             return (float(op[0]), float(op[1]), float(op[2]))
         dx, dy, dyaw = recs[target_name]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
+    if target_name in apps:
+        dx, dy, dyaw = apps[target_name]["dock_pose"]
+        return (float(dx), float(dy), float(dyaw))
 
     obj = meta["objects"][target_name]
     rec_name = live_obj_receptacle or obj["initial_receptacle"]
@@ -236,11 +241,19 @@ def compute_dock_pose(
         if live_obj_pos is not None
         else (float(obj["spawn_pos"][0]), float(obj["spawn_pos"][1]))
     )
+    if obj.get("requires_bimanual") or hand == "both":
+        lat = 0.0
+    elif hand == "left":
+        lat = -0.10
+    else:
+        lat = 0.10
 
     if rec_name == "KitchenCounter":
-        return (float(np.clip(ox - 0.10, -1.05, 0.65)), 1.65, math.pi / 2.0)
+        return (float(np.clip(ox - lat, -1.05, 0.65)), 1.65, math.pi / 2.0)
+    if rec_name == "Stove":
+        return (float(np.clip(ox - lat, -1.95, -1.45)), 1.62, math.pi / 2.0)
     if rec_name == "DiningTable":
-        return (float(np.clip(ox + 0.10, -0.55, 0.75)), -0.85, -math.pi / 2.0)
+        return (float(np.clip(ox + lat, -0.55, 0.75)), -0.85, -math.pi / 2.0)
     if rec_name == "Microwave":
         dx, dy, dyaw = recs["Microwave"]["dock_pose"]
         return (float(dx), float(dy), float(dyaw))
@@ -250,14 +263,13 @@ def compute_dock_pose(
         return (float(dx), float(dy), float(dyaw))
     if rec_name in ("SideCabinet", "Drawer"):
         dx = 2.38 if drawer_open else 2.65
-        return (dx, float(np.clip(oy + 0.10, -0.50, 0.25)), 0.0)
+        return (dx, float(np.clip(oy + lat, -0.50, 0.25)), 0.0)
     if rec_name == "CoffeeTable":
-        # 朝向 -x 时右肩位于世界 +y 方向 +0.10m，故停靠位向 -y 偏移 0.10m
-        return (-1.84, float(np.clip(oy - 0.10, -1.05, -0.25)), math.pi)
+        return (-2.54, float(np.clip(oy - lat, -1.05, -0.25)), math.pi)
     if rec_name == "TVStand":
-        return (float(np.clip(ox - 0.10, -3.30, -2.25)), 1.80, math.pi / 2.0)
+        return (float(np.clip(ox - lat, -4.00, -2.95)), 1.80, math.pi / 2.0)
 
-    # 地面物体：朝向物体且从房间中心一侧退后 0.42m，右肩偏移补偿
+    # 地面物体：朝向物体且从房间中心一侧退后 0.42m，带肩偏补偿
     cx, cy = 0.0, 0.25
     vx, vy = cx - ox, cy - oy
     norm = math.hypot(vx, vy)
@@ -266,6 +278,6 @@ def compute_dock_pose(
     ux, uy = vx / norm, vy / norm
     yaw = math.atan2(-uy, -ux)
     rx, ry = -math.sin(yaw), math.cos(yaw)
-    dock_x = float(np.clip(ox + 0.42 * ux + 0.10 * rx, -3.6, 3.2))
-    dock_y = float(np.clip(oy + 0.42 * uy + 0.10 * ry, -2.3, 2.3))
+    dock_x = float(np.clip(ox + 0.42 * ux + lat * rx, -4.3, 3.2))
+    dock_y = float(np.clip(oy + 0.42 * uy + lat * ry, -2.3, 2.3))
     return (dock_x, dock_y, yaw)

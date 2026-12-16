@@ -17,6 +17,7 @@ from skills.home_skills import (  # noqa: E402
     open_container,
     pickup,
     put_down,
+    toggle_appliance,
 )
 
 SKILL_OUT = os.path.join(OUT, "skill_verify")
@@ -39,9 +40,9 @@ def run_suite_a(sim: G1HomeSim):
         cases.append({"case": label, "error": res["error"], "detail": res["error_detail"]})
         print(f"  [Suite A] {label}: {res['error']} OK")
 
-    # 感知只读检查 (V2: 8 物体 + 8 承载体 = 16)
+    # 感知只读检查 (V3: 10 物体 + 9 承载体 + 3 独立电器 = 22)
     lo = list_objects(sim)
-    assert lo["success"] and len(lo["items"]) == 16, f"期望 16 项, 实得 {len(lo['items'])}"
+    assert lo["success"] and len(lo["items"]) == 22, f"期望 22 项, 实得 {len(lo['items'])}"
     gi = get_object_info(sim, "honeybottle")
     assert gi["success"] and gi["name"] == "HoneyBottle" and gi["in_closed_container"] is True
 
@@ -53,12 +54,19 @@ def run_suite_a(sim: G1HomeSim):
     _check("pickup_missing", pickup(sim, "MissingApple"), "OBJECT_NOT_FOUND")
     _check("putdown_not_holding", put_down(sim, "DiningTable"), "NOT_HOLDING")
     _check("open_non_container", open_container(sim, "DiningTable"), "NOT_OPENABLE")
+    _check("toggle_non_appliance", toggle_appliance(sim, "DiningTable"), "NOT_TOGGLEABLE")
     _check("open_fridge_too_far", open_container(sim, "Fridge"), "TOO_FAR")
     _check("pickup_cup_too_far", pickup(sim, "GlassCup"), "TOO_FAR")
 
     sim.set_obstacle([0.10, -0.85, 0.275])
     _check("nav_path_blocked", navigate_to(sim, "DiningTable"), "PATH_BLOCKED")
     sim.set_obstacle(None)
+
+    sim.reset(init_held="GlassCup")
+    _check("bimanual_hands_busy", pickup(sim, "Pot"), "HANDS_BUSY")
+    sim.reset(partial_obs=True)
+    _check("partial_obs_not_visible", get_object_info(sim, "Juice"), "NOT_VISIBLE")
+    sim.reset()
     return cases
 
 
@@ -216,6 +224,50 @@ def run_suite_d(sim: G1HomeSim):
     }
 
 
+def run_suite_e(sim: G1HomeSim):
+    print("\n=== Suite E: V3 Dual-Hand Parallel + Bimanual Pot + Appliance + Partial Obs ===")
+    sim.reset()
+    # 1. Dual-hand parallel GlassCup (R) + Jar (L) -> DiningTable
+    for fn, kw in [
+        (navigate_to, {"target_name": "GlassCup"}),
+        (pickup, {"object_name": "GlassCup", "hand": "right"}),
+        (navigate_to, {"target_name": "Jar", "hand": "left"}),
+        (pickup, {"object_name": "Jar", "hand": "left"}),
+        (navigate_to, {"target_name": "DiningTable", "hand": "both"}),
+        (put_down, {"receptacle_name": "DiningTable", "object_name": "GlassCup"}),
+        (put_down, {"receptacle_name": "DiningTable", "object_name": "Jar"}),
+    ]:
+        r = fn(sim, **kw)
+        assert r["success"], f"Suite E dual-hand 失败: {kw} -> {r}"
+    assert sim.infer_object_receptacle("GlassCup") == "DiningTable"
+    assert sim.infer_object_receptacle("Jar") == "DiningTable"
+
+    # 2. Bimanual Pot -> DiningTable + toggle CoffeeMachine
+    sim.reset()
+    for fn, kw in [
+        (navigate_to, {"target_name": "Pot"}),
+        (pickup, {"object_name": "Pot"}),
+        (navigate_to, {"target_name": "DiningTable"}),
+        (put_down, {"receptacle_name": "DiningTable"}),
+        (navigate_to, {"target_name": "CoffeeMachine"}),
+        (toggle_appliance, {"appliance_name": "CoffeeMachine", "state": "on"}),
+    ]:
+        r = fn(sim, **kw)
+        assert r["success"], f"Suite E bimanual/appliance 失败: {kw} -> {r}"
+    assert sim.infer_object_receptacle("Pot") == "DiningTable"
+    assert sim.is_appliance_on("CoffeeMachine") is True
+
+    # 3. Partial-obs discovery of HoneyBottle inside Microwave
+    sim.reset(partial_obs=True)
+    assert all(x["name"] != "HoneyBottle" for x in list_objects(sim)["items"])
+    assert navigate_to(sim, "Microwave")["success"]
+    ro = open_container(sim, "Microwave")
+    assert ro["success"] and "HoneyBottle" in ro.get("revealed_objects", []), ro
+    assert get_object_info(sim, "HoneyBottle")["success"]
+    print("  [Suite E] PASS")
+    return {"dual_hand_ok": True, "bimanual_pot_ok": True, "appliance_ok": True, "partial_obs_ok": True}
+
+
 def main():
     os.makedirs(SKILL_OUT, exist_ok=True)
     sim = G1HomeSim()
@@ -224,8 +276,15 @@ def main():
     sb = run_suite_b(sim)
     sc = run_suite_c(sim)
     sd = run_suite_d(sim)
+    se = run_suite_e(sim)
 
-    summary = {"suite_a_errors": sa, "suite_b_chain1": sb, "suite_c_chain2": sc, "suite_d_recovery": sd}
+    summary = {
+        "suite_a_errors": sa,
+        "suite_b_chain1": sb,
+        "suite_c_chain2": sc,
+        "suite_d_recovery": sd,
+        "suite_e_v3": se,
+    }
     out_json = os.path.join(SKILL_OUT, "results.json")
     with open(out_json, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False)

@@ -32,6 +32,9 @@ CAT_EN = {
     "C3": "C3: Failure & Recovery",
     "C4": "C4: Long-Horizon & Spatial",
     "C5": "C5: Unsolvable & Bounds",
+    "C6": "C6: Bimanual & Dual-Hand",
+    "C7": "C7: Appliances & Recovery",
+    "C8": "C8: Partial-Obs Search",
 }
 
 CLASS_ORDER = [
@@ -136,9 +139,14 @@ def _compute_stats(records: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     combo_table = [_combo_stats(valid, c) for c in combos]
 
+    present_cids = {r["category"] for r in records}
+    active_cats = [item for item in CATEGORY_ORDER if item[0] in present_cids] or list(CATEGORY_ORDER)
+    present_tids = {r["task_id"] for r in records}
+    active_tasks = [t for t in BENCHMARK_TASKS if t["id"] in present_tids] or list(BENCHMARK_TASKS)
+
     # Category x Combo
     cat_matrix: Dict[str, Dict[str, Tuple[int, int, float]]] = {}
-    for cid, _clabel in CATEGORY_ORDER:
+    for cid, _clabel in active_cats:
         cat_matrix[cid] = {}
         for c in combos:
             sub = [r for r in valid if r["category"] == cid and r["combo"] == c]
@@ -147,7 +155,7 @@ def _compute_stats(records: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     # Task x Combo
     task_matrix: Dict[str, Dict[str, Tuple[int, int, float]]] = {}
-    for t in BENCHMARK_TASKS:
+    for t in active_tasks:
         tid = t["id"]
         task_matrix[tid] = {}
         for c in combos:
@@ -205,6 +213,8 @@ def _compute_stats(records: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     return {
         "combos": combos,
+        "active_cats": active_cats,
+        "active_tasks": active_tasks,
         "total_records": len(records),
         "valid_records": len(valid),
         "llm_failure_count": len(llm_failures),
@@ -347,9 +357,11 @@ def _heat_color(pct: float) -> Tuple[int, int, int]:
 
 
 def _render_fig2_category_heatmap(stats: Dict[str, Any], out_path: str) -> None:
-    """绘制 5 类任务 × 4 组合 (+ Mean) 成功率热力矩阵图。"""
+    """绘制任务类别 × 4 组合 (+ Mean) 成功率热力矩阵图（自适应 C1-C5 / C1-C8）。"""
+    active_cats = stats["active_cats"]
     S = 2
-    W, H = 1280 * S, 620 * S
+    H_BASE = 200 + len(active_cats) * 82
+    W, H = 1280 * S, H_BASE * S
     img = Image.new("RGB", (W, H), (255, 255, 255))
     draw = ImageDraw.Draw(img)
 
@@ -364,13 +376,13 @@ def _render_fig2_category_heatmap(stats: Dict[str, Any], out_path: str) -> None:
     combos = stats["combos"]
     cols = combos + ["Mean"]
     x0, y0 = 300 * S, 115 * S
-    cw, ch = 165 * S, 86 * S
+    cw, ch = 165 * S, 82 * S
 
     for j, cname in enumerate(cols):
         cx = x0 + (j + 0.5) * cw
         _draw_centered(draw, cx, y0 - 24 * S, cname, f_hdr, (25, 35, 50))
 
-    for i, (cid, _) in enumerate(CATEGORY_ORDER):
+    for i, (cid, _) in enumerate(active_cats):
         cy = y0 + (i + 0.5) * ch
         draw.text((40 * S, cy - 10 * S), CAT_EN[cid], font=f_row, fill=(30, 38, 50))
 
@@ -401,7 +413,7 @@ def _render_fig2_category_heatmap(stats: Dict[str, Any], out_path: str) -> None:
     # Colorbar on the right
     cb_x0 = x0 + len(cols) * cw + 35 * S
     cb_x1 = cb_x0 + 26 * S
-    cb_y0, cb_y1 = y0 + 10 * S, y0 + len(CATEGORY_ORDER) * ch - 10 * S
+    cb_y0, cb_y1 = y0 + 10 * S, y0 + len(active_cats) * ch - 10 * S
     for yy in range(cb_y0, cb_y1):
         pct = 100.0 * (1.0 - (yy - cb_y0) / max(1, (cb_y1 - cb_y0)))
         draw.line([(cb_x0, yy), (cb_x1, yy)], fill=_heat_color(pct), width=1)
@@ -409,7 +421,7 @@ def _render_fig2_category_heatmap(stats: Dict[str, Any], out_path: str) -> None:
     for pct_lbl, yy in [("100%", cb_y0), ("50%", (cb_y0 + cb_y1) // 2), ("0%", cb_y1)]:
         draw.text((cb_x1 + 10 * S, yy - 8 * S), pct_lbl, font=f_sub, fill=(60, 70, 82))
 
-    img.resize((1280, 620), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+    img.resize((1280, H_BASE), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
 
 
 def _render_fig3_error_and_taxonomy(stats: Dict[str, Any], out_path: str) -> None:
@@ -547,10 +559,17 @@ def _select_case_studies(stats: Dict[str, Any]) -> Dict[str, Optional[Dict[str, 
     c5_r0_ok = sum(1 for r in valid if r["category"] == "C5" and ABLATION_COMBOS[r["combo"]]["max_tool_retries"] == 0 and r["outcome"]["passed"])
     c5_r2_ok = sum(1 for r in valid if r["category"] == "C5" and ABLATION_COMBOS[r["combo"]]["max_tool_retries"] > 0 and r["outcome"]["passed"])
 
+    case_v3_c6 = next((r for r in valid if r["category"] == "C6" and r["outcome"]["passed"]), None)
+    case_v3_c7 = next((r for r in valid if r["category"] == "C7" and r["outcome"]["passed"]), None)
+    case_v3_c8 = next((r for r in valid if r["category"] == "C8" and r["outcome"]["passed"]), None)
+
     return {
         "case_a": case_a,
         "case_b": case_b,
         "case_c": case_c,
+        "case_v3_c6": case_v3_c6,
+        "case_v3_c7": case_v3_c7,
+        "case_v3_c8": case_v3_c8,
         "c5_cmp": {
             "r0_steps": _avg(c5_r0),
             "r0_n": len(c5_r0),
@@ -562,7 +581,13 @@ def _select_case_studies(stats: Dict[str, Any]) -> Dict[str, Optional[Dict[str, 
     }
 
 
-def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: Dict[str, str], report_out: str) -> None:
+def _generate_markdown_report(
+    stats: Dict[str, Any],
+    in_dir: str,
+    chart_paths: Dict[str, str],
+    report_out: str,
+    is_v3: bool = False,
+) -> None:
     models = sorted({str((r.get("run_log") or {}).get("model") or "unknown") for r in stats["valid"]})
     model_str = ", ".join(models) if models else "unknown"
     report_dir = os.path.dirname(os.path.abspath(report_out))
@@ -572,12 +597,18 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
 
     cases = _select_case_studies(stats)
     combos = stats["combos"]
+    active_cats = stats["active_cats"]
+    active_tasks = stats["active_tasks"]
     me = stats["main_effects"]
+    n_tasks = len(active_tasks)
 
     lines: List[str] = []
-    lines.append("# Phase 4 消融实验报告：面向居家场景的 MuJoCo 宇树 G1 人形机器人导航与操作 Agent\n")
-    lines.append(f"- **实验模型**：`{model_str}`  |  **仿真本体**：Unitree G1 (29-DoF) + Inspire DFQ 五指灵巧手")
-    lines.append(f"- **评测规模**：12 任务 × 4 消融组合（`error_detail ∈ {{1, 0}}` × `retry_limit ∈ {{∞, 2}}`）")
+    if is_v3:
+        lines.append("# V3 升级版消融与综合评测报告：高清三区居家环境下的双臂协同、交互电器与局部可观测 Agent\n")
+    else:
+        lines.append("# Phase 4 消融实验报告：面向居家场景的 MuJoCo 宇树 G1 人形机器人导航与操作 Agent\n")
+    lines.append(f"- **实验模型**：`{model_str}`  |  **仿真本体**：Unitree G1 (29-DoF) + 双侧 Inspire DFQ 五指灵巧手")
+    lines.append(f"- **评测规模**：{n_tasks} 任务（{len(active_cats)} 大类）× {len(combos)} 消融组合（`error_detail ∈ {{1, 0}}` × `retry_limit ∈ {{∞, 2}}`）")
     lines.append(
         f"- **有效 Episodes**：`{stats['valid_records']}` / `{stats['total_records']}` "
         f"（LLM 网络故障剔除 `{stats['llm_failure_count']}` 条）"
@@ -585,13 +616,23 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
     lines.append(f"- **数据目录**：`{os.path.relpath(in_dir, REPO)}`（全量汇总 `benchmark_full.json`）\n")
 
     lines.append("## 1. 实验设计、仿真边界与指标说明\n")
-    lines.append("本实验围绕**错误语义详情开关（`error_detail`：D1 开启 vs D0 仅返回结构化错误码）**与**同参数重复重试上限（`max_tool_retries`：R0 不限次 vs R2 最多允许 2 次触发 `TOOL_RETRY_LIMIT` 强制截断）**构筑 2×2 消融矩阵，评测 5 大类共 12 项居家任务（C1 基础多步搬运、C2 封闭容器/抽屉双向开关、C3 障碍阻塞/手持冲突/空间占用自恢复、C4 长程多物体与空间语义规划、C5 不可解与固定家具边界拒答）。\n")
-    lines.append("**科学诚实性边界**：")
-    lines.append("- **真实物理层**：双足步行由 50Hz `motion.pt` 强化学习策略驱动并实时接收 `(vx, vy, vyaw)`，全程无外加 `base_lock` 固定；全身包含 9-DoF 腰+右臂阻尼最小二乘 IK 与 Inspire 五指 12 个 mimic 肌腱耦合；门/抽屉通过真实关节与执行器运动并更新 A* 扫掠占区。")
-    lines.append("- **可复现操作简化层**：指掌合拢接触后采用 MuJoCo `<weld>` 约束将物体固定于掌笼坐标系并关闭抓持期间物体碰撞以消除指间数值震颤；`put_down` 释放瞬间强制直立复位并在撤臂 0.9s 内屏蔽物体与手指碰撞。所有成败均由 MuJoCo 引擎世界坐标与关节状态谓词严格核验。\n")
+    if is_v3:
+        lines.append(
+            "本实验在 V3 高清三区居家套间（`8.30 m × 5.50 m` 开放式厨房 / 餐厅 / 客厅，含 10 件物理物体、9 处承载体、4 类真实可开关电器）下，"
+            "围绕**错误语义详情开关（`error_detail`：D1 开启 vs D0 仅结构化错误码）**与**同参数重复重试上限（`max_tool_retries`：R0 不限次 vs R2 至多 2 次触发 `TOOL_RETRY_LIMIT`）**"
+            "构筑 2×2 消融矩阵，全面评测 **8 大类共 20 项居家任务**（V2 保留 14 项 `C1`–`C5` + V3 新增 6 项 `C6` 双臂协同与双手并行、`C7` 交互电器与双手冲突恢复、`C8` 局部可观测主动探索）。\n"
+        )
+        lines.append("**科学诚实性边界**：")
+        lines.append("- **真实物理层**：50Hz `motion.pt` 双足策略实时接收低通滤波 `(vx, vy, vyaw)`，全程无外加 `base_lock`；单手 5-DoF 无奇异切平面 IK 与 16-DoF 双臂耦合零空间 IK + 五次多项式最小急动度曲线 + 步频同步自由摆臂；`Microwave`/`Fridge`/`Drawer` **彻底零门电机（`nu=47`）**，完全由五指抓取把手与全身协调弧线推拉被动物理关节；电器（`CoffeeMachine`/`Toaster`/`Stove`/`LivingLamp`）使用伸出食指按压/拨动开关并真实改变关节位置、指示灯与实时聚光照明；`C8` 在 `partial_obs=True` 下严格屏蔽未开启容器内物体感知。")
+        lines.append("- **可复现操作简化层**：五指近距合拢接触后采用掌笼 `<weld>`（单手）或右手 `<weld>` + 左手 `<connect>`（双手大件）消除高频数值震颤，**`put_down`/`drop` 严格零 `d.qpos` 瞬移**，完全由重力自由落台并在避让碰撞后恢复全物理碰撞；所有成败均由 MuJoCo 引擎世界坐标、门角、开关状态与稳定性谓词严格核验。\n")
+    else:
+        lines.append("本实验围绕**错误语义详情开关（`error_detail`：D1 开启 vs D0 仅返回结构化错误码）**与**同参数重复重试上限（`max_tool_retries`：R0 不限次 vs R2 最多允许 2 次触发 `TOOL_RETRY_LIMIT` 强制截断）**构筑 2×2 消融矩阵，评测 5 大类共 12 项居家任务（C1 基础多步搬运、C2 封闭容器/抽屉双向开关、C3 障碍阻塞/手持冲突/空间占用自恢复、C4 长程多物体与空间语义规划、C5 不可解与固定家具边界拒答）。\n")
+        lines.append("**科学诚实性边界**：")
+        lines.append("- **真实物理层**：双足步行由 50Hz `motion.pt` 强化学习策略驱动并实时接收 `(vx, vy, vyaw)`，全程无外加 `base_lock` 固定；全身包含 9-DoF 腰+右臂阻尼最小二乘 IK 与 Inspire 五指 12 个 mimic 肌腱耦合；门/抽屉通过真实关节与执行器运动并更新 A* 扫掠占区。")
+        lines.append("- **可复现操作简化层**：指掌合拢接触后采用 MuJoCo `<weld>` 约束将物体固定于掌笼坐标系并关闭抓持期间物体碰撞以消除指间数值震颤；`put_down` 释放瞬间强制直立复位并在撤臂 0.9s 内屏蔽物体与手指碰撞。所有成败均由 MuJoCo 引擎世界坐标与关节状态谓词严格核验。\n")
 
     lines.append("## 2. 四组合总体性能对比\n")
-    lines.append("| 组合 | error_detail | retry_limit | 任务成功率 | 遇错自恢复率 (C1-C4) | 平均步数 | 平均工具调用 | 平均 Token | 平均耗时 | 平均仿真时长 | 人形稳定率 |")
+    lines.append("| 组合 | error_detail | retry_limit | 任务成功率 | 遇错自恢复率 (可执行任务) | 平均步数 | 平均工具调用 | 平均 Token | 平均耗时 | 平均仿真时长 | 人形稳定率 |")
     lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for row in stats["combo_table"]:
         cfg = ABLATION_COMBOS[row["combo"]]
@@ -606,12 +647,12 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
     lines.append(f"\n![四组合总体性能对比]({_rel(chart_paths['fig1'])})\n")
 
     lines.append("## 3. 任务类别与单任务成功率明细\n")
-    lines.append("### 3.1 按任务类别（C1–C5）汇总\n")
+    lines.append(f"### 3.1 按任务类别（{active_cats[0][0]}–{active_cats[-1][0]}）汇总\n")
     hdr = "| 任务类别 | " + " | ".join(combos) + " | 合计 |"
     sep = "|---|" + "|".join(["---"] * (len(combos) + 1)) + "|"
     lines.append(hdr)
     lines.append(sep)
-    for cid, clabel in CATEGORY_ORDER:
+    for cid, clabel in active_cats:
         cells = []
         tot_ok, tot_n = 0, 0
         for c in combos:
@@ -622,10 +663,10 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
         lines.append(f"| {clabel} | " + " | ".join(cells) + f" | {tot_ok}/{tot_n} ({_pct(tot_ok, tot_n):.1f}%) |")
     lines.append(f"\n![任务类别与消融组合成功率热力图]({_rel(chart_paths['fig2'])})\n")
 
-    lines.append("### 3.2 按单任务明细（12 项基准任务）\n")
+    lines.append(f"### 3.2 按单任务明细（{n_tasks} 项基准任务）\n")
     lines.append("| 任务 ID | 类别 | " + " | ".join(combos) + " | 合计 |")
     lines.append("|---|---|" + "|".join(["---"] * (len(combos) + 1)) + "|")
-    for t in BENCHMARK_TASKS:
+    for t in active_tasks:
         tid = t["id"]
         cells = []
         tok, tn = 0, 0
@@ -648,7 +689,7 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
         f"R0 总体成功率 `{me['R0']['ok']}/{me['R0']['n']} ({me['R0']['rate']:.1f}%)`，平均 `{me['R0']['avg_steps']:.2f}` 步、`{me['R0']['avg_tokens']:.0f}` tok，遇错恢复 `{me['R0']['err_rec_ok']}/{me['R0']['err_ep_n']} ({me['R0']['recovery_rate']:.1f}%)`；"
         f"R2 总体成功率 `{me['R2']['ok']}/{me['R2']['n']} ({me['R2']['rate']:.1f}%)`，平均 `{me['R2']['avg_steps']:.2f}` 步、`{me['R2']['avg_tokens']:.0f}` tok，遇错恢复 `{me['R2']['err_rec_ok']}/{me['R2']['err_ep_n']} ({me['R2']['recovery_rate']:.1f}%)`。"
     )
-    lines.append("> **统计学解读边界**：每主效应组样本量 `n = 48`（或单重复 24），属于二元成败观测尺度；小幅百分点波动主要体现描述性趋势，主导成败的关键差异集中在需要长程规划与冲突恢复的 `C3/C4` 任务层及异常收敛策略层。\n")
+    lines.append("> **统计学解读边界**：二元成败观测尺度下，小幅百分点波动主要体现描述性趋势，主导差异集中在多阶段恢复（`C3`/`C7`）与局部可观测主动搜索（`C8`）任务层。\n")
 
     lines.append("## 5. 工具错误码与失败分类统计\n")
     lines.append("### 5.1 高频工具错误码触发与恢复统计\n")
@@ -683,6 +724,24 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
         lines.append(f"- **结果**：`{cb['outcome']['failure_class']}`，共 `{cb['outcome']['steps']}` 步，仿真 `{cb['outcome']['sim_t']}s`")
         lines.append(f"- **真实工具链**：`{_format_trace(cb)}`")
         lines.append("")
+    if is_v3 and cases["case_v3_c6"]:
+        c6 = cases["case_v3_c6"]
+        lines.append(f"### 案例 E（V3 双臂协同与双手并行）：`{c6['combo']}` / `{c6['task_id']}`")
+        lines.append(f"- **结果**：`{c6['outcome']['failure_class']}`，共 `{c6['outcome']['steps']}` 步，仿真 `{c6['outcome']['sim_t']}s`")
+        lines.append(f"- **真实工具链**：`{_format_trace(c6)}`")
+        lines.append("")
+    if is_v3 and cases["case_v3_c7"]:
+        c7 = cases["case_v3_c7"]
+        lines.append(f"### 案例 F（V3 交互电器与双手冲突恢复）：`{c7['combo']}` / `{c7['task_id']}`")
+        lines.append(f"- **结果**：`{c7['outcome']['failure_class']}`，共 `{c7['outcome']['steps']}` 步，仿真 `{c7['outcome']['sim_t']}s`，触发错误 `{c7['outcome']['error_codes']}`")
+        lines.append(f"- **真实工具链**：`{_format_trace(c7)}`")
+        lines.append("")
+    if is_v3 and cases["case_v3_c8"]:
+        c8 = cases["case_v3_c8"]
+        lines.append(f"### 案例 G（V3 局部可观测主动搜索）：`{c8['combo']}` / `{c8['task_id']}`")
+        lines.append(f"- **结果**：`{c8['outcome']['failure_class']}`，共 `{c8['outcome']['steps']}` 步，仿真 `{c8['outcome']['sim_t']}s`")
+        lines.append(f"- **真实工具链**：`{_format_trace(c8)}`")
+        lines.append("")
     if cases["case_c"]:
         cc = cases["case_c"]
         lines.append(f"### 案例 C（典型失败/限流诊断）：`{cc['combo']}` / `{cc['task_id']}` (repeat={cc['repeat']})")
@@ -702,21 +761,33 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
         f"- **R2（最多重试 2 次）**：`{c5['r2_ok']}/{c5['r2_n']}` 正确拒答，平均收敛步数 `{c5['r2_steps']:.2f}` 步。\n"
     )
 
-    lines.append("## 7. 跨平台演进对比（vs AI2-THOR Stage 3 冻结基线）\n")
-    lines.append("| 对比维度 | 早期 AI2-THOR Stage 3 基线（已冻结） | 本系统 MuJoCo + 宇树 G1（Phase 4） |")
-    lines.append("|---|---|---|")
-    lines.append("| 仿真引擎与本体形态 | AI2-THOR (FloorPlan10) / Stretch 轮式移动底盘 | MuJoCo 3.15 / 宇树 G1 (29-DoF 双足) + Inspire DFQ 五指手 |")
-    lines.append("| 运动与操控物理度 | 离散移动 / 瞬时抓放，无双足平衡约束 | 50Hz `motion.pt` 真实双足步行 + 9-DoF IK + `<weld>` 掌笼附着 |")
-    lines.append("| 评测规模 | 14 任务 × 4 组合 × 3 重复 = 168 episodes | 12 任务 × 4 组合 × 2 重复 = 96 episodes |")
-    lines.append("| 四组合成功率 | D1R0 67% / D1R3 67% / D0R0 67% / D0R3 60% | " + " / ".join(f"{r['combo']} {r['rate']:.1f}%" for r in stats["combo_table"]) + " |")
-    # Compare C3 recovery vs E2 held-recovery
-    c3_ok_all = sum(stats["cat_matrix"]["C3"][c][0] for c in combos)
-    c3_n_all = sum(stats["cat_matrix"]["C3"][c][1] for c in combos)
-    lines.append(f"| 失败冲突自恢复专项 | `E2-held-recovery` 0/24 (0%)（受限 15 步预算耗尽） | `C3-物理失败与自恢复` {c3_ok_all}/{c3_n_all} ({_pct(c3_ok_all, c3_n_all):.1f}%) |")
-    lines.append("")
+    if is_v3:
+        tot_ok = sum(r["ok"] for r in stats["combo_table"])
+        tot_n = sum(r["n"] for r in stats["combo_table"])
+        tot_stb = sum(r["stable_n"] for r in stats["combo_table"])
+        lines.append("## 7. V1 → V2 → V3 三代演进纵向对比\n")
+        lines.append("| 演进维度 | V1 Phase 4 基线（已冻结 `docs/experiment_report.md`） | V2 真实感重构版 | V3 完整双臂与高清场景版（本报告） |")
+        lines.append("|---|---|---|---|")
+        lines.append("| 场景规模与拟真度 | `3.9 m × 4.6 m` 单区厨房；7 物品、4 承载体 | `7.6 m × 5.5 m` 开放三区（厨房+餐厅+客厅）；8 物品、8 承载体 | `8.3 m × 5.5 m` 高清材质（大理石/瓷砖/胡桃木/窗景+灯效）；10 物品、9 承载体、4 电器 |")
+        lines.append("| 运动与操控物理真实性 | 5-DoF 右手单臂 IK；`put_down` 瞬移归正；3 容器含电机 | 50Hz 低通滤波稳态步态；零瞬移重力落台；**零门电机（`nu=47`）**纯被动门/抽屉 + 持物双臂开关 | 新增双手并行持 2 物、16-DoF 双臂耦合端大件、五指按键/拨杆+灯效、最小急动度+自然摆臂 |")
+        lines.append("| 观测与认知复杂度 | 全知全局状态（`8` 工具） | 全知三区全局状态（`8` 工具） | 新增 `partial_obs=True` 隐藏未知物品 + `NOT_VISIBLE` 主动开柜搜寻（`9` 工具） + `head_cam` |")
+        lines.append(f"| 基准评测成绩 | 96 eps (12 任务): `92/96 (95.8%)`，稳定 `100%` | 预检 `14/14` + 在线实测 `6/6 (100%)` | 预检 `20/20` + 在线实测 `9/9` + 消融 {tot_n} eps: `{tot_ok}/{tot_n} ({_pct(tot_ok, tot_n):.1f}%)`，稳定 `{tot_stb}/{tot_n} ({_pct(tot_stb, tot_n):.1f}%)` |")
+        lines.append("")
+    else:
+        lines.append("## 7. 跨平台演进对比（vs AI2-THOR Stage 3 冻结基线）\n")
+        lines.append("| 对比维度 | 早期 AI2-THOR Stage 3 基线（已冻结） | 本系统 MuJoCo + 宇树 G1（Phase 4） |")
+        lines.append("|---|---|---|")
+        lines.append("| 仿真引擎与本体形态 | AI2-THOR (FloorPlan10) / Stretch 轮式移动底盘 | MuJoCo 3.15 / 宇树 G1 (29-DoF 双足) + Inspire DFQ 五指手 |")
+        lines.append("| 运动与操控物理度 | 离散移动 / 瞬时抓放，无双足平衡约束 | 50Hz `motion.pt` 真实双足步行 + 9-DoF IK + `<weld>` 掌笼附着 |")
+        lines.append("| 评测规模 | 14 任务 × 4 组合 × 3 重复 = 168 episodes | 12 任务 × 4 组合 × 2 重复 = 96 episodes |")
+        lines.append("| 四组合成功率 | D1R0 67% / D1R3 67% / D0R0 67% / D0R3 60% | " + " / ".join(f"{r['combo']} {r['rate']:.1f}%" for r in stats["combo_table"]) + " |")
+        c3_ok_all = sum(stats["cat_matrix"]["C3"][c][0] for c in combos)
+        c3_n_all = sum(stats["cat_matrix"]["C3"][c][1] for c in combos)
+        lines.append(f"| 失败冲突自恢复专项 | `E2-held-recovery` 0/24 (0%)（受限 15 步预算耗尽） | `C3-物理失败与自恢复` {c3_ok_all}/{c3_n_all} ({_pct(c3_ok_all, c3_n_all):.1f}%) |")
+        lines.append("")
 
     lines.append("## 8. 实验完整性声明\n")
-    lines.append(f"- 所有 {stats['valid_records']} 条有效记录均在执行 `--verify-tasks` 全通（含 Drawer 先抓后开与先开后抓双顺序及 `PATH_BLOCKED` 触发校验）之后的同一引擎快照下一次性或断点续跑采集，无跨版本混跑污染。")
+    lines.append(f"- 所有 {stats['valid_records']} 条有效记录均在执行 `--verify-tasks` 全通（含 Drawer 先抓后开与先开后抓双顺序及 `PATH_BLOCKED`/`HANDS_BUSY`/`partial_obs` 触发校验）之后的同一引擎快照下采集，无跨版本混跑污染。")
     lines.append(f"- 统计周期内 LLM 网络异常记录数为 `{stats['llm_failure_count']}` 条（未计入有效样本分母）。")
 
     os.makedirs(os.path.dirname(os.path.abspath(report_out)), exist_ok=True)
@@ -725,9 +796,10 @@ def _generate_markdown_report(stats: Dict[str, Any], in_dir: str, chart_paths: D
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Phase 4 消融实验数据分析、图表绘制与报告生成")
+    ap = argparse.ArgumentParser(description="消融实验数据分析、图表绘制与报告生成")
     ap.add_argument("--in-dir", default=os.path.join(OUT, "eval_stage4"))
     ap.add_argument("--report-out", default=os.path.join(REPO, "docs", "experiment_report.md"))
+    ap.add_argument("--v3", action="store_true", help="生成 V3 升级版报告（C1-C8 20 任务 + 三代演进表）")
     args = ap.parse_args()
 
     in_dir = os.path.abspath(args.in_dir)
@@ -748,7 +820,7 @@ def main() -> None:
     _render_fig1_combo_overview(stats, chart_paths["fig1"])
     _render_fig2_category_heatmap(stats, chart_paths["fig2"])
     _render_fig3_error_and_taxonomy(stats, chart_paths["fig3"])
-    _generate_markdown_report(stats, in_dir, chart_paths, report_out)
+    _generate_markdown_report(stats, in_dir, chart_paths, report_out, is_v3=bool(args.v3))
 
     print(f"Analyzed {stats['total_records']} records (valid={stats['valid_records']}, LLM_FAILURE={stats['llm_failure_count']})")
     for cpath in chart_paths.values():

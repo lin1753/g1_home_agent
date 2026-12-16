@@ -1,14 +1,14 @@
 {
   "scene_xml": "models/home_kitchen.xml",
   "room_bounds": [
-    -4.0,
+    -4.7,
     3.6,
     -2.7,
     2.8
   ],
   "partition_wall": [
-    -1.55,
-    -1.45,
+    -2.38,
+    -2.28,
     1.2,
     2.8
   ],
@@ -16,8 +16,8 @@
     {
       "name": "Sofa",
       "aabb": [
+        -4.65,
         -3.95,
-        -3.25,
         -1.5,
         0.2,
         0.0,
@@ -33,6 +33,17 @@
         -2.02,
         0.0,
         0.95
+      ]
+    },
+    {
+      "name": "LivingLamp",
+      "aabb": [
+        -4.43,
+        -4.07,
+        -2.28,
+        -1.92,
+        0.0,
+        1.65
       ]
     }
   ],
@@ -80,6 +91,35 @@
           0.2,
           2.11,
           0.752
+        ]
+      ],
+      "openable": false,
+      "container_joint": null,
+      "container_actuator": null,
+      "open_val": null,
+      "closed_val": null
+    },
+    "Stove": {
+      "body": "Stove",
+      "aabb": [
+        -2.14,
+        -1.3,
+        1.93,
+        2.73,
+        0.0,
+        0.932
+      ],
+      "surface_z": 0.932,
+      "dock_pose": [
+        -1.72,
+        1.62,
+        1.5707963267948966
+      ],
+      "placement_slots": [
+        [
+          -1.72,
+          2.22,
+          0.934
         ]
       ],
       "openable": false,
@@ -146,12 +186,12 @@
       "placement_slots": [
         [
           3.2,
-          0.15,
+          -0.35,
           0.752
         ],
         [
           3.2,
-          -0.35,
+          0.13,
           0.752
         ]
       ],
@@ -164,8 +204,8 @@
     "CoffeeTable": {
       "body": "CoffeeTable",
       "aabb": [
-        -3.05,
-        -2.15,
+        -3.75,
+        -2.85,
         -1.15,
         -0.15,
         0.0,
@@ -173,18 +213,18 @@
       ],
       "surface_z": 0.68,
       "dock_pose": [
-        -1.84,
+        -2.54,
         -0.65,
         3.141592653589793
       ],
       "placement_slots": [
         [
-          -2.3,
+          -3.0,
           -0.35,
           0.682
         ],
         [
-          -2.3,
+          -3.0,
           -0.8,
           0.682
         ]
@@ -198,8 +238,8 @@
     "TVStand": {
       "body": "TVStand",
       "aabb": [
-        -3.55,
-        -2.05,
+        -4.25,
+        -2.75,
         2.1,
         2.65,
         0.0,
@@ -207,18 +247,18 @@
       ],
       "surface_z": 0.72,
       "dock_pose": [
-        -2.65,
+        -3.35,
         1.8,
         1.5707963267948966
       ],
       "placement_slots": [
         [
-          -2.85,
+          -3.55,
           2.25,
           0.722
         ],
         [
-          -2.45,
+          -3.15,
           2.25,
           0.722
         ]
@@ -347,6 +387,135 @@
       "closed_val": 0.0
     }
   },
+  "appliances": {
+    "CoffeeMachine": {
+      "body": "CoffeeMachine",
+      "joint": "cm_Button001_joint",
+      "on_val": 0.002,
+      "off_val": 0.0,
+      "switch_pos": [
+        -1.12,
+        2.218,
+        1.072
+      ],
+      "dock_pose": [
+        -1.2,
+        1.65,
+        1.5707963267948966
+      ],
+      "indicator_geom": "cm_led_vis",
+      "on_rgba": [
+        0.15,
+        0.95,
+        0.35,
+        1.0
+      ],
+      "off_rgba": [
+        0.35,
+        0.12,
+        0.12,
+        1.0
+      ]
+    },
+    "Toaster": {
+      "body": "Toaster",
+      "joint": "toast_lever_joint",
+      "on_val": 0.045,
+      "off_val": 0.0,
+      "switch_pos": [
+        0.38,
+        2.232,
+        0.921
+      ],
+      "dock_pose": [
+        0.28,
+        1.65,
+        1.5707963267948966
+      ],
+      "indicator_geom": "toast_led_vis",
+      "on_rgba": [
+        0.98,
+        0.42,
+        0.12,
+        1.0
+      ],
+      "off_rgba": [
+        0.25,
+        0.2,
+        0.18,
+        1.0
+      ]
+    },
+    "Stove": {
+      "body": "Stove",
+      "joint": "stove_knob_front_right_joint",
+      "on_val": 1.6,
+      "off_val": 0.0,
+      "switch_pos": [
+        -1.421,
+        2.016,
+        0.793
+      ],
+      "dock_pose": [
+        -1.54,
+        1.56,
+        1.5707963267948966
+      ],
+      "indicator_geom": "stove_burner_glow_vis",
+      "on_rgba": [
+        0.96,
+        0.26,
+        0.08,
+        0.95
+      ],
+      "off_rgba": [
+        0.15,
+        0.15,
+        0.16,
+        0.0
+      ]
+    },
+    "LivingLamp": {
+      "body": "LivingLamp",
+      "joint": null,
+      "on_val": 1.0,
+      "off_val": 0.0,
+      "switch_pos": [
+        -4.12,
+        -2.1,
+        1.05
+      ],
+      "dock_pose": [
+        -3.62,
+        -2.1,
+        3.141592653589793
+      ],
+      "indicator_geom": "lamp_shade_vis",
+      "on_rgba": [
+        0.98,
+        0.92,
+        0.74,
+        1.0
+      ],
+      "off_rgba": [
+        0.55,
+        0.53,
+        0.5,
+        1.0
+      ],
+      "light_name": "light_living_lamp",
+      "on_diffuse": [
+        0.95,
+        0.85,
+        0.65
+      ],
+      "off_diffuse": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
   "obstacle_box": {
     "body": "ObstacleBox",
     "half_size": [
@@ -365,6 +534,9 @@
       "body": "obj_GlassCup",
       "joint": "jnt_obj_GlassCup",
       "weld": "weld_obj_GlassCup",
+      "weld_R": "weld_obj_GlassCup",
+      "weld_L": "weld_L_obj_GlassCup",
+      "connect_L": "conn_L_obj_GlassCup",
       "bottom_offset": 0.076,
       "spawn_pos": [
         -0.55,
@@ -372,12 +544,19 @@
         0.828
       ],
       "initial_receptacle": "KitchenCounter",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "cylindrical_side",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.04,
+      "bimanual_grasp_dz": 0.0
     },
     "Jar": {
       "body": "obj_Jar",
       "joint": "jnt_obj_Jar",
       "weld": "weld_obj_Jar",
+      "weld_R": "weld_obj_Jar",
+      "weld_L": "weld_L_obj_Jar",
+      "connect_L": "conn_L_obj_Jar",
       "bottom_offset": 0.113,
       "spawn_pos": [
         -0.05,
@@ -385,12 +564,19 @@
         0.865
       ],
       "initial_receptacle": "KitchenCounter",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "top_pinch",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.05,
+      "bimanual_grasp_dz": 0.0
     },
     "Kettle": {
       "body": "obj_Kettle",
       "joint": "jnt_obj_Kettle",
       "weld": "weld_obj_Kettle",
+      "weld_R": "weld_obj_Kettle",
+      "weld_L": "weld_L_obj_Kettle",
+      "connect_L": "conn_L_obj_Kettle",
       "bottom_offset": 0.001,
       "spawn_pos": [
         -0.88,
@@ -398,12 +584,19 @@
         0.753
       ],
       "initial_receptacle": "KitchenCounter",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "handle_pinch",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.08,
+      "bimanual_grasp_dz": 0.09
     },
     "HoneyBottle": {
       "body": "obj_HoneyBottle",
       "joint": "jnt_obj_HoneyBottle",
       "weld": "weld_obj_HoneyBottle",
+      "weld_R": "weld_obj_HoneyBottle",
+      "weld_L": "weld_L_obj_HoneyBottle",
+      "connect_L": "conn_L_obj_HoneyBottle",
       "bottom_offset": 0.066,
       "spawn_pos": [
         0.945,
@@ -411,12 +604,19 @@
         0.855
       ],
       "initial_receptacle": "Microwave",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "cylindrical_side",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.04,
+      "bimanual_grasp_dz": 0.0
     },
     "Juice": {
       "body": "obj_Juice",
       "joint": "jnt_obj_Juice",
       "weld": "weld_obj_Juice",
+      "weld_R": "weld_obj_Juice",
+      "weld_L": "weld_L_obj_Juice",
+      "connect_L": "conn_L_obj_Juice",
       "bottom_offset": 0.146,
       "spawn_pos": [
         2.51,
@@ -424,12 +624,19 @@
         0.95
       ],
       "initial_receptacle": "Fridge",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "cylindrical_side",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.04,
+      "bimanual_grasp_dz": 0.0
     },
     "FruitBowl": {
       "body": "obj_FruitBowl",
       "joint": "jnt_obj_FruitBowl",
       "weld": "weld_obj_FruitBowl",
+      "weld_R": "weld_obj_FruitBowl",
+      "weld_L": "weld_L_obj_FruitBowl",
+      "connect_L": "conn_L_obj_FruitBowl",
       "bottom_offset": 0.076,
       "spawn_pos": [
         -0.28,
@@ -437,33 +644,91 @@
         0.828
       ],
       "initial_receptacle": "DiningTable",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "bimanual_or_rim",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.145,
+      "bimanual_grasp_dz": 0.05
     },
     "Pitcher": {
       "body": "obj_Pitcher",
       "joint": "jnt_obj_Pitcher",
       "weld": "weld_obj_Pitcher",
+      "weld_R": "weld_obj_Pitcher",
+      "weld_L": "weld_L_obj_Pitcher",
+      "connect_L": "conn_L_obj_Pitcher",
       "bottom_offset": 0.114,
       "spawn_pos": [
-        -2.3,
+        -3.0,
         -0.8,
         0.796
       ],
       "initial_receptacle": "CoffeeTable",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "handle_pinch",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.07,
+      "bimanual_grasp_dz": 0.0
     },
     "Plant": {
       "body": "obj_Plant",
       "joint": "jnt_obj_Plant",
       "weld": "weld_obj_Plant",
+      "weld_R": "weld_obj_Plant",
+      "weld_L": "weld_L_obj_Plant",
+      "connect_L": "conn_L_obj_Plant",
       "bottom_offset": 0.1,
       "spawn_pos": [
-        -2.45,
+        -3.15,
         2.25,
         0.822
       ],
       "initial_receptacle": "TVStand",
-      "pickupable": true
+      "pickupable": true,
+      "grasp_type": "cylindrical_side",
+      "requires_bimanual": false,
+      "bimanual_half_width": 0.06,
+      "bimanual_grasp_dz": 0.0
+    },
+    "Pot": {
+      "body": "obj_Pot",
+      "joint": "jnt_obj_Pot",
+      "weld": "weld_obj_Pot",
+      "weld_R": "weld_obj_Pot",
+      "weld_L": "weld_L_obj_Pot",
+      "connect_L": "conn_L_obj_Pot",
+      "bottom_offset": 0.002,
+      "spawn_pos": [
+        -1.72,
+        2.22,
+        0.934
+      ],
+      "initial_receptacle": "Stove",
+      "pickupable": true,
+      "grasp_type": "bimanual_handles",
+      "requires_bimanual": true,
+      "bimanual_half_width": 0.185,
+      "bimanual_grasp_dz": 0.065
+    },
+    "Basket": {
+      "body": "obj_Basket",
+      "joint": "jnt_obj_Basket",
+      "weld": "weld_obj_Basket",
+      "weld_R": "weld_obj_Basket",
+      "weld_L": "weld_L_obj_Basket",
+      "connect_L": "conn_L_obj_Basket",
+      "bottom_offset": 0.002,
+      "spawn_pos": [
+        3.19,
+        0.13,
+        0.752
+      ],
+      "initial_receptacle": "SideCabinet",
+      "pickupable": true,
+      "grasp_type": "bimanual_handles",
+      "requires_bimanual": true,
+      "bimanual_half_width": 0.185,
+      "bimanual_grasp_dz": 0.11
     }
   }
 }

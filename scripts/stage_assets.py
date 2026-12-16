@@ -38,17 +38,31 @@ OBJECT_DIRS = {
     "Pitcher001": "objects/lightwheel/pitcher/Pitcher001",
     "Plant002": "objects/lightwheel/plant/Plant002",
     "FlowerVase001": "objects/lightwheel/flower_vase/FlowerVase001",
+    "Pot052": "objects/lightwheel/pot/Pot052",
+    "Basket026": "objects/lightwheel/basket/Basket026",
+    "KnifeBlock001": "objects/lightwheel/knife_block/KnifeBlock001",
+    "PaperTowelHolder001": "objects/lightwheel/paper_towel_holder/PaperTowelHolder001",
+    "Placemat001": "objects/lightwheel/placemat/Placemat001",
 }
 
 FIXTURE_DIRS = {
     "Microwave011": "fixtures/microwaves/Microwave011",
     "Refrigerator031": "fixtures/fridges/Refrigerator031",
     "CoffeeMachine036": "fixtures/coffee_machines/CoffeeMachine036",
+    "Stove003": "fixtures/stoves/Stove003",
+    "RangeHood002": "fixtures/hoods/RangeHood002",
+    "Toaster001": "fixtures/toasters/Toaster001",
 }
 
 TEXTURES = {
     "light_wood_parquet.png": "textures/wood/light_wood_parquet.png",
     "light_wood_planks.png": "textures/wood/light_wood_planks.png",
+    "marble_2.png": "textures/marble/marble_2.png",
+    "marble_tiles.png": "textures/tiles/marble_tiles.png",
+    "cream-plaster.png": "textures/cream-plaster.png",
+    "walnut_wood_grain.png": "textures/wood/walnut_wood_grain.png",
+    "dark_wood_planks.png": "textures/wood/dark_wood_planks.png",
+    "window_bkg2.png": "textures/window_bkgs/bkg2.png",
 }
 
 

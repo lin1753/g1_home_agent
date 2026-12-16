@@ -1,4 +1,4 @@
-<mujoco model="g1_home_apartment_v2">
+<mujoco model="g1_home_apartment_v3">
   <compiler angle="radian" meshdir="../assets" texturedir="../assets" />
   <option integrator="implicitfast" timestep="0.002" />
   <visual>
@@ -94,16 +94,78 @@
     <mesh name="Link22_R" file="g1/inspire_dfq/Link22_R.STL" />
     <mesh name="R_hand_base_link" file="g1/inspire_dfq/R_hand_base_link.STL" />
     <texture name="tex_floor" type="2d" file="textures/light_wood_parquet.png" />
-    <material name="mat_floor" texture="tex_floor" texrepeat="10 10" specular="0.15" shininess="0.1" />
+    <material name="mat_floor" texture="tex_floor" texrepeat="11 10" specular="0.18" shininess="0.15" />
     <texture name="tex_wood_table" type="2d" file="textures/light_wood_planks.png" />
-    <material name="mat_wood_table" texture="tex_wood_table" texrepeat="2 2" specular="0.2" shininess="0.2" />
-    <material name="mat_wall" rgba="0.92 0.90 0.86 1" specular="0.05" />
-    <material name="mat_counter_base" rgba="0.32 0.36 0.40 1" specular="0.2" />
-    <material name="mat_counter_top" rgba="0.86 0.85 0.82 1" specular="0.3" shininess="0.3" />
-    <material name="mat_dark_metal" rgba="0.18 0.19 0.21 1" specular="0.5" />
-    <material name="mat_drawer_wood" rgba="0.68 0.52 0.36 1" specular="0.2" />
-    <material name="mat_sofa_fabric" rgba="0.35 0.44 0.52 1" specular="0.08" />
-    <material name="mat_rug" rgba="0.78 0.74 0.68 1" specular="0.04" />
+    <material name="mat_wood_table" texture="tex_wood_table" texrepeat="2 2" specular="0.22" shininess="0.20" />
+    <texture name="tex_wall" type="2d" file="textures/cream-plaster.png" />
+    <material name="mat_wall" texture="tex_wall" texrepeat="8 3" specular="0.06" />
+    <texture name="tex_marble_top" type="2d" file="textures/marble_2.png" />
+    <material name="mat_counter_top" texture="tex_marble_top" texrepeat="3 1" specular="0.35" shininess="0.35" />
+    <texture name="tex_backsplash" type="2d" file="textures/marble_tiles.png" />
+    <material name="mat_backsplash" texture="tex_backsplash" texrepeat="10 3" specular="0.35" shininess="0.30" />
+    <texture name="tex_walnut" type="2d" file="textures/walnut_wood_grain.png" />
+    <material name="mat_walnut" texture="tex_walnut" texrepeat="2 2" specular="0.20" shininess="0.22" />
+    <texture name="tex_dark_wood" type="2d" file="textures/dark_wood_planks.png" />
+    <material name="mat_dark_wood" texture="tex_dark_wood" texrepeat="2 2" specular="0.18" shininess="0.20" />
+    <texture name="tex_window" type="2d" file="textures/window_bkg2.png" />
+    <material name="mat_window_view" texture="tex_window" texrepeat="1 1" emission="0.35" specular="0.10" />
+    <material name="mat_counter_base" rgba="0.26 0.31 0.36 1" specular="0.22" />
+    <material name="mat_counter_door" rgba="0.31 0.37 0.42 1" specular="0.25" />
+    <material name="mat_dark_metal" rgba="0.18 0.19 0.21 1" specular="0.50" />
+    <material name="mat_drawer_wood" rgba="0.68 0.52 0.36 1" specular="0.20" />
+    <material name="mat_sofa_fabric" rgba="0.33 0.42 0.50 1" specular="0.08" />
+    <material name="mat_cushion" rgba="0.84 0.75 0.62 1" specular="0.06" />
+    <material name="mat_rug" rgba="0.80 0.76 0.70 1" specular="0.04" />
+    <material name="mat_rug_border" rgba="0.58 0.52 0.45 1" specular="0.04" />
+    <material name="mat_brass" rgba="0.78 0.66 0.36 1" specular="0.70" shininess="0.60" />
+    <material name="mat_steel" rgba="0.75 0.77 0.79 1" specular="0.65" shininess="0.50" />
+    <mesh file="fixtures/Stove003/visuals/door.obj" name="stove_door_vis" />
+    <mesh file="fixtures/Stove003/visuals/door_Clear.obj" name="stove_door_Clear_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_front_left.obj" name="stove_knob_front_left_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_front_right.obj" name="stove_knob_front_right_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_rear_left.obj" name="stove_knob_rear_left_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_rear_right.obj" name="stove_knob_rear_right_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_temp.obj" name="stove_knob_temp_vis" />
+    <mesh file="fixtures/Stove003/visuals/knob_time.obj" name="stove_knob_time_vis" />
+    <mesh file="fixtures/Stove003/visuals/rack0.obj" name="stove_rack0_vis" />
+    <mesh file="fixtures/Stove003/visuals/Body001.obj" name="stove_Body001_vis" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_Body001_material" type="2d" />
+    <material name="stove_Body001_material" rgba="1 1 1 1.0" texture="stove_Body001_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_door_material" type="2d" />
+    <material name="stove_door_material" rgba="1 1 1 1.0" texture="stove_door_material" shininess="0.44721364974975586" specular="2" />
+    <material name="stove_door_Clear_material" rgba="0.03637736663222313 0.03637736663222313 0.03637736663222313 0.75" shininess="0.5962963700294495" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_front_left_material" type="2d" />
+    <material name="stove_knob_front_left_material" rgba="1 1 1 1.0" texture="stove_knob_front_left_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_front_right_material" type="2d" />
+    <material name="stove_knob_front_right_material" rgba="1 1 1 1.0" texture="stove_knob_front_right_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_rear_left_material" type="2d" />
+    <material name="stove_knob_rear_left_material" rgba="1 1 1 1.0" texture="stove_knob_rear_left_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_rear_right_material" type="2d" />
+    <material name="stove_knob_rear_right_material" rgba="1 1 1 1.0" texture="stove_knob_rear_right_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_temp_material" type="2d" />
+    <material name="stove_knob_temp_material" rgba="1 1 1 1.0" texture="stove_knob_temp_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_knob_time_material" type="2d" />
+    <material name="stove_knob_time_material" rgba="1 1 1 1.0" texture="stove_knob_time_material" shininess="0.44721364974975586" specular="2" />
+    <texture file="fixtures/Stove003/visuals/T_BC001.png" name="stove_rack0_material" type="2d" />
+    <material name="stove_rack0_material" rgba="1 1 1 1.0" texture="stove_rack0_material" shininess="0.44721364974975586" specular="2" />
+    <mesh file="fixtures/RangeHood002/visuals/Body001.obj" name="hood_Body001_vis" />
+    <mesh file="fixtures/RangeHood002/visuals/Button001.obj" name="hood_Button001_vis" />
+    <mesh file="fixtures/RangeHood002/visuals/Button002.obj" name="hood_Button002_vis" />
+    <mesh file="fixtures/RangeHood002/visuals/Button003.obj" name="hood_Button003_vis" />
+    <mesh file="fixtures/RangeHood002/visuals/Button004.obj" name="hood_Button004_vis" />
+    <mesh file="fixtures/RangeHood002/visuals/Button005.obj" name="hood_Button005_vis" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Body001_material" type="2d" />
+    <material name="hood_Body001_material" rgba="1 1 1 1.0" texture="hood_Body001_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Button001_material" type="2d" />
+    <material name="hood_Button001_material" rgba="1 1 1 1.0" texture="hood_Button001_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Button002_material" type="2d" />
+    <material name="hood_Button002_material" rgba="1 1 1 1.0" texture="hood_Button002_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Button003_material" type="2d" />
+    <material name="hood_Button003_material" rgba="1 1 1 1.0" texture="hood_Button003_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Button004_material" type="2d" />
+    <material name="hood_Button004_material" rgba="1 1 1 1.0" texture="hood_Button004_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
+    <texture file="fixtures/RangeHood002/visuals/T_BC001.png" name="hood_Button005_material" type="2d" />
+    <material name="hood_Button005_material" rgba="1 1 1 1.0" texture="hood_Button005_material" shininess="0.6021478176116943" specular="0.3103448502657381" />
     <mesh file="fixtures/CoffeeMachine036/visuals/Body001.obj" name="cm_Body001_vis" />
     <mesh file="fixtures/CoffeeMachine036/visuals/Button001.obj" name="cm_Button001_vis" />
     <mesh file="fixtures/CoffeeMachine036/visuals/Button002.obj" name="cm_Button002_vis" />
@@ -125,6 +187,56 @@
     <material name="cm_Lid002_material" rgba="1 1 1 1.0" texture="cm_Lid002_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
     <texture file="fixtures/CoffeeMachine036/visuals/T_BC001.png" name="cm_Lid003_material" type="2d" />
     <material name="cm_Lid003_material" rgba="1 1 1 1.0" texture="cm_Lid003_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <mesh file="fixtures/Toaster001/visuals/button_cancel.obj" name="toast_button_cancel_vis" />
+    <mesh file="fixtures/Toaster001/visuals/knob_doneness.obj" name="toast_knob_doneness_vis" />
+    <mesh file="fixtures/Toaster001/visuals/lever.obj" name="toast_lever_vis" />
+    <mesh file="fixtures/Toaster001/visuals/Body001.obj" name="toast_Body001_vis" />
+    <texture file="fixtures/Toaster001/visuals/T_BC001.png" name="toast_Body001_material" type="2d" />
+    <material name="toast_Body001_material" rgba="1 1 1 1.0" texture="toast_Body001_material" shininess="0.1" specular="3" />
+    <texture file="fixtures/Toaster001/visuals/T_BC001.png" name="toast_button_cancel_material" type="2d" />
+    <material name="toast_button_cancel_material" rgba="1 1 1 1.0" texture="toast_button_cancel_material" shininess="0.1" specular="5" />
+    <texture file="fixtures/Toaster001/visuals/T_BC001.png" name="toast_knob_doneness_material" type="2d" />
+    <material name="toast_knob_doneness_material" rgba="1 1 1 1.0" texture="toast_knob_doneness_material" shininess="0.1" specular="5" />
+    <texture file="fixtures/Toaster001/visuals/T_BC001.png" name="toast_lever_material" type="2d" />
+    <material name="toast_lever_material" rgba="1 1 1 1.0" texture="toast_lever_material" shininess="0.1" specular="5" />
+    <mesh file="objects/KnifeBlock001/visual/KnifeBlock001.obj" name="kblock_KnifeBlock001_vis" />
+    <mesh file="objects/KnifeBlock001/visual/prop.obj" name="kblock_KnifeBlock001_prop_vis" />
+    <texture file="objects/KnifeBlock001/visual/T_BC001.png" name="kblock_KnifeBlock001_material" type="2d" />
+    <material name="kblock_KnifeBlock001_material" rgba="1 1 1 1.0" texture="kblock_KnifeBlock001_material" shininess="0.1" specular="0.3103448502657381" />
+    <texture file="objects/KnifeBlock001/visual/T_BC001.png" name="kblock_KnifeBlock001_prop_material" type="2d" />
+    <material name="kblock_KnifeBlock001_prop_material" rgba="1 1 1 1.0" texture="kblock_KnifeBlock001_prop_material" shininess="0.1" specular="5" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_0.obj" name="kblock_KnifeBlock001_collision_mesh_0" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_1.obj" name="kblock_KnifeBlock001_collision_mesh_1" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_2.obj" name="kblock_KnifeBlock001_collision_mesh_2" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_3.obj" name="kblock_KnifeBlock001_collision_mesh_3" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_4.obj" name="kblock_KnifeBlock001_collision_mesh_4" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_5.obj" name="kblock_KnifeBlock001_collision_mesh_5" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_6.obj" name="kblock_KnifeBlock001_collision_mesh_6" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_7.obj" name="kblock_KnifeBlock001_collision_mesh_7" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_8.obj" name="kblock_KnifeBlock001_collision_mesh_8" />
+    <mesh file="objects/KnifeBlock001/collision/collision_mesh_collision_9.obj" name="kblock_KnifeBlock001_collision_mesh_9" />
+    <mesh file="objects/PaperTowelHolder001/visual/PaperTowelHolder001.obj" name="ptowel_PaperTowelHolder001_vis" />
+    <mesh file="objects/PaperTowelHolder001/visual/prop.obj" name="ptowel_PaperTowelHolder001_prop_vis" />
+    <texture file="objects/PaperTowelHolder001/visual/T_BC001.png" name="ptowel_PaperTowelHolder001_material" type="2d" />
+    <material name="ptowel_PaperTowelHolder001_material" rgba="1 1 1 1.0" texture="ptowel_PaperTowelHolder001_material" shininess="0" specular="0" />
+    <texture file="objects/PaperTowelHolder001/visual/T_BC001.png" name="ptowel_PaperTowelHolder001_prop_material" type="2d" />
+    <material name="ptowel_PaperTowelHolder001_prop_material" rgba="1 1 1 1.0" texture="ptowel_PaperTowelHolder001_prop_material" shininess="0.1" specular="6" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_0.obj" name="ptowel_PaperTowelHolder001_collision_mesh_0" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_1.obj" name="ptowel_PaperTowelHolder001_collision_mesh_1" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_2.obj" name="ptowel_PaperTowelHolder001_collision_mesh_2" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_3.obj" name="ptowel_PaperTowelHolder001_collision_mesh_3" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_4.obj" name="ptowel_PaperTowelHolder001_collision_mesh_4" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_5.obj" name="ptowel_PaperTowelHolder001_collision_mesh_5" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_6.obj" name="ptowel_PaperTowelHolder001_collision_mesh_6" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_7.obj" name="ptowel_PaperTowelHolder001_collision_mesh_7" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_8.obj" name="ptowel_PaperTowelHolder001_collision_mesh_8" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_9.obj" name="ptowel_PaperTowelHolder001_collision_mesh_9" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_10.obj" name="ptowel_PaperTowelHolder001_collision_mesh_10" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_11.obj" name="ptowel_PaperTowelHolder001_collision_mesh_11" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_12.obj" name="ptowel_PaperTowelHolder001_collision_mesh_12" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_13.obj" name="ptowel_PaperTowelHolder001_collision_mesh_13" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_14.obj" name="ptowel_PaperTowelHolder001_collision_mesh_14" />
+    <mesh file="objects/PaperTowelHolder001/collision/collision_mesh_collision_15.obj" name="ptowel_PaperTowelHolder001_collision_mesh_15" />
     <mesh file="objects/FlowerVase001/visual/FlowerVase001.obj" name="fvase_FlowerVase001_vis" />
     <texture file="objects/FlowerVase001/visual/T_BC001.png" name="fvase_FlowerVase001_material" type="2d" />
     <material name="fvase_FlowerVase001_material" rgba="1 1 1 1.0" texture="fvase_FlowerVase001_material" shininess="0.141421377658844" specular="0.3103448502657381" />
@@ -144,6 +256,36 @@
     <mesh file="objects/FlowerVase001/collision/collision_mesh_collision_13.obj" name="fvase_FlowerVase001_collision_mesh_13" />
     <mesh file="objects/FlowerVase001/collision/collision_mesh_collision_14.obj" name="fvase_FlowerVase001_collision_mesh_14" />
     <mesh file="objects/FlowerVase001/collision/collision_mesh_collision_15.obj" name="fvase_FlowerVase001_collision_mesh_15" />
+    <mesh file="objects/Placemat001/visual/Placemat001.obj" name="pm1_Placemat001_vis" />
+    <texture file="objects/Placemat001/visual/T_Placemat001_BC001.png" name="pm1_Placemat001_material" type="2d" />
+    <material name="pm1_Placemat001_material" rgba="1 1 1 1.0" texture="pm1_Placemat001_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_0.obj" name="pm1_Placemat001_collision_0_0" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_1.obj" name="pm1_Placemat001_collision_0_1" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_2.obj" name="pm1_Placemat001_collision_0_2" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_3.obj" name="pm1_Placemat001_collision_0_3" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_4.obj" name="pm1_Placemat001_collision_0_4" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_5.obj" name="pm1_Placemat001_collision_0_5" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_6.obj" name="pm1_Placemat001_collision_0_6" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_7.obj" name="pm1_Placemat001_collision_0_7" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_8.obj" name="pm1_Placemat001_collision_0_8" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_9.obj" name="pm1_Placemat001_collision_0_9" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_10.obj" name="pm1_Placemat001_collision_0_10" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_11.obj" name="pm1_Placemat001_collision_0_11" />
+    <mesh file="objects/Placemat001/visual/Placemat001.obj" name="pm2_Placemat001_vis" />
+    <texture file="objects/Placemat001/visual/T_Placemat001_BC001.png" name="pm2_Placemat001_material" type="2d" />
+    <material name="pm2_Placemat001_material" rgba="1 1 1 1.0" texture="pm2_Placemat001_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_0.obj" name="pm2_Placemat001_collision_0_0" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_1.obj" name="pm2_Placemat001_collision_0_1" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_2.obj" name="pm2_Placemat001_collision_0_2" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_3.obj" name="pm2_Placemat001_collision_0_3" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_4.obj" name="pm2_Placemat001_collision_0_4" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_5.obj" name="pm2_Placemat001_collision_0_5" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_6.obj" name="pm2_Placemat001_collision_0_6" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_7.obj" name="pm2_Placemat001_collision_0_7" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_8.obj" name="pm2_Placemat001_collision_0_8" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_9.obj" name="pm2_Placemat001_collision_0_9" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_10.obj" name="pm2_Placemat001_collision_0_10" />
+    <mesh file="objects/Placemat001/collision/Placemat001_collision_0_11.obj" name="pm2_Placemat001_collision_0_11" />
     <mesh file="fixtures/Microwave011/visuals/door.obj" name="mw_door_vis" />
     <mesh file="fixtures/Microwave011/visuals/door_Clear.obj" name="mw_door_Clear_vis" />
     <mesh file="fixtures/Microwave011/visuals/Body001.obj" name="mw_Body001_vis" />
@@ -329,6 +471,82 @@
     <mesh file="objects/Plant002/collision/collision_mesh_collision_13.obj" name="plant_Plant002_collision_mesh_13" />
     <mesh file="objects/Plant002/collision/collision_mesh_collision_14.obj" name="plant_Plant002_collision_mesh_14" />
     <mesh file="objects/Plant002/collision/collision_mesh_collision_15.obj" name="plant_Plant002_collision_mesh_15" />
+    <mesh file="objects/Pot052/visual/Pot052.obj" name="pot_Pot052_vis" />
+    <texture file="objects/Pot052/visual/T_Pot052_BC001.png" name="pot_Pot052_material" type="2d" />
+    <material name="pot_Pot052_material" rgba="1 1 1 1.0" texture="pot_Pot052_material" shininess="0.4472135901451111" specular="0.3103448502657381" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_13_0.obj" name="pot_Pot052_collision_13_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_12_0.obj" name="pot_Pot052_collision_12_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_10_0.obj" name="pot_Pot052_collision_10_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_11_0.obj" name="pot_Pot052_collision_11_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_15_0.obj" name="pot_Pot052_collision_15_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_28_0.obj" name="pot_Pot052_collision_28_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_14_0.obj" name="pot_Pot052_collision_14_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_16_0.obj" name="pot_Pot052_collision_16_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_17_0.obj" name="pot_Pot052_collision_17_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_9_0.obj" name="pot_Pot052_collision_9_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_8_0.obj" name="pot_Pot052_collision_8_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_3_0.obj" name="pot_Pot052_collision_3_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_3_1.obj" name="pot_Pot052_collision_3_1" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_3_2.obj" name="pot_Pot052_collision_3_2" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_3_3.obj" name="pot_Pot052_collision_3_3" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_2_0.obj" name="pot_Pot052_collision_2_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_2_1.obj" name="pot_Pot052_collision_2_1" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_2_2.obj" name="pot_Pot052_collision_2_2" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_2_3.obj" name="pot_Pot052_collision_2_3" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_0_0.obj" name="pot_Pot052_collision_0_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_0_1.obj" name="pot_Pot052_collision_0_1" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_0_2.obj" name="pot_Pot052_collision_0_2" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_0_3.obj" name="pot_Pot052_collision_0_3" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_1_0.obj" name="pot_Pot052_collision_1_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_1_1.obj" name="pot_Pot052_collision_1_1" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_1_2.obj" name="pot_Pot052_collision_1_2" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_1_3.obj" name="pot_Pot052_collision_1_3" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_5_0.obj" name="pot_Pot052_collision_5_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_4_0.obj" name="pot_Pot052_collision_4_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_6_0.obj" name="pot_Pot052_collision_6_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_7_0.obj" name="pot_Pot052_collision_7_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_26_0.obj" name="pot_Pot052_collision_26_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_27_0.obj" name="pot_Pot052_collision_27_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_19_0.obj" name="pot_Pot052_collision_19_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_25_0.obj" name="pot_Pot052_collision_25_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_24_0.obj" name="pot_Pot052_collision_24_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_18_0.obj" name="pot_Pot052_collision_18_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_20_0.obj" name="pot_Pot052_collision_20_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_21_0.obj" name="pot_Pot052_collision_21_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_23_0.obj" name="pot_Pot052_collision_23_0" />
+    <mesh file="objects/Pot052/collision/Pot052_collision_22_0.obj" name="pot_Pot052_collision_22_0" />
+    <mesh file="objects/Basket026/visual/Basket026.obj" name="basket_Basket026_vis" />
+    <texture file="objects/Basket026/visual/T_Basket026_BC001.png" name="basket_Basket026_material" type="2d" />
+    <material name="basket_Basket026_material" rgba="1 1 1 1.0" texture="basket_Basket026_material" shininess="0.141421377658844" specular="0.3103448502657381" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_3_0.obj" name="basket_Basket026_collision_3_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_0.obj" name="basket_Basket026_collision_2_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_1.obj" name="basket_Basket026_collision_2_1" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_2.obj" name="basket_Basket026_collision_2_2" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_3.obj" name="basket_Basket026_collision_2_3" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_4.obj" name="basket_Basket026_collision_2_4" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_5.obj" name="basket_Basket026_collision_2_5" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_2_6.obj" name="basket_Basket026_collision_2_6" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_0.obj" name="basket_Basket026_collision_0_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_1.obj" name="basket_Basket026_collision_0_1" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_2.obj" name="basket_Basket026_collision_0_2" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_3.obj" name="basket_Basket026_collision_0_3" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_4.obj" name="basket_Basket026_collision_0_4" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_5.obj" name="basket_Basket026_collision_0_5" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_0_6.obj" name="basket_Basket026_collision_0_6" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_14_0.obj" name="basket_Basket026_collision_14_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_1_0.obj" name="basket_Basket026_collision_1_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_5_0.obj" name="basket_Basket026_collision_5_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_10_0.obj" name="basket_Basket026_collision_10_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_11_0.obj" name="basket_Basket026_collision_11_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_4_0.obj" name="basket_Basket026_collision_4_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_4_1.obj" name="basket_Basket026_collision_4_1" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_6_0.obj" name="basket_Basket026_collision_6_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_6_1.obj" name="basket_Basket026_collision_6_1" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_13_0.obj" name="basket_Basket026_collision_13_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_12_0.obj" name="basket_Basket026_collision_12_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_7_0.obj" name="basket_Basket026_collision_7_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_9_0.obj" name="basket_Basket026_collision_9_0" />
+    <mesh file="objects/Basket026/collision/Basket026_collision_8_0.obj" name="basket_Basket026_collision_8_0" />
   </asset>
   <worldbody>
     <body name="pelvis" pos="0 0.35 0.793" childclass="g1" quat="0.70710678 0 0 0.70710678">
@@ -678,31 +896,60 @@
                 </body>
               </body>
             </body>
+            <camera name="head_cam" pos="0.095 0 0.415" xyaxes="0 -1 0 0.342 0 0.940" fovy="62" />
           </body>
         </body>
       </body>
     </body>
-    <light name="light_main" pos="-0.2 0.2 3.5" dir="0 0 -1" directional="true" diffuse="0.85 0.85 0.82" specular="0.25 0.25 0.25" />
-    <light name="light_north_fill" pos="-0.2 -1.0 2.4" dir="0 0.85 -0.52" directional="true" diffuse="0.55 0.55 0.55" castshadow="false" />
-    <light name="light_south_fill" pos="-0.2 1.2 2.4" dir="0 -0.85 -0.52" directional="true" diffuse="0.35 0.35 0.35" castshadow="false" />
-    <geom name="floor_vis" type="plane" pos="-0.20 0.05 0" size="6.0 6.0 0.05" group="2" contype="0" conaffinity="0" material="mat_floor" />
-    <geom name="floor_col" type="plane" pos="-0.20 0.05 0" size="6.0 6.0 0.05" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" />
-    <geom name="living_rug_vis" type="box" pos="-2.75 -0.35 0.002" size="1.00 1.40 0.002" group="2" contype="0" conaffinity="0" density="0" material="mat_rug" />
+    <light name="light_main" pos="-0.55 0.20 3.6" dir="0 0 -1" directional="true" diffuse="0.86 0.85 0.82" specular="0.28 0.28 0.28" />
+    <light name="light_north_fill" pos="-0.55 -1.1 2.4" dir="0 0.85 -0.52" directional="true" diffuse="0.52 0.52 0.52" castshadow="false" />
+    <light name="light_south_fill" pos="-0.55 1.2 2.4" dir="0 -0.85 -0.52" directional="true" diffuse="0.32 0.32 0.32" castshadow="false" />
+    <geom name="floor_vis" type="plane" pos="-0.55 0.05 0" size="6.5 6.5 0.05" group="2" contype="0" conaffinity="0" material="mat_floor" />
+    <geom name="floor_col" type="plane" pos="-0.55 0.05 0" size="6.5 6.5 0.05" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" />
+    <geom name="living_rug_border_vis" type="box" pos="-3.40 -0.45 0.0015" size="1.14 1.49 0.0015" group="2" contype="0" conaffinity="0" density="0" material="mat_rug_border" />
+    <geom name="living_rug_vis" type="box" pos="-3.40 -0.45 0.0025" size="1.08 1.43 0.0015" group="2" contype="0" conaffinity="0" density="0" material="mat_rug" />
     <body name="room_walls">
-      <geom name="wall_north_vis" type="box" pos="-0.2 2.85 1.3" size="3.9 0.05 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
-      <geom name="wall_north_col" type="box" pos="-0.2 2.85 1.3" size="3.9 0.05 1.3" group="3" contype="1" conaffinity="3" />
-      <geom name="wall_west_vis" type="box" pos="-4.05 0.05 1.3" size="0.05 2.85 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
-      <geom name="wall_west_col" type="box" pos="-4.05 0.05 1.3" size="0.05 2.85 1.3" group="3" contype="1" conaffinity="3" />
-      <geom name="wall_east_vis" type="box" pos="3.65 0.05 1.3" size="0.05 2.85 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
-      <geom name="wall_east_col" type="box" pos="3.65 0.05 1.3" size="0.05 2.85 1.3" group="3" contype="1" conaffinity="3" />
-      <geom name="partition_wall_vis" type="box" pos="-1.5 2 1.3" size="0.05 0.8 1.3" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
-      <geom name="partition_wall_col" type="box" pos="-1.5 2 1.3" size="0.05 0.8 1.3" group="3" contype="1" conaffinity="3" />
+      <geom name="wall_north_vis" type="box" pos="-0.55 2.85 1.35" size="4.25 0.05 1.35" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_north_col" type="box" pos="-0.55 2.85 1.35" size="4.25 0.05 1.35" group="3" contype="1" conaffinity="3" />
+      <geom name="wall_west_vis" type="box" pos="-4.75 0.05 1.35" size="0.05 2.85 1.35" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_west_col" type="box" pos="-4.75 0.05 1.35" size="0.05 2.85 1.35" group="3" contype="1" conaffinity="3" />
+      <geom name="wall_east_vis" type="box" pos="3.65 0.05 1.35" size="0.05 2.85 1.35" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="wall_east_col" type="box" pos="3.65 0.05 1.35" size="0.05 2.85 1.35" group="3" contype="1" conaffinity="3" />
+      <geom name="partition_wall_vis" type="box" pos="-2.33 2 1.35" size="0.05 0.8 1.35" group="2" contype="0" conaffinity="0" density="0" material="mat_wall" />
+      <geom name="partition_wall_col" type="box" pos="-2.33 2 1.35" size="0.05 0.8 1.35" group="3" contype="1" conaffinity="3" />
+      <geom name="baseboard_n_vis" type="box" pos="-0.55 2.796 0.045" size="4.15 0.004 0.045" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="baseboard_w_vis" type="box" pos="-4.696 0.05 0.045" size="0.004 2.75 0.045" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="baseboard_e_vis" type="box" pos="3.596 0.05 0.045" size="0.004 2.75 0.045" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="baseboard_p_vis" type="box" pos="-2.33 1.196 0.045" size="0.052 0.004 0.045" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="kitchen_backsplash_vis" type="box" pos="-0.21 2.795 1.185" size="2.05 0.004 0.435" group="2" contype="0" conaffinity="0" density="0" material="mat_backsplash" />
+      <geom name="upper_cab_0_vis" type="box" pos="-0.71 2.625 2.01" size="0.51 0.165 0.33" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="upper_cab_0_trim_vis" type="box" pos="-0.71 2.456 2.01" size="0.48 0.005 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="upper_cab_0_hdl_vis" type="box" pos="-0.71 2.444 1.82" size="0.1 0.008 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="upper_cab_1_vis" type="box" pos="0.685 2.625 2.01" size="0.665 0.165 0.33" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="upper_cab_1_trim_vis" type="box" pos="0.685 2.456 2.01" size="0.635 0.005 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="upper_cab_1_hdl_vis" type="box" pos="0.685 2.444 1.82" size="0.1 0.008 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="win_pane_vis" type="box" pos="-4.695 0.85 1.48" size="0.004 0.72 0.5" group="2" contype="0" conaffinity="0" density="0" material="mat_window_view" />
+      <geom name="win_frame_top_vis" type="box" pos="-4.685 0.85 2.005" size="0.014 0.78 0.03" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="win_frame_bot_vis" type="box" pos="-4.675 0.85 0.955" size="0.025 0.8 0.03" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="win_frame_n_vis" type="box" pos="-4.685 1.6 1.48" size="0.014 0.03 0.52" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="win_frame_s_vis" type="box" pos="-4.685 0.1 1.48" size="0.014 0.03 0.52" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="win_mullion_vis" type="box" pos="-4.688 0.85 1.48" size="0.008 0.015 0.5" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="art_frame_e_vis" type="box" pos="3.59 -0.15 1.55" size="0.01 0.42 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="art_canvas_e_vis" type="box" pos="3.584 -0.15 1.55" size="0.006 0.36 0.24" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
     </body>
     <body name="KitchenCounter">
       <geom name="counter_base_vis" type="box" pos="0.1 2.31 0.355" size="1.33 0.33 0.355" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
       <geom name="counter_base_col" type="box" pos="0.1 2.31 0.355" size="1.33 0.33 0.355" group="3" contype="1" conaffinity="3" />
       <geom name="counter_top_vis" type="box" pos="0.1 2.3 0.73" size="1.35 0.35 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_top" />
       <geom name="counter_top_col" type="box" pos="0.1 2.3 0.73" size="1.35 0.35 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="counter_panel_0_vis" type="box" pos="-0.78 1.976 0.375" size="0.27 0.006 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_door" />
+      <geom name="counter_hdl_0_vis" type="box" pos="-0.62 1.964 0.55" size="0.01 0.01 0.07" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="counter_panel_1_vis" type="box" pos="-0.19 1.976 0.375" size="0.27 0.006 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_door" />
+      <geom name="counter_hdl_1_vis" type="box" pos="-0.03 1.964 0.55" size="0.01 0.01 0.07" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="counter_panel_2_vis" type="box" pos="0.4 1.976 0.375" size="0.27 0.006 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_door" />
+      <geom name="counter_hdl_2_vis" type="box" pos="0.56 1.964 0.55" size="0.01 0.01 0.07" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="counter_panel_3_vis" type="box" pos="0.99 1.976 0.375" size="0.27 0.006 0.3" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_door" />
+      <geom name="counter_hdl_3_vis" type="box" pos="1.15 1.964 0.55" size="0.01 0.01 0.07" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
     </body>
     <body name="DiningTable">
       <geom name="table_top_vis" type="box" pos="0.1 -1.575 0.73" size="0.75 0.425 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_wood_table" />
@@ -717,9 +964,10 @@
       <geom name="table_leg_3_col" type="box" pos="0.77 -1.23 0.355" size="0.03 0.03 0.355" group="3" contype="1" conaffinity="3" />
     </body>
     <body name="DiningChairs">
-      <geom name="chair_0_seat_vis" type="box" pos="-0.25 -2.24 0.43" size="0.21 0.21 0.025" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+      <geom name="chair_0_seat_vis" type="box" pos="-0.25 -2.24 0.43" size="0.21 0.21 0.025" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
       <geom name="chair_0_seat_col" type="box" pos="-0.25 -2.24 0.43" size="0.21 0.21 0.025" group="3" contype="1" conaffinity="3" />
-      <geom name="chair_0_back_vis" type="box" pos="-0.25 -2.42 0.68" size="0.21 0.025 0.25" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+      <geom name="chair_0_pad_vis" type="box" pos="-0.25 -2.24 0.46" size="0.17 0.17 0.008" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
+      <geom name="chair_0_back_vis" type="box" pos="-0.25 -2.42 0.68" size="0.21 0.025 0.25" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
       <geom name="chair_0_back_col" type="box" pos="-0.25 -2.42 0.68" size="0.21 0.025 0.25" group="3" contype="1" conaffinity="3" />
       <geom name="chair_0_leg_0_vis" type="box" pos="-0.42 -2.41 0.2" size="0.022 0.022 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
       <geom name="chair_0_leg_0_col" type="box" pos="-0.42 -2.41 0.2" size="0.022 0.022 0.2" group="3" contype="1" conaffinity="3" />
@@ -729,9 +977,10 @@
       <geom name="chair_0_leg_2_col" type="box" pos="-0.42 -2.07 0.2" size="0.022 0.022 0.2" group="3" contype="1" conaffinity="3" />
       <geom name="chair_0_leg_3_vis" type="box" pos="-0.08 -2.07 0.2" size="0.022 0.022 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
       <geom name="chair_0_leg_3_col" type="box" pos="-0.08 -2.07 0.2" size="0.022 0.022 0.2" group="3" contype="1" conaffinity="3" />
-      <geom name="chair_1_seat_vis" type="box" pos="0.45 -2.24 0.43" size="0.21 0.21 0.025" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+      <geom name="chair_1_seat_vis" type="box" pos="0.45 -2.24 0.43" size="0.21 0.21 0.025" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
       <geom name="chair_1_seat_col" type="box" pos="0.45 -2.24 0.43" size="0.21 0.21 0.025" group="3" contype="1" conaffinity="3" />
-      <geom name="chair_1_back_vis" type="box" pos="0.45 -2.42 0.68" size="0.21 0.025 0.25" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+      <geom name="chair_1_pad_vis" type="box" pos="0.45 -2.24 0.46" size="0.17 0.17 0.008" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
+      <geom name="chair_1_back_vis" type="box" pos="0.45 -2.42 0.68" size="0.21 0.025 0.25" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
       <geom name="chair_1_back_col" type="box" pos="0.45 -2.42 0.68" size="0.21 0.025 0.25" group="3" contype="1" conaffinity="3" />
       <geom name="chair_1_leg_0_vis" type="box" pos="0.28 -2.41 0.2" size="0.022 0.022 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
       <geom name="chair_1_leg_0_col" type="box" pos="0.28 -2.41 0.2" size="0.022 0.022 0.2" group="3" contype="1" conaffinity="3" />
@@ -753,52 +1002,154 @@
       <geom name="cab_side_s_col" type="box" pos="3.25 -0.525 0.57" size="0.3 0.125 0.14" group="3" contype="1" conaffinity="3" />
       <geom name="cab_side_n_vis" type="box" pos="3.25 0.215 0.57" size="0.3 0.135 0.14" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
       <geom name="cab_side_n_col" type="box" pos="3.25 0.215 0.57" size="0.3 0.135 0.14" group="3" contype="1" conaffinity="3" />
+      <geom name="cab_lower_panel_vis" type="box" pos="2.956 -0.15 0.22" size="0.005 0.43 0.18" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_door" />
       <body name="side_drawer" pos="3.22 -0.16 0.565">
         <inertial pos="0 0 0" mass="1.6" diaginertia="0.04 0.04 0.04" />
         <joint name="side_drawer_joint" type="slide" axis="-1 0 0" range="0 0.34" damping="1.2" frictionloss="0.15" />
-        <geom name="drw_bot_vis" type="box" pos="0 0 -0.105" size="0.24 0.21 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_bot_vis" type="box" pos="0 0 -0.105" size="0.24 0.21 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
         <geom name="drw_bot_col" type="box" pos="0 0 -0.105" size="0.24 0.21 0.012" group="3" contype="1" conaffinity="3" />
-        <geom name="drw_front_vis" type="box" pos="-0.255 0 0" size="0.015 0.235 0.115" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_front_vis" type="box" pos="-0.255 0 0" size="0.015 0.235 0.115" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
         <geom name="drw_front_col" type="box" pos="-0.255 0 0" size="0.015 0.235 0.115" group="3" contype="1" conaffinity="3" />
-        <geom name="drw_back_vis" type="box" pos="0.235 0 -0.01" size="0.012 0.21 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_back_vis" type="box" pos="0.235 0 -0.01" size="0.012 0.21 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
         <geom name="drw_back_col" type="box" pos="0.235 0 -0.01" size="0.012 0.21 0.095" group="3" contype="1" conaffinity="3" />
-        <geom name="drw_l_vis" type="box" pos="0 0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_l_vis" type="box" pos="0 0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
         <geom name="drw_l_col" type="box" pos="0 0.2 -0.01" size="0.24 0.012 0.095" group="3" contype="1" conaffinity="3" />
-        <geom name="drw_r_vis" type="box" pos="0 -0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
+        <geom name="drw_r_vis" type="box" pos="0 -0.2 -0.01" size="0.24 0.012 0.095" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
         <geom name="drw_r_col" type="box" pos="0 -0.2 -0.01" size="0.24 0.012 0.095" group="3" contype="1" conaffinity="3" />
-        <geom name="drw_handle_vis" type="box" pos="-0.285 0 0.02" size="0.015 0.08 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+        <geom name="drw_handle_vis" type="box" pos="-0.285 0 0.02" size="0.015 0.08 0.012" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
         <geom name="drw_handle_col" type="box" pos="-0.285 0 0.02" size="0.015 0.08 0.012" group="3" contype="1" conaffinity="3" />
       </body>
     </body>
     <body name="CoffeeTable">
-      <geom name="ctable_top_vis" type="box" pos="-2.6 -0.65 0.66" size="0.45 0.5 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_wood_table" />
-      <geom name="ctable_top_col" type="box" pos="-2.6 -0.65 0.66" size="0.45 0.5 0.02" group="3" contype="1" conaffinity="3" />
-      <geom name="ctable_leg_0_vis" type="box" pos="-2.98 -1.08 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
-      <geom name="ctable_leg_0_col" type="box" pos="-2.98 -1.08 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
-      <geom name="ctable_leg_1_vis" type="box" pos="-2.22 -1.08 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
-      <geom name="ctable_leg_1_col" type="box" pos="-2.22 -1.08 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
-      <geom name="ctable_leg_2_vis" type="box" pos="-2.98 -0.22 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
-      <geom name="ctable_leg_2_col" type="box" pos="-2.98 -0.22 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
-      <geom name="ctable_leg_3_vis" type="box" pos="-2.22 -0.22 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
-      <geom name="ctable_leg_3_col" type="box" pos="-2.22 -0.22 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
+      <geom name="ctable_top_vis" type="box" pos="-3.3 -0.65 0.66" size="0.45 0.5 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_wood_table" />
+      <geom name="ctable_top_col" type="box" pos="-3.3 -0.65 0.66" size="0.45 0.5 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="ctable_leg_0_vis" type="box" pos="-3.68 -1.08 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="ctable_leg_0_col" type="box" pos="-3.68 -1.08 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
+      <geom name="ctable_leg_1_vis" type="box" pos="-2.92 -1.08 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="ctable_leg_1_col" type="box" pos="-2.92 -1.08 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
+      <geom name="ctable_leg_2_vis" type="box" pos="-3.68 -0.22 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="ctable_leg_2_col" type="box" pos="-3.68 -0.22 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
+      <geom name="ctable_leg_3_vis" type="box" pos="-2.92 -0.22 0.32" size="0.03 0.03 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="ctable_leg_3_col" type="box" pos="-2.92 -0.22 0.32" size="0.03 0.03 0.32" group="3" contype="1" conaffinity="3" />
     </body>
     <body name="Sofa">
-      <geom name="sofa_seat_vis" type="box" pos="-3.58 -0.65 0.22" size="0.35 0.85 0.22" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
-      <geom name="sofa_seat_col" type="box" pos="-3.58 -0.65 0.22" size="0.35 0.85 0.22" group="3" contype="1" conaffinity="3" />
-      <geom name="sofa_back_vis" type="box" pos="-3.84 -0.65 0.56" size="0.1 0.85 0.34" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
-      <geom name="sofa_back_col" type="box" pos="-3.84 -0.65 0.56" size="0.1 0.85 0.34" group="3" contype="1" conaffinity="3" />
-      <geom name="sofa_arm_s_vis" type="box" pos="-3.58 -1.42 0.42" size="0.35 0.08 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
-      <geom name="sofa_arm_s_col" type="box" pos="-3.58 -1.42 0.42" size="0.35 0.08 0.2" group="3" contype="1" conaffinity="3" />
-      <geom name="sofa_arm_n_vis" type="box" pos="-3.58 0.12 0.42" size="0.35 0.08 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
-      <geom name="sofa_arm_n_col" type="box" pos="-3.58 0.12 0.42" size="0.35 0.08 0.2" group="3" contype="1" conaffinity="3" />
+      <geom name="sofa_seat_vis" type="box" pos="-4.28 -0.65 0.22" size="0.35 0.85 0.22" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
+      <geom name="sofa_seat_col" type="box" pos="-4.28 -0.65 0.22" size="0.35 0.85 0.22" group="3" contype="1" conaffinity="3" />
+      <geom name="sofa_back_vis" type="box" pos="-4.54 -0.65 0.56" size="0.1 0.85 0.34" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
+      <geom name="sofa_back_col" type="box" pos="-4.54 -0.65 0.56" size="0.1 0.85 0.34" group="3" contype="1" conaffinity="3" />
+      <geom name="sofa_arm_s_vis" type="box" pos="-4.28 -1.42 0.42" size="0.35 0.08 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
+      <geom name="sofa_arm_s_col" type="box" pos="-4.28 -1.42 0.42" size="0.35 0.08 0.2" group="3" contype="1" conaffinity="3" />
+      <geom name="sofa_arm_n_vis" type="box" pos="-4.28 0.12 0.42" size="0.35 0.08 0.2" group="2" contype="0" conaffinity="0" density="0" material="mat_sofa_fabric" />
+      <geom name="sofa_arm_n_col" type="box" pos="-4.28 0.12 0.42" size="0.35 0.08 0.2" group="3" contype="1" conaffinity="3" />
+      <geom name="sofa_cushion_1_vis" type="box" pos="-4.36 -1.08 0.56" size="0.08 0.16 0.15" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
+      <geom name="sofa_cushion_2_vis" type="box" pos="-4.36 -0.22 0.56" size="0.08 0.16 0.15" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
     </body>
     <body name="TVStand">
-      <geom name="tvs_base_vis" type="box" pos="-2.8 2.38 0.34" size="0.73 0.26 0.34" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
-      <geom name="tvs_base_col" type="box" pos="-2.8 2.38 0.34" size="0.73 0.26 0.34" group="3" contype="1" conaffinity="3" />
-      <geom name="tvs_top_vis" type="box" pos="-2.8 2.375 0.7" size="0.75 0.275 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_wood_table" />
-      <geom name="tvs_top_col" type="box" pos="-2.8 2.375 0.7" size="0.75 0.275 0.02" group="3" contype="1" conaffinity="3" />
-      <geom name="tv_screen_vis" type="box" pos="-2.8 2.74 1.32" size="0.55 0.025 0.32" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
-      <geom name="tv_screen_col" type="box" pos="-2.8 2.74 1.32" size="0.55 0.025 0.32" group="3" contype="1" conaffinity="3" />
+      <geom name="tvs_base_vis" type="box" pos="-3.5 2.38 0.34" size="0.73 0.26 0.34" group="2" contype="0" conaffinity="0" density="0" material="mat_counter_base" />
+      <geom name="tvs_base_col" type="box" pos="-3.5 2.38 0.34" size="0.73 0.26 0.34" group="3" contype="1" conaffinity="3" />
+      <geom name="tvs_top_vis" type="box" pos="-3.5 2.375 0.7" size="0.75 0.275 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="tvs_top_col" type="box" pos="-3.5 2.375 0.7" size="0.75 0.275 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="tv_screen_vis" type="box" pos="-3.5 2.74 1.34" size="0.58 0.022 0.33" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_metal" />
+      <geom name="tv_screen_col" type="box" pos="-3.5 2.74 1.34" size="0.58 0.022 0.33" group="3" contype="1" conaffinity="3" />
+    </body>
+    <body name="LivingLamp">
+      <geom name="lamp_base_vis" type="box" pos="-4.25 -2.1 0.02" size="0.16 0.16 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="lamp_base_col" type="box" pos="-4.25 -2.1 0.02" size="0.16 0.16 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="lamp_pole_vis" type="box" pos="-4.25 -2.1 0.72" size="0.025 0.025 0.7" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="lamp_pole_col" type="box" pos="-4.25 -2.1 0.72" size="0.025 0.025 0.7" group="3" contype="1" conaffinity="3" />
+      <geom name="lamp_switch_vis" type="box" pos="-4.12 -2.1 1.05" size="0.025 0.025 0.025" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="lamp_switch_col" type="box" pos="-4.12 -2.1 1.05" size="0.025 0.025 0.025" group="3" contype="1" conaffinity="3" />
+      <geom name="lamp_shade_vis" type="cylinder" pos="-4.25 -2.10 1.44" size="0.18 0.16" group="2" contype="0" conaffinity="0" density="0" rgba="0.55 0.53 0.50 1.0" />
+    </body>
+    <light name="light_living_lamp" pos="-4.25 -2.10 1.38" directional="false" diffuse="0.0 0.0 0.0" specular="0.0 0.0 0.0" attenuation="1.0 0.35 0.12" castshadow="false" />
+    <body name="Stove" pos="-1.72 2.33 0.466">
+      <geom type="mesh" mesh="stove_Body001_vis" material="stove_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom pos="0.00037752 0.04951477 -0.38885561" quat="1.0 0.0 0.0 0.0" size="0.41547325253486633 0.35028430819511414 0.07730139046907425" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00138670 -0.28710275 0.33388931" quat="1.0 0.0 0.0 0.0" size="0.4144640564918518 0.018988844007253647 0.06398515403270721" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.00071138 0.05755935 0.34704480" quat="1.0 0.0 0.0 0.0" size="0.39315736293792725 0.32478001713752747 0.09320297837257385" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.40372893 0.05568745 0.06829239" quat="1.0 0.0 0.0 0.0" size="0.011367158964276314 0.32466089725494385 0.37195631861686707" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00037751 0.39096863 0.06459194" quat="1.0 0.0 0.0 0.0" size="0.41547325253486633 0.008828466758131981 0.3756566345691681" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00098635 -0.30900269 0.41895768" quat="1.0 0.0 0.0 0.0" size="0.4148644208908081 0.03909210488200188 0.021290794014930725" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00098635 -0.29480635 0.26005253" quat="1.0 0.0 0.0 0.0" size="0.4148644208908081 0.02489517629146576 0.011899338103830814" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.40448382 0.05568745 0.06829342" quat="1.0 0.0 0.0 0.0" size="0.011367149651050568 0.324656218290329 0.37195488810539246" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.37579823 0.07422574 0.00023189" quat="1.0 0.0 0.0 0.0" size="0.019609661772847176 0.30704760551452637 0.012386194430291653" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.37662300 0.07422574 0.00023189" quat="1.0 0.0 0.0 0.0" size="0.019609661772847176 0.30704760551452637 0.012386194430291653" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00037752 0.06589912 -0.30809632" quat="1.0 0.0 0.0 0.0" size="0.41547325253486633 0.33389872312545776 0.0031825448386371136" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.00652395 0.05939430 0.45257750" quat="1.0 0.0 0.0 0.0" size="0.3028430640697479 0.28874319791793823 0.013576631434261799" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <body name="stove_door">
+        <geom type="mesh" mesh="stove_door_vis" material="stove_door_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_door_main" pos="0.00112948 -0.28902607 -0.02583432" quat="1.0 0.0 0.0 0.0" size="0.4087790548801422 0.015568030066788197 0.27275004982948303" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.38954198 -0.35051738 0.19622330" quat="0.9817447066307068 0.19020341336727142 1.8855143657421613e-18 -3.4843584851573193e-19" size="0.017010247334837914 0.04774216562509537 0.02735132724046707" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="stove_door_handle_main" pos="-0.00042244 -0.37773244 0.19093114" quat="0.7071068286895752 -0.0 0.7071067690849304 0.0" size="0.01784185878932476 0.37185418605804443" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.38860923 -0.34677105 0.19817033" quat="0.981132447719574 0.19333681464195251 1.630948539612232e-17 -2.4072808709865224e-18" size="0.015407290309667587 0.05015219748020172 0.027351271361112595" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.00961035 -0.29197751 0.01917967" quat="1.0 0.0 0.0 0.0" size="0.31197333335876465 0.003127892967313528 0.14276011288166046" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <body name="stove_door_Clear">
+          <geom type="mesh" mesh="stove_door_Clear_vis" material="stove_door_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
+          <geom pos="0.00961035 -0.29197751 0.01917967" quat="1.0 0.0 0.0 0.0" size="0.31197333335876465 0.003127892967313528 0.14276011288166046" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        </body>
+      </body>
+      <body name="stove_knob_front_left">
+        <geom type="mesh" mesh="stove_knob_front_left_vis" material="stove_knob_front_left_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.29039830 -0.30932270 0.32661963" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="stove_knob_front_left_main" pos="-0.29027763 -0.31755911 0.32670897" quat="1.0 0.0 0.0 0.0" size="0.004265603609383106 0.00580366887152195 0.015670906752347946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_knob_front_right">
+        <joint axis="0.0 -1.0 0.0" pos="0.29908475 -0.31438153 0.32659942" limited="true" name="stove_knob_front_right_joint" range="0.0 3.752457891787808" type="hinge" damping="1.2" armature="1" frictionloss="0.15" />
+        <geom type="mesh" mesh="stove_knob_front_right_vis" material="stove_knob_front_right_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_knob_front_right_main" pos="0.29893717 -0.31755911 0.32670897" quat="1.0 0.0 0.0 0.0" size="0.004265603609383106 0.00580366887152195 0.015670906752347946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.29881650 -0.30932270 0.32661963" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_knob_rear_left">
+        <geom type="mesh" mesh="stove_knob_rear_left_vis" material="stove_knob_rear_left_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_knob_rear_left_main" pos="-0.17870803 -0.31755911 0.32670897" quat="1.0 0.0 0.0 0.0" size="0.004265603609383106 0.00580366887152195 0.015670906752347946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.17882872 -0.30932270 0.32661963" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_knob_rear_right">
+        <geom type="mesh" mesh="stove_knob_rear_right_vis" material="stove_knob_rear_right_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_knob_rear_right_main" pos="0.18710096 -0.31755911 0.32670897" quat="1.0 0.0 0.0 0.0" size="0.004265603609383106 0.00580366887152195 0.015670906752347946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.18698028 -0.30932270 0.32661963" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_knob_temp">
+        <geom type="mesh" mesh="stove_knob_temp_vis" material="stove_knob_temp_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_knob_temp_main" pos="0.07098490 -0.31755911 0.32670897" quat="1.0 0.0 0.0 0.0" size="0.004265603609383106 0.00580366887152195 0.015670906752347946" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="0.07086422 -0.30932270 0.32661963" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_knob_time">
+        <geom type="mesh" mesh="stove_knob_time_vis" material="stove_knob_time_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="stove_knob_time_main" pos="-0.03533915 -0.31755911 0.32804662" quat="1.0 0.0 0.0 0.0" size="0.015670908614993095 0.00580366887152195 0.004265605006366968" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom pos="-0.03545984 -0.30932270 0.32795727" quat="0.7071067094802856 0.70710688829422 0.0 0.0" size="0.020548343658447266 0.0026434955652803183" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="stove_rack0">
+        <geom type="mesh" mesh="stove_rack0_vis" material="stove_rack0_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="-0.00270093 0.05813731 0.02007565" quat="1.0 0.0 0.0 0.0" size="0.3731922209262848 0.3125592768192291 0.006199235562235117" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <site type="cylinder" rgba="0.3 0.4 1 0.5" size="0.046472884714603424 0.008999999612569809" pos="-0.14993323 -0.08740604 0.44947699" name="stove_burner_on_front_left" group="4" />
+      <site type="cylinder" rgba="0.3 0.4 1 0.5" size="0.051413267850875854 0.008999999612569809" pos="0.16179623 -0.08874774 0.44947699" name="stove_burner_on_front_right" group="4" />
+      <site type="cylinder" rgba="0.3 0.4 1 0.5" size="0.03920497000217438 0.008999999612569809" pos="-0.14702052 0.20481237 0.44947699" name="stove_burner_on_rear_left" group="4" />
+      <site type="cylinder" rgba="0.3 0.4 1 0.5" size="0.05123249813914299 0.008999999612569809" pos="0.16075550 0.20553973 0.44947699" name="stove_burner_on_rear_right" group="4" />
+      <site type="cylinder" rgba="0.5 0 0 0" size="0.046472884714603424 4.999999873689376e-05" pos="-0.14993323 -0.08740604 0.46626598" name="stove_burner_front_left_place_site" group="4" />
+      <site type="cylinder" rgba="0.5 0 0 0" size="0.051413267850875854 4.999999873689376e-05" pos="0.16179623 -0.08874774 0.46626598" name="stove_burner_front_right_place_site" group="4" />
+      <site type="cylinder" rgba="0.5 0 0 0" size="0.03920497000217438 4.999999873689376e-05" pos="-0.14702052 0.20481237 0.46626598" name="stove_burner_rear_left_place_site" group="4" />
+      <site type="cylinder" rgba="0.5 0 0 0" size="0.05123249813914299 4.999999873689376e-05" pos="0.16075550 0.20553973 0.46626598" name="stove_burner_rear_right_place_site" group="4" />
+    </body>
+    <geom name="stove_burner_glow_vis" type="cylinder" pos="-1.52 2.20 0.935" size="0.095 0.003" group="2" contype="0" conaffinity="0" density="0" rgba="0.15 0.15 0.16 0.0" />
+    <body name="RangeHood" pos="-1.72 2.65 2.04">
+      <geom type="mesh" mesh="hood_Body001_vis" material="hood_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="hood_Button001">
+        <geom type="mesh" mesh="hood_Button001_vis" material="hood_Button001_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="hood_Button002">
+        <geom type="mesh" mesh="hood_Button002_vis" material="hood_Button002_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="hood_Button003">
+        <geom type="mesh" mesh="hood_Button003_vis" material="hood_Button003_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="hood_Button004">
+        <geom type="mesh" mesh="hood_Button004_vis" material="hood_Button004_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <body name="hood_Button005">
+        <geom type="mesh" mesh="hood_Button005_vis" material="hood_Button005_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
     </body>
     <body name="CoffeeMachine" pos="-1.12 2.4 0.939">
       <geom name="cm_start_button_1" pos="-2.948269233869268e-17 -0.18587082624435425 0.1465093046426773" quat="1.0 0.0 0.0 0.0" size="0.007981031201779842 0.0009353241184726357 0.007981349714100361" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -849,6 +1200,7 @@
       <geom pos="0.04773450270295143 0.12744486331939697 -0.1207830011844635" quat="0.7934543490409851 0.0 -0.0 -0.6086297631263733" size="0.01666109822690487 0.010177097283303738 0.02302439883351326" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom pos="0.0012004324235022068 0.15450355410575867 -0.1207830011844635" quat="0.007109657861292362 0.0 0.0 0.9999747276306152" size="0.03182024881243706 0.010177096351981163 0.02302439883351326" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <body name="cm_Button001">
+        <joint axis="0.0 1.0 0.0" pos="-1.2600158416642415e-10 -0.18199700117111206 0.1327911615371704" limited="true" name="cm_Button001_joint" range="0.0 0.002" type="slide" damping="1.5" frictionloss="0.15" armature=".01" stiffness="0.05" />
         <geom type="mesh" mesh="cm_Button001_vis" material="cm_Button001_material" group="2" contype="0" conaffinity="0" density="0" />
         <geom pos="1.583150971429248e-10 -0.18347355723381042 0.1465093046426773" quat="0.7071067094802856 0.7071068286895752 -1.5700929612083792e-16 2.2148510003422914e-23" size="0.007981031201779842 0.0009353237110190094" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       </body>
@@ -909,7 +1261,74 @@
         <geom pos="0.0006348341703414917 -0.15437345206737518 0.18489867448806763" quat="1.0 0.0 0.0 0.0" size="0.013585404492914677 0.00404968811199069 0.0028212328907102346" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       </body>
     </body>
-    <body name="FlowerVase" pos="-3.28 2.38 0.916">
+    <geom name="cm_led_vis" type="sphere" pos="-1.12 2.21 1.08" size="0.012" group="2" contype="0" conaffinity="0" density="0" rgba="0.35 0.12 0.12 1.0" />
+    <body name="Toaster" pos="0.38 2.4 0.87">
+      <geom type="mesh" mesh="toast_Body001_vis" material="toast_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom pos="0.0005283135105855763 -0.1068519800901413 -0.0005710083059966564" quat="1.0 0.0 0.0 0.0" size="0.10186092555522919 0.04140971228480339 0.11748924851417542" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.0005283135105855763 0.12001773715019226 1.4635443790211866e-07" quat="1.0 0.0 0.0 0.0" size="0.10186092555522919 0.026303617283701897 0.118060402572155" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.0005283135105855763 0.1580176204442978 -0.00022628616716247052" quat="1.0 0.0 0.0 0.0" size="0.08562874794006348 0.023554740473628044 0.1178339496254921" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="0.07354223728179932 0.030681855976581573 1.4635443790211866e-07" quat="1.0 0.0 0.0 0.0" size="0.028846995905041695 0.11563950031995773 0.118060402572155" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.07463173568248749 0.027920641005039215 1.4635443790211866e-07" quat="1.0 0.0 0.0 0.0" size="0.027127856388688087 0.11563950031995773 0.118060402572155" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.0010982595849782228 0.027920641005039215 1.4635443790211866e-07" quat="1.0 0.0 0.0 0.0" size="0.01815183274447918 0.11563999950885773 0.11806090176105499" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom pos="-0.015046180225908756 0.027920641005039215 -0.0672919973731041" quat="1.0 0.0 0.0 0.0" size="0.08671340346336365 0.11563950031995773 0.050768256187438965" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <body name="toast_button_cancel">
+        <geom type="mesh" mesh="toast_button_cancel_vis" material="toast_button_cancel_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom name="toast_button_cancel_main" pos="-0.0402199812233448 -0.1574680507183075 -0.04279058054089546" quat="0.6438801884651184 0.0 0.0 -0.7651263475418091" size="0.0008329252596013248 0.009874035604298115 0.004371483810245991" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="toast_knob_doneness">
+        <geom type="mesh" mesh="toast_knob_doneness_vis" material="toast_knob_doneness_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.0007898493204265833 -0.16323480010032654 -0.062223635613918304" quat="0.5 0.5 0.4999999701976776 -0.5" size="0.013798180967569351 0.0036418430972844362" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="toast_knob_doneness_main" pos="0.000833927420899272 -0.1727675199508667 -0.06156202033162117" quat="0.9353591799736023 0.0 0.35369929671287537 0.0" size="0.003915498964488506 0.006732615176588297 0.011563559994101524" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+      <body name="toast_lever">
+        <joint axis="0.0 0.0 -1.0" pos="4.856674058828503e-05 -0.16788893938064575 0.05059047415852547" limited="true" name="toast_lever_joint" range="0.0 0.047" type="slide" damping="1.5" frictionloss="0.20" armature=".1" stiffness="2.4" springref="-0.5" />
+        <geom type="mesh" mesh="toast_lever_vis" material="toast_lever_material" group="2" contype="0" conaffinity="0" density="0" />
+        <geom pos="0.0009341032127849758 -0.16396722197532654 0.05159571394324303" quat="1.0 0.0 0.0 0.0" size="0.002866933820769191 0.012153051793575287 0.002866933820769191" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="toast_lever_handle" pos="0.0 -0.18228472769260406 0.05061078444123268" quat="1.0 0.0 0.0 0.0" size="0.007315100636333227 0.007315100636333227 0.007315100636333227" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="toast_slotL_floor" pos="-0.033261898905038834 0.014149903319776058 0.04240981489419937" quat="1.0 0.0 0.0 0.0" size="0.012550000101327896 0.07750934362411499 0.0002576248662080616" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+        <geom name="toast_slotR_floor" pos="0.031177174299955368 0.014149903319776058 0.04240981489419937" quat="1.0 0.0 0.0 0.0" size="0.012550000101327896 0.07750934362411499 0.0002576248662080616" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      </body>
+    </body>
+    <geom name="toast_led_vis" type="sphere" pos="0.38 2.20 0.89" size="0.011" group="2" contype="0" conaffinity="0" density="0" rgba="0.25 0.20 0.18 1.0" />
+    <body name="KnifeBlock" pos="-0.82 2.5 0.87">
+      <geom type="mesh" mesh="kblock_KnifeBlock001_vis" material="kblock_KnifeBlock001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="kblock_KnifeBlock001_prop">
+        <geom type="mesh" mesh="kblock_KnifeBlock001_prop_vis" material="kblock_KnifeBlock001_prop_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_7" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_8" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="kblock_KnifeBlock001_collision_mesh_9" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    </body>
+    <body name="PaperTowelHolder" pos="-0.36 2.52 0.909">
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_vis" material="ptowel_PaperTowelHolder001_material" group="2" contype="0" conaffinity="0" density="0" />
+      <body name="ptowel_PaperTowelHolder001_prop">
+        <geom type="mesh" mesh="ptowel_PaperTowelHolder001_prop_vis" material="ptowel_PaperTowelHolder001_prop_material" group="2" contype="0" conaffinity="0" density="0" />
+      </body>
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_7" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_8" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_9" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_10" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_11" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_12" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+      <geom type="mesh" mesh="ptowel_PaperTowelHolder001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    </body>
+    <body name="FlowerVase" pos="-3.98 2.38 0.916">
       <geom type="mesh" mesh="fvase_FlowerVase001_vis" material="fvase_FlowerVase001_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom type="mesh" mesh="fvase_FlowerVase001_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom type="mesh" mesh="fvase_FlowerVase001_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -927,6 +1346,12 @@
       <geom type="mesh" mesh="fvase_FlowerVase001_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom type="mesh" mesh="fvase_FlowerVase001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom type="mesh" mesh="fvase_FlowerVase001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
+    </body>
+    <body name="Placemat1" pos="-0.28 -1.35 0.751">
+      <geom type="mesh" mesh="pm1_Placemat001_vis" material="pm1_Placemat001_material" group="2" contype="0" conaffinity="0" density="0" />
+    </body>
+    <body name="Placemat2" pos="0.38 -1.38 0.751">
+      <geom type="mesh" mesh="pm2_Placemat001_vis" material="pm2_Placemat001_material" group="2" contype="0" conaffinity="0" density="0" />
     </body>
     <body name="Microwave" pos="0.95 2.22 0.906">
       <geom name="mw_tray" pos="-0.00488904 -0.01272559 -0.12117022" quat="1.0 0.0 0.0 0.0" size="0.15272502601146698 0.0017746438970789313" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -1239,7 +1664,7 @@
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
     </body>
-    <body name="obj_Pitcher" pos="-2.3 -0.8 0.796">
+    <body name="obj_Pitcher" pos="-3 -0.8 0.796">
       <freejoint name="jnt_obj_Pitcher" />
       <geom type="mesh" mesh="pitcher_Pitcher001_Clear_vis" material="pitcher_Pitcher001_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
       <body name="pitcher_Pitcher001_Prop">
@@ -1262,7 +1687,7 @@
       <geom type="mesh" mesh="pitcher_Pitcher001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="pitcher_Pitcher001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
     </body>
-    <body name="obj_Plant" pos="-2.45 2.25 0.822">
+    <body name="obj_Plant" pos="-3.15 2.25 0.822">
       <freejoint name="jnt_obj_Plant" />
       <geom type="mesh" mesh="plant_Plant002_vis" material="plant_Plant002_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom type="mesh" mesh="plant_Plant002_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
@@ -1281,6 +1706,84 @@
       <geom type="mesh" mesh="plant_Plant002_collision_mesh_13" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="plant_Plant002_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="plant_Plant002_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
+    </body>
+    <body name="obj_Pot" pos="-1.72 2.22 0.934">
+      <freejoint name="jnt_obj_Pot" />
+      <geom type="mesh" mesh="pot_Pot052_vis" material="pot_Pot052_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom type="mesh" mesh="pot_Pot052_collision_13_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_12_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_10_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_11_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_15_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_28_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_14_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_16_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_17_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_9_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_8_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_3_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_3_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_3_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_3_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_2_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_2_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_2_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_2_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_0_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_0_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_0_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_0_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_1_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_1_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_1_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_1_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_5_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_4_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_6_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_7_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_26_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_27_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_19_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_25_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_24_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_18_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_20_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_21_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_23_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+      <geom type="mesh" mesh="pot_Pot052_collision_22_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.014634" />
+    </body>
+    <body name="obj_Basket" pos="3.19 0.13 0.752">
+      <freejoint name="jnt_obj_Basket" />
+      <geom type="mesh" mesh="basket_Basket026_vis" material="basket_Basket026_material" group="2" contype="0" conaffinity="0" density="0" />
+      <geom type="mesh" mesh="basket_Basket026_collision_3_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_2_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_3" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_4" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_5" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_0_6" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_14_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_1_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_5_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_10_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_11_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_4_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_4_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_6_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_6_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_13_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_12_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_7_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_9_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
+      <geom type="mesh" mesh="basket_Basket026_collision_8_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
     </body>
     <body name="ObstacleBox" mocap="true" pos="3.05 -2.20 0.275">
       <geom name="obstacle_crate_vis" type="box" pos="0 0 0" size="0.22 0.22 0.275" group="2" contype="0" conaffinity="0" density="0" material="mat_drawer_wood" />
@@ -1354,13 +1857,35 @@
     <joint joint1="R_ring_intermediate_joint" joint2="R_ring_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
     <joint joint1="R_pinky_intermediate_joint" joint2="R_pinky_proximal_joint" polycoef="0 1 0 0 0" solref="0.005 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_GlassCup" body1="R_hand_base_link" body2="obj_GlassCup" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_GlassCup" body1="L_hand_base_link" body2="obj_GlassCup" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_GlassCup" body1="L_hand_base_link" body2="obj_GlassCup" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_Jar" body1="R_hand_base_link" body2="obj_Jar" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Jar" body1="L_hand_base_link" body2="obj_Jar" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Jar" body1="L_hand_base_link" body2="obj_Jar" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_Kettle" body1="R_hand_base_link" body2="obj_Kettle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Kettle" body1="L_hand_base_link" body2="obj_Kettle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Kettle" body1="L_hand_base_link" body2="obj_Kettle" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_HoneyBottle" body1="R_hand_base_link" body2="obj_HoneyBottle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_HoneyBottle" body1="L_hand_base_link" body2="obj_HoneyBottle" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_HoneyBottle" body1="L_hand_base_link" body2="obj_HoneyBottle" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_Juice" body1="R_hand_base_link" body2="obj_Juice" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Juice" body1="L_hand_base_link" body2="obj_Juice" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Juice" body1="L_hand_base_link" body2="obj_Juice" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_FruitBowl" body1="R_hand_base_link" body2="obj_FruitBowl" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_FruitBowl" body1="L_hand_base_link" body2="obj_FruitBowl" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_FruitBowl" body1="L_hand_base_link" body2="obj_FruitBowl" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_Pitcher" body1="R_hand_base_link" body2="obj_Pitcher" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Pitcher" body1="L_hand_base_link" body2="obj_Pitcher" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Pitcher" body1="L_hand_base_link" body2="obj_Pitcher" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <weld name="weld_obj_Plant" body1="R_hand_base_link" body2="obj_Plant" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Plant" body1="L_hand_base_link" body2="obj_Plant" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Plant" body1="L_hand_base_link" body2="obj_Plant" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_Pot" body1="R_hand_base_link" body2="obj_Pot" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Pot" body1="L_hand_base_link" body2="obj_Pot" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Pot" body1="L_hand_base_link" body2="obj_Pot" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_obj_Basket" body1="R_hand_base_link" body2="obj_Basket" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <weld name="weld_L_obj_Basket" body1="L_hand_base_link" body2="obj_Basket" active="false" solref="0.01 1" solimp="0.95 0.99 0.001" />
+    <connect name="conn_L_obj_Basket" body1="L_hand_base_link" body2="obj_Basket" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <connect name="conn_R_drawer" body1="R_hand_base_link" body2="side_drawer" anchor="-0.045000 -0.125000 -0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <connect name="conn_L_drawer" body1="L_hand_base_link" body2="side_drawer" anchor="-0.045000 -0.125000 0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
     <connect name="conn_R_mw" body1="R_hand_base_link" body2="mw_door" anchor="-0.045000 -0.125000 -0.000000" active="false" solref="0.015 1" solimp="0.95 0.99 0.001" />
@@ -1375,6 +1900,6 @@
     <accelerometer site="imu_in_pelvis" name="imu-pelvis-linear-acceleration" cutoff="157" noise="0.01" />
   </sensor>
   <keyframe>
-    <key name="init" qpos="0 0.35 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.55 2.11 0.828 1 0 0 0 -0.05 2.11 0.865 1 0 0 0 -0.88 2.1 0.753 1 0 0 0 0.945 2.207 0.855 1 0 0 0 2.51 2.1 0.95 1 0 0 0 -0.28 -1.35 0.828 1 0 0 0 -2.3 -0.8 0.796 1 0 0 0 -2.45 2.25 0.822 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+    <key name="init" qpos="0 0.35 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.55 2.11 0.828 1 0 0 0 -0.05 2.11 0.865 1 0 0 0 -0.88 2.1 0.753 1 0 0 0 0.945 2.207 0.855 1 0 0 0 2.51 2.1 0.95 1 0 0 0 -0.28 -1.35 0.828 1 0 0 0 -3 -0.8 0.796 1 0 0 0 -3.15 2.25 0.822 1 0 0 0 -1.72 2.22 0.934 1 0 0 0 3.19 0.13 0.752 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
   </keyframe>
 </mujoco>

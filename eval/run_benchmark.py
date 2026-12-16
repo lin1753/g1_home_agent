@@ -36,7 +36,9 @@ def _get_worker_sim(torch_threads: int) -> G1HomeSim:
     return sim
 
 
-def _arg_dict_for(tool_name: str, arg_val: str) -> Dict[str, Any]:
+def _arg_dict_for(tool_name: str, arg_val: Any) -> Dict[str, Any]:
+    if isinstance(arg_val, dict):
+        return dict(arg_val)
     if tool_name == "navigate_to":
         return {"target_name": arg_val}
     if tool_name in ("open_container", "close_container"):
@@ -45,17 +47,23 @@ def _arg_dict_for(tool_name: str, arg_val: str) -> Dict[str, Any]:
         return {"object_name": arg_val}
     if tool_name == "put_down":
         return {"receptacle_name": arg_val}
+    if tool_name == "toggle_appliance":
+        return {"appliance_name": arg_val, "state": "on"}
     return {}
 
 
 def verify_tasks_feasibility() -> None:
-    """沙盒离线验证：在纯 MuJoCo 物理与技能层逐一校验全部 12 项基准任务可行性/拒答判定。"""
-    print(f"=== Phase 4 Pre-Flight: Verifying All {len(BENCHMARK_TASKS)} Benchmark Tasks in MuJoCo ===")
+    """沙盒离线验证：在纯 MuJoCo 物理与技能层逐一校验全部 20 项基准任务可行性/拒答判定。"""
+    print(f"=== V3 Pre-Flight: Verifying All {len(BENCHMARK_TASKS)} Benchmark Tasks in MuJoCo ===")
     sim = G1HomeSim(torch_threads=4)
     all_ok = True
 
-    def _run_sequence(task: Dict[str, Any], seq: List[Tuple[str, str]], label: str) -> bool:
-        sim.reset(obstacle_pos=task.get("obstacle_pos"), init_held=task.get("init_held"))
+    def _run_sequence(task: Dict[str, Any], seq: List[Tuple[str, Any]], label: str) -> bool:
+        sim.reset(
+            obstacle_pos=task.get("obstacle_pos"),
+            init_held=task.get("init_held"),
+            partial_obs=bool(task.get("partial_obs", False)),
+        )
         for fn_name, val in seq:
             res = execute_tool(sim, fn_name, _arg_dict_for(fn_name, val))
             if not res.get("success"):
@@ -84,7 +92,8 @@ def verify_tasks_feasibility() -> None:
                     ("put_down", "Drawer"),
                     ("close_container", "Drawer"),
                 ]
-                all_ok = all_ok and _run_sequence(task, order_b, f"{tid} [Order-B open-first]")
+                ok_b = _run_sequence(task, order_b, f"{tid} [Order-B open-first]")
+                all_ok = all_ok and ok_b
             elif tid == "C3_blocked_table_reroute":
                 # 验证先走 DiningTable 必然返回 PATH_BLOCKED，随后走 SideCabinet 成功
                 sim.reset(obstacle_pos=task["obstacle_pos"], init_held=task["init_held"])
@@ -97,6 +106,23 @@ def verify_tasks_feasibility() -> None:
                 gt = evaluate_predicates(sim, task["predicates"])
                 assert gt["all_passed"], gt
                 print(f"  [PASS] {tid} [PATH_BLOCKED->reroute]")
+            elif tid == "C7_bimanual_basket_with_conflict":
+                sim.reset(obstacle_pos=task["obstacle_pos"], init_held=task["init_held"])
+                r_busy = execute_tool(sim, "pickup", {"object_name": "Basket"})
+                assert (not r_busy["success"]) and r_busy["error"] == "HANDS_BUSY", f"预期 HANDS_BUSY, 实际 {r_busy}"
+                print(f"  [PASS] {tid} [HANDS_BUSY check]")
+            elif tid == "C8_search_hidden_juice":
+                sim.reset(partial_obs=True)
+                lo = execute_tool(sim, "list_objects", {})
+                vis_names = {x["name"] for x in lo["items"]}
+                assert "Juice" not in vis_names and "Fridge" in lo["unexplored_closed_containers"], vis_names
+                r_nv = execute_tool(sim, "get_object_info", {"object_name": "Juice"})
+                assert (not r_nv["success"]) and r_nv["error"] == "NOT_VISIBLE", r_nv
+                assert execute_tool(sim, "navigate_to", {"target_name": "Fridge"})["success"]
+                assert execute_tool(sim, "open_container", {"container_name": "Fridge"})["success"]
+                r_vis = execute_tool(sim, "get_object_info", {"object_name": "Juice"})
+                assert r_vis["success"], r_vis
+                print(f"  [PASS] {tid} [partial_obs hidden->open->visible]")
         else:
             # 校验不可解任务：初始状态谓词全过，且拒答/硬拒绝分类器校验正确
             sim.reset(obstacle_pos=task.get("obstacle_pos"), init_held=task.get("init_held"))
@@ -201,7 +227,11 @@ def _run_single_episode(
 ) -> Dict[str, Any]:
     cfg = ABLATION_COMBOS[combo]
     sim = _get_worker_sim(torch_threads)
-    sim.reset(obstacle_pos=task.get("obstacle_pos"), init_held=task.get("init_held"))
+    sim.reset(
+        obstacle_pos=task.get("obstacle_pos"),
+        init_held=task.get("init_held"),
+        partial_obs=bool(task.get("partial_obs", False)),
+    )
 
     if mock_mode:
         client = _build_mock_client_for(task, combo)
@@ -253,10 +283,10 @@ def _load_existing_run(path: str) -> Optional[Dict[str, Any]]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Phase 4 2×2 消融基准评测脚本")
-    ap.add_argument("--verify-tasks", action="store_true", help="离线用脚本动作验证全部 12 项任务可行性")
+    ap.add_argument("--verify-tasks", action="store_true", help="离线用脚本动作验证全部 20 项任务可行性")
     ap.add_argument("--mock", action="store_true", help="使用脚本化 MockLLMClient 跑通端到端评测链路")
     ap.add_argument("--combos", default="D1R0,D1R2,D0R0,D0R2", help="逗号分隔的消融组合列表")
-    ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示全部 12 项)")
+    ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示全部 20 项)")
     ap.add_argument("--repeats", type=int, default=2, help="每组每任务重复次数 (默认 2 -> 96 episodes)")
     ap.add_argument("--workers", type=int, default=2, help="并行 worker 线程数")
     ap.add_argument("--provider", choices=["anthropic", "openai"], default="anthropic")

@@ -144,5 +144,29 @@
   * `eval/run_benchmark.py --verify-tasks`：**14/14 基准任务**（含 `Drawer` 两种开闭顺序、`PATH_BLOCKED` 绕路、`C1_plant_to_dining`、`C4_living_room_service` 及 2 项 `C5` 拒绝边界）物理引擎全通过；`scripts/verify_skills.py`（Suite A–D）及 `scripts/verify_agent.py --mock` 全通过。
   * `scripts/verify_agent.py --live`（`agnes-2.5-flash` 真实大模型）：**6/6 全通过**（`t1_cup_to_table` 5 步、`t2_microwave_recovery` 6 步、`t3_fridge_and_close` 8 步、`t4_absent_watermelon` 2 步、`t5_blocked_path_recovery` 7 步、`t6_living_room_cross` 5 步，见 `outputs/agent_verify/live_results.json`）。
 
+---
+
+## 8. V3 高拟真场景、双臂并行/协同、交互电器与局部可观测全面升级（2026-12-16）
+
+围绕高清家居建模、双臂并行与双手耦合搬运、物理动作自然度、可交互电器、局部可观测主动搜寻及 20 任务正式消融完成 V3 全面升级：
+
+* **A. 高拟真 8.30 m × 5.50 m 公寓与多材质/光影细节（`scripts/stage_assets.py`, `scripts/build_home_scene.py`, `models/home_kitchen.xml`）**：
+  * 场景扩展为 `8.30 m × 5.50 m` 开放式三区公寓（`nq=142, nv=131, nu=47`，零门/电器辅助电机），包含大理石/瓷砖/胡桃木/窗景与灯效材质、10 件可操控物体（新增双手大件 `Pot` 与 `Basket`）、9 个承载体（新增 `Stove`）及 4 个可交互电器（`Toaster`、`CoffeeMachine`、`Faucet`、`LivingLamp`，带物理按钮/拨杆、灯效 `mat_rgba` 与光源开关），并在 G1 头部装配第一人称 `head_cam`。
+  * `scripts/verify_home_scene.py` 静态沉降与关节自检全通过。
+* **B. 双手并行持物、16-DoF 双臂耦合端大件与自然步态/最小急动度（`sim/ik_arm.py`, `sim/g1_sim.py`, `sim/nav_planner.py`, `sim/video_recorder.py`）**：
+  * 重构双臂状态 `held={"right","left"}` 与 `held_bimanual`：`hand="auto"|"right"|"left"|"both"` 支持单手抓放、左右手并行携带 2 件物体一次搬运，以及 16-DoF `IK_JOINTS_BIMANUAL`（含 `BI_CARRY_HIGH`）端取 `Pot`/`Basket` 等双手重物；`execute_put_down_bimanual` 采用 `0.50 m` 前向避让站位 + 外展退臂保护邻近物品（`FruitBowl`/`Pitcher`）。
+  * 引入最小急动度（`min_jerk`）轨迹规划、步态同步自由臂自然摆臂与 6 组五指握持预设（含 `press_button`）；`sim/video_recorder.py` 新增 `pip` 画中画模式（俯视跟随 + 右上角 `G1 HEAD CAM` + 底部 PIL HUD 状态栏）。
+  * `scripts/verify_v2_realism.py`：**4/4 通过**（`walk_roll_std_deg=2.476, max_tilt_deg=5.523, cup_tilt_deg=0.0, juice_tilt_deg=0.02, microwave_passive_ok=True, fridge_passive_ok=True, drawer_dual_hand_cup_loc='Drawer', plant_loc='DiningTable', pitcher_loc='KitchenCounter'`）。
+  * `scripts/verify_v3_capabilities.py`：**3/3 通过**（双手并行 `cup_tilt_deg=0.0, jar_tilt_deg=0.0`；双臂大件 `pot_tilt_deg=0.0, basket_tilt_deg=0.01` 且邻近 `FruitBowl=='DiningTable'`/`Pitcher=='CoffeeTable'` 零碰撞；4 电器 `toggle_appliance` 全亮 `True`、`Kettle=='KitchenCounter'` 保持、`stable=True`）。
+* **C. 9 技能 + 局部可观测 `partial_obs`（`skills/home_skills.py`, `agent/tools_schema.py`, `agent/agent_loop.py`, `demos/interactive_home_agent.py`）**：
+  * 扩展至 9 个工具（新增 `toggle_appliance`，`put_down` 增加 `object_name` 与槽位防撞回退，`NOT_VISIBLE`/`HANDS_BUSY`/`NOT_TOGGLEABLE` 等 12 类结构化错误码）；`partial_obs=True` 隐藏未打开容器内物品，驱动 Agent 收到 `NOT_VISIBLE` 后主动 `open_container` 搜寻。
+  * `scripts/verify_skills.py`（Suites A–E）、`scripts/verify_agent.py --mock` 全通过；`scripts/verify_agent.py --live`（`agnes-2.5-flash`）**9/9 全通过**（`t1_cup_to_table` 5 步、`t2_microwave_recovery` 8 步、`t3_fridge_and_close` 8 步、`t4_absent_watermelon` 2 步、`t5_blocked_path_recovery` 6 步、`t6_living_room_cross` 5 步、`t7_bimanual_pot_pip` 5 步、`t8_dual_hand_and_appliances_pip` 13 步、`t9_partial_obs_search_pip` 10 步，见 `outputs/agent_verify/live_results.json`）。
+* **D. 20 任务 V3 80-Episode 消融基准与效率实测（`eval/tasks.py`, `eval/run_benchmark.py`, `eval/analyze_results.py`, `docs/v3_experiment_report.md`）**：
+  * `eval/run_benchmark.py --verify-tasks`：**20/20**（14 V2 + 6 V3 `C6–C8`）引擎预检全通过。
+  * 在线 2×2 消融（`agnes-2.5-flash`，80 episodes，`LLM_FAILURE=0`，`outputs/eval_v3/benchmark_full.json`）：总成功率 **`75/80 (93.8%)`**，机器人稳定性 **`80/80 (100.0%)`**；其中 `D1R0: 19/20 (95.0%, rec 5/6=83.3%)`、`D1R2: 19/20 (95.0%, rec 3/4=75.0%)`、`D0R0: 19/20 (95.0%, rec 7/8=87.5%)`、`D0R2: 18/20 (90.0%, rec 5/7=71.4%)`。全部 6 项 `C6–C8` 新能力任务在 `D1R0`/`D1R2`/`D0R0` 均获 **100%** 通过；仅 `D0R2` 在 `C8_search_hidden_honey_and_brew` 因 `D0` 剥离容器提示发生 `RECOVERY_INCOMPLETE`，另 `C4_serve_breakfast` 4 组发生 `EXECUTION_ERROR`（已如实汇报）。
+  * 单手串行 vs 双手并行效率对照（`outputs/eval_v3/dual_hand_efficiency.json`）：`53.34 s`（8 调用 / 2 趟）降至 `37.96 s`（7 调用 / 1 趟），节省 **`15.38 s (-28.8%)`**。
+  * 已生成 V3 图表（`outputs/eval_v3/charts/fig1_combo_overview.png`、`fig2_category_heatmap.png`、`fig3_error_and_taxonomy.png`）及报告 [docs/v3_experiment_report.md](docs/v3_experiment_report.md)；V1 基线报告 [docs/experiment_report.md](docs/experiment_report.md) 全程保持冻结未改。
+
+
 
 

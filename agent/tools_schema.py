@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""agent/tools_schema.py — 宇树 G1 居家技能的 Function Calling 工具描述与模式映射。"""
+"""agent/tools_schema.py — V3 宇树 G1 居家技能 Function Calling 工具描述（9 工具 / 双臂 / 电器 / 局部可观测）。"""
 from __future__ import annotations
 
 from typing import Any, Dict, List
@@ -13,31 +13,44 @@ TOOL_EXPORTS = {
     "pickup": ("skills.home_skills", "pickup"),
     "put_down": ("skills.home_skills", "put_down"),
     "drop": ("skills.home_skills", "drop"),
+    "toggle_appliance": ("skills.home_skills", "toggle_appliance"),
+}
+
+_HAND_PROP: Dict[str, Any] = {
+    "type": "string",
+    "enum": ["auto", "right", "left", "both"],
+    "description": "可选：指定手臂或模式（auto=自动优先空手/大件用双手，right=右手，left=左手，both=双手协同）。",
 }
 
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "list_objects",
         "description": (
-            "列出厨房中所有可抓取物体与家具/容器（按距机器人距离升序），"
-            "返回每项的 name、kind、pickupable、openable、receptacle、location、is_open、distance_m。"
-            "只读工具，不改变仿真状态。适合在确认目标名称、寻找物体位置或检查当前持有状态时调用。"
+            "列出当前可见的物体、家具/容器及可开关电器（按距机器人距离升序），"
+            "返回每项的 name、kind、pickupable、openable、receptacle、toggleable、requires_bimanual、"
+            "location、is_open、is_on、distance_m，同时返回 held_right/held_left/held_bimanual 及 "
+            "unexplored_closed_containers（局部可观测模式下尚未打开查看的关闭容器列表）。"
         ),
         "parameters": {"type": "object", "properties": {}},
     },
     {
         "name": "get_object_info",
         "description": (
-            "查询指定名称物体或容器的详细状态（location、in_closed_container、held_by_robot、"
-            "openable、is_open、has_free_slot、distance_m、position）。"
-            "若返回 OBJECT_NOT_FOUND，说明场景无此目标，应结合 list_objects 核实后停止或汇报无法完成。"
+            "查询指定物体、容器或电器的详细状态（location、in_closed_container、requires_bimanual、held_by、"
+            "is_open、is_on、has_free_slot、distance_m）。"
+            "注意区分: NOT_VISIBLE=局部可观测下暂不可见（可能藏在 unexplored_closed_containers 关闭容器里，先打开再查）; "
+            "OBJECT_NOT_FOUND=场景中不存在该名称。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "object_name": {
                     "type": "string",
-                    "description": "物体或容器的标准名称（如 'GlassCup'、'HoneyBottle'、'Pitcher'、'Plant'、'Microwave'、'DiningTable'、'CoffeeTable'、'TVStand'）",
+                    "description": (
+                        "标准英文名称：物体 GlassCup/Jar/Kettle/HoneyBottle/Juice/FruitBowl/Pitcher/Plant/Pot/Basket，"
+                        "家具容器 KitchenCounter/Stove/DiningTable/SideCabinet/CoffeeTable/TVStand/Microwave/Fridge/Drawer，"
+                        "电器 CoffeeMachine/Toaster/Stove/LivingLamp。"
+                    ),
                 },
             },
             "required": ["object_name"],
@@ -46,20 +59,20 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "navigate_to",
         "description": (
-            "规划无碰撞 A* 路径并驱动宇树 G1 双足步行策略走到目标物体或容器/家具前停靠对齐。"
-            "执行 open_container、close_container、pickup、put_down 前通常需先调用本工具靠近目标。"
-            "错误码应对: OBJECT_NOT_FOUND=目标不存在（核实名称或汇报不可完成）; "
-            "PATH_BLOCKED=A* 无可行路径，通常被障碍物堵住（若指令允许备选目标，可改走其他可达承载体；否则如实汇报受阻）; "
-            "NAV_STUCK_HOLDING=手持物体行走受阻卡死（先调用 drop 原地脱手减轻负担，再轻装重试或改用备选路线）; "
-            "BLOCKED / NAV_TIMEOUT=行走受阻或超时（可重试一次或改选备选目标）。"
+            "规划无碰撞 A* 路径并驱动宇树 G1 双足走到目标物体、容器/家具或电器前停靠对齐。"
+            "错误码应对: OBJECT_NOT_FOUND=目标不存在; "
+            "NOT_VISIBLE=物体隐藏在未打开容器内，先导航打开 unexplored_closed_containers; "
+            "PATH_BLOCKED=被障碍物堵住（若有备选目标则改选，否则汇报）; "
+            "NAV_STUCK_HOLDING=手持重物卡死（可先 drop 脱手后重试或改用备选目标）。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "target_name": {
                     "type": "string",
-                    "description": "目标物体或容器/家具名（如 'GlassCup'、'Microwave'、'Fridge'、'DiningTable'、'SideCabinet'、'CoffeeTable'、'TVStand'）",
+                    "description": "目标物体、家具/容器或电器名称（如 'GlassCup'、'Pot'、'Basket'、'CoffeeMachine'、'Stove'、'LivingLamp'、'DiningTable'）。",
                 },
+                "hand": _HAND_PROP,
             },
             "required": ["target_name"],
         },
@@ -67,10 +80,9 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "open_container",
         "description": (
-            "打开可开关容器门或抽屉（目前支持 'Microwave'、'Fridge'、'Drawer'；由机械手真实物理拉把手开启，已开启时幂等成功）。"
-            "物体位于关闭的容器内时，必须先 navigate_to 该容器并 open_container，才能 pickup。"
-            "错误码应对: TOO_FAR=距离停靠位过远（先 navigate_to 该容器）; "
-            "NOT_OPENABLE=目标无开关机构（如 DiningTable）; OBJECT_NOT_FOUND=容器不存在。"
+            "用空闲手臂真实物理拉把手打开可开关容器或抽屉（'Microwave'、'Fridge'、'Drawer'；已开时幂等）。"
+            "开启后返回 revealed_objects。局部可观测搜索或抓取密封容器内物体前必须先调用本工具。"
+            "错误码: TOO_FAR=先 navigate_to; HANDS_BUSY=双手均占先放下至少一件; NOT_OPENABLE=非可开容器。"
         ),
         "parameters": {
             "type": "object",
@@ -86,8 +98,8 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "close_container",
         "description": (
-            "关闭已打开的容器门或抽屉（'Microwave'、'Fridge'、'Drawer'；已关闭时幂等成功）。"
-            "错误码应对: TOO_FAR=先 navigate_to 该容器后再关闭; NOT_OPENABLE=目标无开关机构。"
+            "用空闲手臂物理推/关已打开的容器门或抽屉（'Microwave'、'Fridge'、'Drawer'；已关时幂等）。"
+            "错误码: TOO_FAR=先 navigate_to; HANDS_BUSY=双手均占先放下至少一件; NOT_OPENABLE=非可开容器。"
         ),
         "parameters": {
             "type": "object",
@@ -103,20 +115,23 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "pickup",
         "description": (
-            "控制 G1 右臂与五指灵巧手抓取指定物体。"
-            "错误码应对: TOO_FAR=距离目标过远（先 navigate_to 该物体再拾取）; "
-            "OBJECT_IN_CLOSED_CONTAINER=物体在关闭容器内，返回含 container 字段（先 navigate_to(container) 再 open_container(container)，之后再 pickup）; "
-            "ALREADY_HOLDING=右手已有物体（先 put_down 到合适承载体或 drop 脱手，再拾取新物体）; "
-            "NOT_PICKUPABLE=目标为固定家具不可拾取; OBJECT_NOT_FOUND=物体不存在; "
-            "OUT_OF_REACH=当前位置右臂够取不可达（重新 navigate_to 对齐该物体后重试一次）。"
+            "控制 G1 机械臂与 Inspire 五指灵巧手抓取指定物体。支持单手独立连拿两件轻小物品（右空用右、右忙用左，如 GlassCup+Jar）"
+            "以及 16-DoF 双臂协同端持大件/重物（'Pot'、'Basket' 会自动启用双手）。"
+            "错误码应对: TOO_FAR=先 navigate_to(object_name); "
+            "OBJECT_IN_CLOSED_CONTAINER=先 navigate_to(container) + open_container(container); "
+            "NOT_VISIBLE=物体未发现，先去打开 unexplored_closed_containers; "
+            "HANDS_BUSY=大件('Pot'/'Basket')需双手空闲，请先 put_down 或 drop 已持物体; "
+            "ALREADY_HOLDING=目标手(或双手)已被占用，先 put_down/drop; "
+            "NOT_PICKUPABLE / OBJECT_NOT_FOUND。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "object_name": {
                     "type": "string",
-                    "description": "要拾取的可抓物体名（如 'GlassCup'、'HoneyBottle'、'Juice'、'Jar'、'Kettle'、'FruitBowl'、'Pitcher'、'Plant'）",
+                    "description": "可抓物体名：GlassCup/Jar/Kettle/HoneyBottle/Juice/FruitBowl/Pitcher/Plant（单手），Pot/Basket（双手）。",
                 },
+                "hand": _HAND_PROP,
             },
             "required": ["object_name"],
         },
@@ -124,20 +139,23 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "put_down",
         "description": (
-            "将当前右手持有的物体放到指定承载体或容器内（如 'DiningTable'、'KitchenCounter'、'SideCabinet'、'CoffeeTable'、'TVStand'、'Microwave'、'Fridge'、'Drawer'）。"
-            "错误码应对: NOT_HOLDING=手里无物体（先 pickup 目标物体）; "
-            "TOO_FAR=距离承载体过远（先 navigate_to 该承载体）; "
-            "RECEPTACLE_CLOSED=目标容器当前关闭（先 open_container 打开后再放）; "
-            "RECEPTACLE_FULL=该承载体预设空槽已满（改放其他有空槽的承载体，或先移走占用物）; "
-            "NOT_A_RECEPTACLE / OBJECT_NOT_FOUND=目标不是合法承载体。"
+            "将手中物体零瞬移轻放回指定承载体或容器（'KitchenCounter'、'Stove'、'DiningTable'、'SideCabinet'、"
+            "'CoffeeTable'、'TVStand'、'Microwave'、'Fridge'、'Drawer'）。当双手各持一件不同物体时，可通过 object_name 或 hand 指定要放的那一件。"
+            "错误码应对: NOT_HOLDING=无该物体; TOO_FAR=先 navigate_to(receptacle_name); "
+            "RECEPTACLE_CLOSED=先 open_container; RECEPTACLE_FULL=改选其他承载体或先清空占位物体。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "receptacle_name": {
                     "type": "string",
-                    "description": "目标承载体或容器名称（如 'DiningTable'、'KitchenCounter'、'SideCabinet'）",
+                    "description": "目标承载体或容器名称（如 'DiningTable'、'CoffeeTable'、'KitchenCounter'）。",
                 },
+                "object_name": {
+                    "type": "string",
+                    "description": "可选：双手各持一物时指定要放置的物体名（如 'GlassCup' 或 'Jar'）。",
+                },
+                "hand": _HAND_PROP,
             },
             "required": ["receptacle_name"],
         },
@@ -145,11 +163,39 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "drop",
         "description": (
-            "兜底脱手技能（无参数）：将当前右手持有的物体安全放到身前地面并张开五指。"
-            "专用于手持物体遇到 NAV_STUCK_HOLDING 卡死或需腾出右手时脱手恢复。"
-            "错误码应对: NOT_HOLDING=当前未持有物体，无需调用。"
+            "兜底脱手技能：将手持物体安全退后并放到身前地面。"
+            "专用于 NAV_STUCK_HOLDING 卡死或急需腾空机械手时脱手恢复。"
         ),
-        "parameters": {"type": "object", "properties": {}},
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "hand": _HAND_PROP,
+            },
+        },
+    },
+    {
+        "name": "toggle_appliance",
+        "description": (
+            "用空闲手伸出食指按压/拨动真实可交互家用电器的物理开关或旋钮并同步切换灯光/指示态："
+            "目前支持 'CoffeeMachine'（咖啡机按钮）、'Toaster'（烤面包机拉杆）、'Stove'（灶台旋钮）、'LivingLamp'（客厅落地灯）。"
+            "错误码应对: TOO_FAR=先 navigate_to(appliance_name); HANDS_BUSY=先放下物体; "
+            "NOT_TOGGLEABLE / OBJECT_NOT_FOUND。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "appliance_name": {
+                    "type": "string",
+                    "description": "电器名称：'CoffeeMachine'、'Toaster'、'Stove' 或 'LivingLamp'。",
+                },
+                "state": {
+                    "type": "string",
+                    "enum": ["on", "off"],
+                    "description": "目标开关状态，默认 'on'（开启='on'，关闭='off'）。",
+                },
+            },
+            "required": ["appliance_name"],
+        },
     },
 ]
 

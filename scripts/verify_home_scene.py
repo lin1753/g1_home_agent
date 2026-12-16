@@ -74,7 +74,20 @@ def test_layout_and_groups():
     for obj in meta["objects"].values():
         body_names.append(obj["body"])
         joint_names.append(obj["joint"])
-        weld_names.append(obj["weld"])
+        weld_names.extend([obj["weld"], obj["weld_L"], obj["connect_L"]])
+
+    for app_name, app in meta.get("appliances", {}).items():
+        body_names.append(app["body"])
+        if app.get("joint"):
+            joint_names.append(app["joint"])
+        gid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, app["indicator_geom"])
+        assert gid >= 0, f"缺少电器指示几何体 {app['indicator_geom']} ({app_name})"
+        if app.get("light_name"):
+            lid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_LIGHT, app["light_name"])
+            assert lid >= 0, f"缺少光源 {app['light_name']}"
+
+    head_cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
+    assert head_cam_id >= 0, "缺少第一人称相机 head_cam"
 
     assert_layout(
         m,
@@ -219,7 +232,7 @@ def main():
     p_ov_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78, "elevation": -30},
+            cam={"lookat": [-0.55, 0.10, 0.75], "distance": 7.0, "azimuth": 78, "elevation": -30},
             height=720, width=960,
         ),
         os.path.join(VERIFY_OUT, "overview_closed.png"),
@@ -227,28 +240,39 @@ def main():
     p_cnt_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [0.45, 2.15, 0.88], "distance": 2.1, "azimuth": 92, "elevation": -20},
+            cam={"lookat": [-0.15, 2.25, 0.96], "distance": 3.4, "azimuth": 90, "elevation": -20},
             height=720, width=960,
         ),
-        os.path.join(VERIFY_OUT, "counter_closeup.png"),
+        os.path.join(VERIFY_OUT, "kitchen_closeup.png"),
     )
     p_liv_closed = save_png(
         render_offscreen(
             m, d,
-            cam={"lookat": [-2.75, 0.45, 0.72], "distance": 3.5, "azimuth": 108, "elevation": -22},
+            cam={"lookat": [-3.45, 0.20, 0.85], "distance": 3.8, "azimuth": 122, "elevation": -20},
             height=720, width=960,
         ),
         os.path.join(VERIFY_OUT, "living_room_closeup.png"),
     )
-    print(f"[T2] 3.0s closed settle OK (8 objects + 2 static props): G1={t2_g1}, objs={t2_objs}")
+    p_head = save_png(
+        render_offscreen(m, d, cam="head_cam", height=480, width=640),
+        os.path.join(VERIFY_OUT, "head_cam_view.png"),
+    )
+    print(f"[T2] 3.0s closed settle OK ({len(t2_objs)} objects + props): G1={t2_g1}, objs={t2_objs}")
 
-    # T3: 验证 3 个纯被动容器关节在无马达静置下自然保持闭合并维持内部物体稳定
+    # T3: 验证 3 个纯被动容器关节与电器关节在无马达静置下自然保持闭合/初始状态
     q_mw = float(d.qpos[int(m.joint("mw_microjoint").qposadr[0])])
     q_fr = float(d.qpos[int(m.joint("fridge_fridge_door_joint").qposadr[0])])
     q_dr = float(d.qpos[int(m.joint("side_drawer_joint").qposadr[0])])
     assert abs(q_mw) < 0.05, f"被动 Microwave 门无外力应保持闭合: {q_mw:.4f}"
     assert abs(q_fr) < 0.05, f"被动 Fridge 门无外力应保持闭合: {q_fr:.4f}"
     assert abs(q_dr) < 0.02, f"被动 Drawer 无外力应保持闭合: {q_dr:.4f}"
+
+    app_rest = {}
+    for app_name, app in meta.get("appliances", {}).items():
+        if app.get("joint"):
+            qa = float(d.qpos[int(m.joint(app["joint"]).qposadr[0])])
+            assert abs(qa) < 0.05, f"电器 {app_name} 关节 {app['joint']} 应静止于 0: {qa:.4f}"
+            app_rest[app["joint"]] = round(qa, 4)
 
     results = {
         "test1_layout": t1,
@@ -257,14 +281,15 @@ def main():
             "mw_microjoint_rad": round(q_mw, 4),
             "fridge_fridge_door_joint_rad": round(q_fr, 4),
             "side_drawer_joint_m": round(q_dr, 4),
+            **app_rest,
         },
-        "renders": [p_ov_closed, p_cnt_closed, p_liv_closed],
+        "renders": [p_ov_closed, p_cnt_closed, p_liv_closed, p_head],
     }
     res_path = os.path.join(VERIFY_OUT, "results.json")
     with open(res_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     print(f"[T3] passive joints at rest OK: {results['test3_passive_joints_at_rest']}")
-    print(f"ALL V2 SCENE VERIFICATION PASSED -> {res_path}")
+    print(f"ALL V3 SCENE VERIFICATION PASSED -> {res_path}")
 
 
 if __name__ == "__main__":
