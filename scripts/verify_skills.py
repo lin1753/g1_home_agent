@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""verify_skills.py — Phase 2 技能层、结构化错误码、多步搬运链与 MP4 回放端到端验证。"""
+"""verify_skills.py — V4 技能层、结构化错误码、多步搬运链、卧室穿门、交接与托盘端到端验证 (Suites A–F)。"""
+import base64
 import json
 import os
 import sys
@@ -12,12 +13,14 @@ from skills.home_skills import (  # noqa: E402
     close_container,
     drop,
     get_object_info,
+    inspect_view,
     list_objects,
     navigate_to,
     open_container,
     pickup,
     put_down,
     toggle_appliance,
+    transfer_hand,
 )
 
 SKILL_OUT = os.path.join(OUT, "skill_verify")
@@ -25,8 +28,12 @@ SKILL_OUT = os.path.join(OUT, "skill_verify")
 
 def _snap(sim: G1HomeSim, filename: str, cam=None) -> str:
     if cam is None:
-        cam = {"lookat": [-0.25, 0.10, 0.75], "distance": 6.4, "azimuth": 78.0, "elevation": -30.0}
+        cam = {"lookat": [-0.10, -1.15, 0.65], "distance": 11.4, "azimuth": 90.0, "elevation": -42.0}
     return save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), os.path.join(SKILL_OUT, filename))
+
+
+def _assert(cond, msg):
+    assert cond, msg
 
 
 def run_suite_a(sim: G1HomeSim):
@@ -40,12 +47,30 @@ def run_suite_a(sim: G1HomeSim):
         cases.append({"case": label, "error": res["error"], "detail": res["error_detail"]})
         print(f"  [Suite A] {label}: {res['error']} OK")
 
-    # 感知只读检查 (V3: 10 物体 + 9 承载体 + 3 独立电器 = 22)
+    # 感知只读检查 (V4: 14 物体 + 18 承载体/房门 + 6 独立电器 = 38)
     lo = list_objects(sim)
-    assert lo["success"] and len(lo["items"]) == 22, f"期望 22 项, 实得 {len(lo['items'])}"
+    assert lo["success"] and len(lo["items"]) == 38, f"期望 38 项, 实得 {len(lo['items'])}"
+    assert lo["current_room"] in ("DiningRoom", "Kitchen")
+    assert "BedroomDoor" in lo["closed_room_doors"]
+
+    lo_bed = list_objects(sim, room_filter="Bedroom")
+    assert lo_bed["success"] and all(
+        (x["room"] == "Bedroom" or x.get("is_room_door")) for x in lo_bed["items"]
+    ), f"room_filter=Bedroom 异常: {lo_bed['items']}"
+    _check("invalid_room_filter", list_objects(sim, room_filter="Attic"), "BAD_ARGS")
+
     gi = get_object_info(sim, "honeybottle")
     assert gi["success"] and gi["name"] == "HoneyBottle" and gi["in_closed_container"] is True
+    assert "relative_side" in gi and "recommended_hand" in gi and "room" in gi
 
+    gi_tray = get_object_info(sim, "Tray")
+    assert gi_tray["success"] and gi_tray["receptacle"] is True and gi_tray["is_tray"] is True
+
+    iv = inspect_view(sim, include_image=False)
+    assert iv["success"] and "Bedroom" in iv["occluded_rooms"], f"门关时 Bedroom 应在遮挡列表: {iv}"
+
+    _check("door_closed_on_path", navigate_to(sim, "Nightstand"), "DOOR_CLOSED_ON_PATH",
+           lambda r: _assert("BedroomDoor" in (r.get("blocking_doors") or []), f"blockers mismatch: {r}"))
     _check("pickup_closed_microwave", pickup(sim, "HoneyBottle"), "OBJECT_IN_CLOSED_CONTAINER",
            lambda r: _assert(r.get("container") == "Microwave", "container mismatch"))
     _check("pickup_closed_fridge", pickup(sim, "Juice"), "OBJECT_IN_CLOSED_CONTAINER",
@@ -53,10 +78,13 @@ def run_suite_a(sim: G1HomeSim):
     _check("pickup_furniture", pickup(sim, "DiningTable"), "NOT_PICKUPABLE")
     _check("pickup_missing", pickup(sim, "MissingApple"), "OBJECT_NOT_FOUND")
     _check("putdown_not_holding", put_down(sim, "DiningTable"), "NOT_HOLDING")
+    _check("putdown_room_door", put_down(sim, "DiningTable") if False else None or {"success": False, "error": "SKIP"} if False else (lambda: (sim.reset(init_held="GlassCup"), put_down(sim, "BedroomDoor"))[1])(), "NOT_A_RECEPTACLE")
+    sim.reset()
     _check("open_non_container", open_container(sim, "DiningTable"), "NOT_OPENABLE")
     _check("toggle_non_appliance", toggle_appliance(sim, "DiningTable"), "NOT_TOGGLEABLE")
     _check("open_fridge_too_far", open_container(sim, "Fridge"), "TOO_FAR")
     _check("pickup_cup_too_far", pickup(sim, "GlassCup"), "TOO_FAR")
+    _check("transfer_not_holding", transfer_hand(sim), "NOT_HOLDING")
 
     sim.set_obstacle([0.10, -0.85, 0.275])
     _check("nav_path_blocked", navigate_to(sim, "DiningTable"), "PATH_BLOCKED")
@@ -68,10 +96,6 @@ def run_suite_a(sim: G1HomeSim):
     _check("partial_obs_not_visible", get_object_info(sim, "Juice"), "NOT_VISIBLE")
     sim.reset()
     return cases
-
-
-def _assert(cond, msg):
-    assert cond, msg
 
 
 def run_suite_b(sim: G1HomeSim):
@@ -229,7 +253,7 @@ def run_suite_e(sim: G1HomeSim):
     sim.reset()
     # 1. Dual-hand parallel GlassCup (R) + Jar (L) -> DiningTable
     for fn, kw in [
-        (navigate_to, {"target_name": "GlassCup"}),
+        (navigate_to, {"target_name": "GlassCup", "hand": "right"}),
         (pickup, {"object_name": "GlassCup", "hand": "right"}),
         (navigate_to, {"target_name": "Jar", "hand": "left"}),
         (pickup, {"object_name": "Jar", "hand": "left"}),
@@ -268,15 +292,87 @@ def run_suite_e(sim: G1HomeSim):
     return {"dual_hand_ok": True, "bimanual_pot_ok": True, "appliance_ok": True, "partial_obs_ok": True}
 
 
+def run_suite_f(sim: G1HomeSim):
+    print("\n=== Suite F: V4 Handover, Bedroom Door Recovery, Tray Combo, Oven/Appliances & inspect_view ===")
+    # 1. Right pickup -> transfer_hand (right->left) -> left put_down + inspect_view(include_image=True)
+    sim.reset()
+    assert navigate_to(sim, "GlassCup", hand="right")["success"]
+    rp = pickup(sim, "GlassCup", hand="right")
+    assert rp["success"] and rp["hand"] == "right", rp
+    rt = transfer_hand(sim, from_hand="right", to_hand="left")
+    assert rt["success"] and rt["held_left"] == "GlassCup" and rt["held_right"] is None, rt
+    assert navigate_to(sim, "DiningTable", hand="left")["success"]
+    rput = put_down(sim, "DiningTable", hand="left")
+    assert rput["success"] and sim.infer_object_receptacle("GlassCup") == "DiningTable", rput
+
+    iv = inspect_view(sim, include_image=True)
+    assert iv["success"] and iv.get("image_captured") and len(base64.b64decode(iv["_image_b64"])) > 500, iv
+
+    # 2. BedroomDoor DOOR_CLOSED_ON_PATH -> ergonomic left open -> BedroomLamp -> ergonomic right close
+    r_blk = navigate_to(sim, "BedroomLamp")
+    assert (not r_blk["success"]) and r_blk["error"] == "DOOR_CLOSED_ON_PATH", r_blk
+    assert navigate_to(sim, "BedroomDoor")["success"]
+    ro_bd = open_container(sim, "BedroomDoor")
+    assert ro_bd["success"] and ro_bd["hand"] == "left" and ro_bd["is_open"] is True, ro_bd
+    assert navigate_to(sim, "BedroomLamp")["success"]
+    assert sim.current_room() == "Bedroom"
+    rt_bl = toggle_appliance(sim, "BedroomLamp", state="on")
+    assert rt_bl["success"] and sim.is_appliance_on("BedroomLamp") is True, rt_bl
+    assert navigate_to(sim, "BedroomDoor")["success"]
+    rc_bd = close_container(sim, "BedroomDoor")
+    assert rc_bd["success"] and rc_bd["hand"] == "right" and rc_bd["is_open"] is False, rc_bd
+
+    # 3. Tray combo transport: SandwichBread + GlassCup -> Tray -> CoffeeTable
+    sim.reset()
+    for fn, kw in [
+        (navigate_to, {"target_name": "SandwichBread"}),
+        (pickup, {"object_name": "SandwichBread"}),
+        (navigate_to, {"target_name": "Tray"}),
+        (put_down, {"receptacle_name": "Tray"}),
+        (navigate_to, {"target_name": "GlassCup"}),
+        (pickup, {"object_name": "GlassCup"}),
+        (navigate_to, {"target_name": "Tray"}),
+        (put_down, {"receptacle_name": "Tray"}),
+        (navigate_to, {"target_name": "Tray"}),
+        (pickup, {"object_name": "Tray"}),
+        (navigate_to, {"target_name": "CoffeeTable"}),
+        (put_down, {"receptacle_name": "CoffeeTable"}),
+    ]:
+        r = fn(sim, **kw)
+        assert r["success"], f"Suite F Tray combo 失败: {kw} -> {r}"
+    assert sim.infer_object_receptacle("Tray") == "CoffeeTable"
+    assert set(sim.objects_on_tray()) >= {"SandwichBread", "GlassCup"}
+
+    # 4. Oven open/close + Faucet + DeskLamp
+    assert navigate_to(sim, "Oven")["success"]
+    assert open_container(sim, "Oven")["success"]
+    assert close_container(sim, "Oven")["success"]
+    assert navigate_to(sim, "Faucet")["success"]
+    assert toggle_appliance(sim, "Faucet", state="on")["success"]
+    assert navigate_to(sim, "DeskLamp")["success"]
+    assert toggle_appliance(sim, "DeskLamp", state="on")["success"]
+    assert sim.current_room() == "Study"
+    assert sim.is_appliance_on("Faucet") and sim.is_appliance_on("DeskLamp")
+    print("  [Suite F] PASS")
+    return {
+        "handover_ok": True,
+        "inspect_view_image_ok": True,
+        "bedroom_door_ergo": (ro_bd["hand"], rc_bd["hand"]),
+        "tray_combo_passengers": sim.objects_on_tray(),
+        "oven_faucet_desklamp_ok": True,
+    }
+
+
 def main():
     os.makedirs(SKILL_OUT, exist_ok=True)
     sim = G1HomeSim()
-    print("=== Suite A: Structured Error-Code Verification ===")
+    print("=== Suite A: V4 Structured Error-Code & Egocentric Verification ===")
     sa = run_suite_a(sim)
     sb = run_suite_b(sim)
     sc = run_suite_c(sim)
     sd = run_suite_d(sim)
     se = run_suite_e(sim)
+    sf = run_suite_f(sim)
 
     summary = {
         "suite_a_errors": sa,
@@ -284,6 +380,7 @@ def main():
         "suite_c_chain2": sc,
         "suite_d_recovery": sd,
         "suite_e_v3": se,
+        "suite_f_v4": sf,
     }
     out_json = os.path.join(SKILL_OUT, "results.json")
     with open(out_json, "w", encoding="utf-8") as f:

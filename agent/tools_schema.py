@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""agent/tools_schema.py — V3 宇树 G1 居家技能 Function Calling 工具描述（9 工具 / 双臂 / 电器 / 局部可观测）。"""
+"""agent/tools_schema.py — V4 宇树 G1 居家技能 Function Calling 工具描述（12 工具 / 6 区 / 人体工学 / 交接 / 托盘 / /goal）。"""
 from __future__ import annotations
 
 from typing import Any, Dict, List
@@ -14,32 +14,48 @@ TOOL_EXPORTS = {
     "put_down": ("skills.home_skills", "put_down"),
     "drop": ("skills.home_skills", "drop"),
     "toggle_appliance": ("skills.home_skills", "toggle_appliance"),
+    "transfer_hand": ("skills.home_skills", "transfer_hand"),
+    "inspect_view": ("skills.home_skills", "inspect_view"),
+    "update_plan": ("skills.home_skills", "update_plan"),
 }
 
 _HAND_PROP: Dict[str, Any] = {
     "type": "string",
     "enum": ["auto", "right", "left", "both"],
-    "description": "可选：指定手臂或模式（auto=自动优先空手/大件用双手，right=右手，left=左手，both=双手协同）。",
+    "description": "可选：指定手臂或模式（auto=按人体工学与距离自动优选左/右手或大件双手；right=右手；left=左手；both=双手协同）。",
+}
+
+_SINGLE_HAND_PROP: Dict[str, Any] = {
+    "type": "string",
+    "enum": ["auto", "right", "left"],
+    "description": "可选：指定单侧操作手（auto=按铰链开门方向或近侧人体工学自动选左右手；right=右手；left=左手）。",
 }
 
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "list_objects",
         "description": (
-            "列出当前可见的物体、家具/容器及可开关电器（按距机器人距离升序），"
-            "返回每项的 name、kind、pickupable、openable、receptacle、toggleable、requires_bimanual、"
-            "location、is_open、is_on、distance_m，同时返回 held_right/held_left/held_bimanual 及 "
-            "unexplored_closed_containers（局部可观测模式下尚未打开查看的关闭容器列表）。"
+            "列出可见物体、家具/容器/房门及可开关电器（按距离升序），返回自我中心字段 "
+            "room、relative_side(left/center/right)、left_hand_dist_m、right_hand_dist_m、recommended_hand，"
+            "以及 container 门向信息（open_swing_dir/ergonomic_open_hand/ergonomic_close_hand）、Tray 乘客 tray_passengers、"
+            "unexplored_closed_containers 与 closed_room_doors。可传 room_filter 仅查看特定房间，节省上下文。"
         ),
-        "parameters": {"type": "object", "properties": {}},
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "room_filter": {
+                    "type": "string",
+                    "description": "可选：按房间过滤（Kitchen/DiningRoom/LivingRoom/Bedroom/Study/Entryway 或 'current'），留空返回全屋。",
+                },
+            },
+        },
     },
     {
         "name": "get_object_info",
         "description": (
-            "查询指定物体、容器或电器的详细状态（location、in_closed_container、requires_bimanual、held_by、"
-            "is_open、is_on、has_free_slot、distance_m）。"
-            "注意区分: NOT_VISIBLE=局部可观测下暂不可见（可能藏在 unexplored_closed_containers 关闭容器里，先打开再查）; "
-            "OBJECT_NOT_FOUND=场景中不存在该名称。"
+            "查询指定物体、容器/房门或电器的详细状态（room、location、in_closed_container、requires_bimanual、"
+            "held_by、relative_side、left_hand_dist_m、right_hand_dist_m、recommended_hand、is_open、is_on、has_free_slot）。"
+            "注意区分: NOT_VISIBLE=局部可观测下暂不可见（先查 unexplored_closed_containers）; OBJECT_NOT_FOUND=不存在。"
         ),
         "parameters": {
             "type": "object",
@@ -47,9 +63,10 @@ TOOLS: List[Dict[str, Any]] = [
                 "object_name": {
                     "type": "string",
                     "description": (
-                        "标准英文名称：物体 GlassCup/Jar/Kettle/HoneyBottle/Juice/FruitBowl/Pitcher/Plant/Pot/Basket，"
-                        "家具容器 KitchenCounter/Stove/DiningTable/SideCabinet/CoffeeTable/TVStand/Microwave/Fridge/Drawer，"
-                        "电器 CoffeeMachine/Toaster/Stove/LivingLamp。"
+                        "标准英文名称：物体 GlassCup/Jar/Kettle/HoneyBottle/Juice/FruitBowl/Pitcher/Plant/SandwichBread/SoapDispenser/Tupperware/Pot/Basket/Tray；"
+                        "承载体/门 KitchenCounter/SinkCounter/Dishwasher/Stove/DiningTable/SideCabinet/CoffeeTable/TVStand/Nightstand/StudyDesk/EntryConsole/"
+                        "Microwave/Fridge/Drawer/Oven/BedroomDoor/NightstandDrawer/Wardrobe；"
+                        "电器 CoffeeMachine/Toaster/Stove/Faucet/Dishwasher/LivingLamp/BedroomLamp/DeskLamp。"
                     ),
                 },
             },
@@ -59,18 +76,16 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "navigate_to",
         "description": (
-            "规划无碰撞 A* 路径并驱动宇树 G1 双足走到目标物体、容器/家具或电器前停靠对齐。"
-            "错误码应对: OBJECT_NOT_FOUND=目标不存在; "
-            "NOT_VISIBLE=物体隐藏在未打开容器内，先导航打开 unexplored_closed_containers; "
-            "PATH_BLOCKED=被障碍物堵住（若有备选目标则改选，否则汇报）; "
-            "NAV_STUCK_HOLDING=手持重物卡死（可先 drop 脱手后重试或改用备选目标）。"
+            "规划无碰撞 A* 路径并驱动 G1 双足走到目标物体、容器/房门或电器前停靠对齐（按 hand 补偿左右肩偏）。"
+            "错误码应对: DOOR_CLOSED_ON_PATH=通往主卧的 BedroomDoor 关闭，先 navigate_to('BedroomDoor') -> open_container('BedroomDoor'); "
+            "NOT_VISIBLE=先探索未打开容器; PATH_BLOCKED=障碍阻挡; NAV_STUCK_HOLDING=先 drop 轻装重试。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "target_name": {
                     "type": "string",
-                    "description": "目标物体、家具/容器或电器名称（如 'GlassCup'、'Pot'、'Basket'、'CoffeeMachine'、'Stove'、'LivingLamp'、'DiningTable'）。",
+                    "description": "目标物体、家具/容器/房门或电器标准英文名称。",
                 },
                 "hand": _HAND_PROP,
             },
@@ -80,17 +95,17 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "open_container",
         "description": (
-            "用空闲手臂真实物理拉把手打开可开关容器或抽屉（'Microwave'、'Fridge'、'Drawer'；已开时幂等）。"
-            "开启后返回 revealed_objects。局部可观测搜索或抓取密封容器内物体前必须先调用本工具。"
-            "错误码: TOO_FAR=先 navigate_to; HANDS_BUSY=双手均占先放下至少一件; NOT_OPENABLE=非可开容器。"
+            "物理抓握把手拉开容器、抽屉或房门（Microwave/Fridge/Drawer/Oven/BedroomDoor/NightstandDrawer/Wardrobe）。"
+            "可传 hand='auto'|'right'|'left'；auto 会自动遵循人体工学规则（如右摆门用左手、左摆门用右手）。返回 revealed_objects。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "container_name": {
                     "type": "string",
-                    "description": "容器名称（'Microwave'、'Fridge' 或 'Drawer'）",
+                    "description": "容器/房门名：Microwave / Fridge / Drawer / Oven / BedroomDoor / NightstandDrawer / Wardrobe。",
                 },
+                "hand": _SINGLE_HAND_PROP,
             },
             "required": ["container_name"],
         },
@@ -98,16 +113,17 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "close_container",
         "description": (
-            "用空闲手臂物理推/关已打开的容器门或抽屉（'Microwave'、'Fridge'、'Drawer'；已关时幂等）。"
-            "错误码: TOO_FAR=先 navigate_to; HANDS_BUSY=双手均占先放下至少一件; NOT_OPENABLE=非可开容器。"
+            "物理推回/关闭已打开的容器、抽屉或房门（Microwave/Fridge/Drawer/Oven/BedroomDoor/NightstandDrawer/Wardrobe）。"
+            "auto 会自动遵循关门人体工学手侧规则，也可传 hand 指定左/右手。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "container_name": {
                     "type": "string",
-                    "description": "容器名称（'Microwave'、'Fridge' 或 'Drawer'）",
+                    "description": "容器/房门名：Microwave / Fridge / Drawer / Oven / BedroomDoor / NightstandDrawer / Wardrobe。",
                 },
+                "hand": _SINGLE_HAND_PROP,
             },
             "required": ["container_name"],
         },
@@ -115,21 +131,15 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "pickup",
         "description": (
-            "控制 G1 机械臂与 Inspire 五指灵巧手抓取指定物体。支持单手独立连拿两件轻小物品（右空用右、右忙用左，如 GlassCup+Jar）"
-            "以及 16-DoF 双臂协同端持大件/重物（'Pot'、'Basket' 会自动启用双手）。"
-            "错误码应对: TOO_FAR=先 navigate_to(object_name); "
-            "OBJECT_IN_CLOSED_CONTAINER=先 navigate_to(container) + open_container(container); "
-            "NOT_VISIBLE=物体未发现，先去打开 unexplored_closed_containers; "
-            "HANDS_BUSY=大件('Pot'/'Basket')需双手空闲，请先 put_down 或 drop 已持物体; "
-            "ALREADY_HOLDING=目标手(或双手)已被占用，先 put_down/drop; "
-            "NOT_PICKUPABLE / OBJECT_NOT_FOUND。"
+            "用 Inspire 五指灵巧手抓起物体。支持：hand='auto' 按左/右相对站位距离自动选最近最顺手手臂（避免跨体），"
+            "或显式指定 left/right；支持左右手各拿一件不同轻小物并行搬运；Pot/Basket/Tray 自动双手端持（端起 Tray 时上面放置的小件同步稳定随行）。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "object_name": {
                     "type": "string",
-                    "description": "可抓物体名：GlassCup/Jar/Kettle/HoneyBottle/Juice/FruitBowl/Pitcher/Plant（单手），Pot/Basket（双手）。",
+                    "description": "单手小件或双手大件标准英文名称（如 GlassCup/Jar/SandwichBread/Tray/Pot/Basket 等）。",
                 },
                 "hand": _HAND_PROP,
             },
@@ -139,21 +149,19 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "put_down",
         "description": (
-            "将手中物体零瞬移轻放回指定承载体或容器（'KitchenCounter'、'Stove'、'DiningTable'、'SideCabinet'、"
-            "'CoffeeTable'、'TVStand'、'Microwave'、'Fridge'、'Drawer'）。当双手各持一件不同物体时，可通过 object_name 或 hand 指定要放的那一件。"
-            "错误码应对: NOT_HOLDING=无该物体; TOO_FAR=先 navigate_to(receptacle_name); "
-            "RECEPTACLE_CLOSED=先 open_container; RECEPTACLE_FULL=改选其他承载体或先清空占位物体。"
+            "将手中物体轻放回指定承载体/容器或托盘 'Tray'。向 'Tray' 放上小件物品后再双手端起 Tray 可一次性组合运送多件物品；"
+            "双手各持一物时可用 object_name 或 hand 指定要放的那一件。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "receptacle_name": {
                     "type": "string",
-                    "description": "目标承载体或容器名称（如 'DiningTable'、'CoffeeTable'、'KitchenCounter'）。",
+                    "description": "承载体、容器或 'Tray'。",
                 },
                 "object_name": {
                     "type": "string",
-                    "description": "可选：双手各持一物时指定要放置的物体名（如 'GlassCup' 或 'Jar'）。",
+                    "description": "可选：双手各持一物时指定要放置的物体名。",
                 },
                 "hand": _HAND_PROP,
             },
@@ -162,10 +170,7 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "drop",
-        "description": (
-            "兜底脱手技能：将手持物体安全退后并放到身前地面。"
-            "专用于 NAV_STUCK_HOLDING 卡死或急需腾空机械手时脱手恢复。"
-        ),
+        "description": "兜底脱手技能：将手持物体安全退后放到身前地面（用于重物卡死或腾空手部恢复）。",
         "parameters": {
             "type": "object",
             "properties": {
@@ -176,25 +181,87 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "toggle_appliance",
         "description": (
-            "用空闲手伸出食指按压/拨动真实可交互家用电器的物理开关或旋钮并同步切换灯光/指示态："
-            "目前支持 'CoffeeMachine'（咖啡机按钮）、'Toaster'（烤面包机拉杆）、'Stove'（灶台旋钮）、'LivingLamp'（客厅落地灯）。"
-            "错误码应对: TOO_FAR=先 navigate_to(appliance_name); HANDS_BUSY=先放下物体; "
-            "NOT_TOGGLEABLE / OBJECT_NOT_FOUND。"
+            "伸出空闲手按压/拨动家用电器或水龙头开关并同步切换灯效/状态：支持 CoffeeMachine / Toaster / Stove / "
+            "Faucet / Dishwasher / LivingLamp / BedroomLamp / DeskLamp。"
         ),
         "parameters": {
             "type": "object",
             "properties": {
                 "appliance_name": {
                     "type": "string",
-                    "description": "电器名称：'CoffeeMachine'、'Toaster'、'Stove' 或 'LivingLamp'。",
+                    "description": "电器名称：CoffeeMachine / Toaster / Stove / Faucet / Dishwasher / LivingLamp / BedroomLamp / DeskLamp。",
                 },
                 "state": {
                     "type": "string",
                     "enum": ["on", "off"],
-                    "description": "目标开关状态，默认 'on'（开启='on'，关闭='off'）。",
+                    "description": "目标状态，'on' 开启，'off' 关闭。",
                 },
+                "hand": _SINGLE_HAND_PROP,
             },
             "required": ["appliance_name"],
+        },
+    },
+    {
+        "name": "transfer_hand",
+        "description": (
+            "身前双手空中交接：当某只手正拿着轻小物品、需换成另一侧手臂去放入紧邻台面/容器（如右持杯换成左手去放置）时调用，"
+            "要求另一侧手当前空置。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "from_hand": _SINGLE_HAND_PROP,
+                "to_hand": _SINGLE_HAND_PROP,
+            },
+        },
+    },
+    {
+        "name": "inspect_view",
+        "description": (
+            "调用机器人头部相机 head_cam 观察当前正前方视场（FoV）内的物体、门/容器状态与房间遮挡情况（门关着时无法看穿主卧内部）。"
+            "长任务探索/巡检或疑似环境发生变化时优先使用；include_image=true 可附带实时第一人称截图。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "include_image": {
+                    "type": "boolean",
+                    "description": "可选：是否附加 head_cam 实时截图供视觉核查（默认 false）。",
+                },
+            },
+        },
+    },
+    {
+        "name": "update_plan",
+        "description": (
+            "在 /goal 自主规划模式或复杂多步长任务中维护任务子目标清单（pending / in_progress / done / blocked），"
+            "同步写入不易丢失的工作记忆黑板与视频 HUD 字幕，便于长时任务边观察边动态调整。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "goal_summary": {
+                    "type": "string",
+                    "description": "总目标简述（建议简洁明确）。",
+                },
+                "subtasks": {
+                    "type": "array",
+                    "description": "子目标列表，每项包含 id、desc、status（pending/in_progress/done/blocked）。",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "desc": {"type": "string"},
+                            "status": {
+                                "type": "string",
+                                "enum": ["pending", "in_progress", "done", "blocked", "skipped"],
+                            },
+                        },
+                        "required": ["desc", "status"],
+                    },
+                },
+            },
+            "required": ["goal_summary", "subtasks"],
         },
     },
 ]
@@ -206,7 +273,7 @@ def anthropic_tools() -> List[Dict[str, Any]]:
         {
             "name": t["name"],
             "description": t["description"],
-            "input_schema": t["parameters"],
+            "input_schema": t["input_schema"] if "input_schema" in t else t["parameters"],
         }
         for t in TOOLS
     ]

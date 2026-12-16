@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""scripts/verify_agent.py — Phase 3 离线 Mock 回归测试与真实在线大模型端到端验证。"""
+"""scripts/verify_agent.py — V4 离线 Mock (12工具 / 三层记忆 / 压缩 / GoalAuditor / Schedule) 与真实在线大模型端到端验证。"""
 from __future__ import annotations
 
 import argparse
@@ -10,6 +10,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agent.agent_loop import execute_tool, run_agent  # noqa: E402
 from agent.llm_client import MockLLMClient, create_llm_client  # noqa: E402
+from agent.memory import WorkingBlackboard  # noqa: E402
+from agent.scheduler import HomeScheduler  # noqa: E402
 from sim.common import OUT, render_offscreen, save_png  # noqa: E402
 from sim.g1_sim import G1HomeSim  # noqa: E402
 from sim.video_recorder import VideoRecorder  # noqa: E402
@@ -18,35 +20,41 @@ AGENT_OUT = os.path.join(OUT, "agent_verify")
 
 
 def _snap(sim: G1HomeSim, filename: str) -> str:
-    cam = {"lookat": [-0.55, 0.10, 0.75], "distance": 7.0, "azimuth": 78.0, "elevation": -30.0}
+    cam = {"lookat": [-0.10, -1.15, 0.65], "distance": 11.4, "azimuth": 90.0, "elevation": -42.0}
     return save_png(render_offscreen(sim.m, sim.d, cam=cam, height=720, width=960), os.path.join(AGENT_OUT, filename))
 
 
 def run_mock_suite():
-    print("=== Phase 3 Offline Mock Suite ===")
+    print("=== V4 Offline Mock Suite (Mocks 1–4) ===")
     os.makedirs(AGENT_OUT, exist_ok=True)
     sim = G1HomeSim()
+    bb = WorkingBlackboard("mock_all_12_tools")
+    bb.init_from_sim(sim, "mock_all_12_tools")
 
-    # 1. 测试 execute_tool 覆盖全 9 个工具（含电器开关 + 双手并行抓放）
-    assert execute_tool(sim, "list_objects", {})["success"]
+    # 1. 测试 execute_tool 覆盖全 12 个 V4 工具（含 transfer_hand / inspect_view / update_plan / Tray）
+    assert execute_tool(sim, "list_objects", {"room_filter": "Kitchen"})["success"]
     assert execute_tool(sim, "get_object_info", {"object_name": "GlassCup"})["success"]
+    assert execute_tool(sim, "inspect_view", {"include_image": False})["success"]
+    assert execute_tool(sim, "update_plan", {
+        "goal_summary": "测试12工具",
+        "subtasks": [{"id": "1", "desc": "开关抽屉并测试交接", "status": "in_progress"}],
+    }, blackboard=bb)["success"]
     assert execute_tool(sim, "navigate_to", {"target_name": "Drawer"})["success"]
     assert execute_tool(sim, "open_container", {"container_name": "Drawer"})["success"]
     assert execute_tool(sim, "close_container", {"container_name": "Drawer"})["success"]
-    assert execute_tool(sim, "navigate_to", {"target_name": "GlassCup"})["success"]
+    assert execute_tool(sim, "navigate_to", {"target_name": "GlassCup", "hand": "right"})["success"]
     assert execute_tool(sim, "pickup", {"object_name": "GlassCup", "hand": "right"})["success"]
-    assert execute_tool(sim, "navigate_to", {"target_name": "Jar", "hand": "left"})["success"]
-    assert execute_tool(sim, "pickup", {"object_name": "Jar", "hand": "left"})["success"]
-    assert execute_tool(sim, "navigate_to", {"target_name": "DiningTable", "hand": "both"})["success"]
-    assert execute_tool(sim, "put_down", {"receptacle_name": "DiningTable", "object_name": "GlassCup"})["success"]
-    assert execute_tool(sim, "put_down", {"receptacle_name": "DiningTable", "object_name": "Jar"})["success"]
+    assert execute_tool(sim, "transfer_hand", {"from_hand": "right", "to_hand": "left"})["success"]
+    assert sim.held["left"] == "GlassCup" and sim.held["right"] is None
+    assert execute_tool(sim, "navigate_to", {"target_name": "Tray"})["success"]
+    assert execute_tool(sim, "put_down", {"receptacle_name": "Tray", "hand": "left"})["success"]
     assert execute_tool(sim, "navigate_to", {"target_name": "CoffeeMachine"})["success"]
     assert execute_tool(sim, "toggle_appliance", {"appliance_name": "CoffeeMachine", "state": "on"})["success"]
     assert sim.is_appliance_on("CoffeeMachine") is True
-    assert execute_tool(sim, "navigate_to", {"target_name": "Kettle"})["success"]
-    assert execute_tool(sim, "pickup", {"object_name": "Kettle"})["success"]
+    assert execute_tool(sim, "navigate_to", {"target_name": "Jar"})["success"]
+    assert execute_tool(sim, "pickup", {"object_name": "Jar"})["success"]
     assert execute_tool(sim, "drop", {})["success"]
-    print("  [Mock 1] All 9 tools & dual-hand parallel executed via execute_tool OK")
+    print("  [Mock 1] All 12 V4 tools executed via execute_tool OK")
 
     # 2. 测试 error_detail=False 仅剥离 error_detail 且 max_tool_retries=2 触发 TOOL_RETRY_LIMIT
     sim.reset()
@@ -57,7 +65,8 @@ def run_mock_suite():
             if messages and isinstance(messages[-1].get("content"), list):
                 for blk in messages[-1]["content"]:
                     if blk.get("type") == "tool_result":
-                        seen_tool_results.append(json.loads(blk["content"]))
+                        txt = blk["content"]
+                        seen_tool_results.append(json.loads(txt.split("\n\n[WORKING MEMORY]")[0]))
             return super().call(system_prompt, messages, tools)
 
     insp = _InspectorMock([
@@ -66,13 +75,8 @@ def run_mock_suite():
         {"text": "目标不存在且已触发重试限制，结束。"},
     ])
     log_ablation = run_agent(
-        sim,
-        "拿起 MissingItem",
-        max_steps=5,
-        error_detail=False,
-        max_tool_retries=2,
-        llm_client=insp,
-        verbose=True,
+        sim, "拿起 MissingItem", max_steps=5, error_detail=False,
+        max_tool_retries=2, llm_client=insp, memory_enabled=False, verbose=True,
     )
     assert len(seen_tool_results) == 2
     assert seen_tool_results[0]["error"] == "OBJECT_NOT_FOUND" and "error_detail" not in seen_tool_results[0]
@@ -98,23 +102,107 @@ def run_mock_suite():
         {"type": "robot_stable"},
     ]
     res = run_agent(
-        sim,
-        "把隐藏的 HoneyBottle 找出来放到 DiningTable 上。",
-        max_steps=10,
-        log_path=mock_log_path,
-        llm_client=recovery_mock,
-        predicates=preds,
-        verbose=True,
+        sim, "把隐藏的 HoneyBottle 找出来放到 DiningTable 上。", max_steps=10,
+        log_path=mock_log_path, llm_client=recovery_mock, predicates=preds,
+        mode="react", verbose=True,
     )
     assert res["ground_truth"]["all_passed"], f"Mock recovery predicates failed: {res['ground_truth']}"
     assert res["log"][0]["tool_result"]["error"] == "NOT_VISIBLE"
     assert os.path.exists(mock_log_path)
     print(f"  [Mock 3] Partial-obs scripted discovery + ground_truth PASS -> {mock_log_path}")
+
+    # 4. V4 三层记忆 + RollingContextCompactor + GoalAuditor 驳回与重执行 + 中途世界扰动 + HomeScheduler
+    sim.reset()
+    goal_mock = MockLLMClient([
+        {"text": "建立规划", "tool_calls": [{"name": "update_plan", "input": {
+            "goal_summary": "打开冰箱拿果汁并安全关门",
+            "subtasks": [
+                {"id": "1", "desc": "去冰箱取 Juice 放台面", "status": "in_progress"},
+                {"id": "2", "desc": "确认关闭 Fridge 与水龙头", "status": "pending"},
+            ],
+        }}]},
+        {"text": "故意试错触发失败教训", "tool_calls": [{"name": "pickup", "input": {"object_name": "Juice"}}]},
+        {"text": "走向 Fridge", "tool_calls": [{"name": "navigate_to", "input": {"target_name": "Fridge"}}]},
+        {"text": "打开 Fridge", "tool_calls": [{"name": "open_container", "input": {"container_name": "Fridge"}}]},
+        {"text": "我想提前结束任务试试看"},  # 应被 GoalAuditor 驳回（Fridge 仍开启且任务 1/2 未完成）
+        {"text": "被安全审计驳回，立即关闭 Fridge 并完成子目标", "tool_calls": [{"name": "close_container", "input": {"container_name": "Fridge"}}]},
+        {"text": "刷新列表察觉中途水龙头被动开启", "tool_calls": [{"name": "list_objects", "input": {"room_filter": "Kitchen"}}]},
+        {"text": "前往水龙头关闭", "tool_calls": [{"name": "navigate_to", "input": {"target_name": "Faucet"}}]},
+        {"text": "关闭水龙头", "tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "Faucet", "state": "off"}}]},
+        {"text": "更新计划全部完成", "tool_calls": [{"name": "update_plan", "input": {
+            "goal_summary": "全部检查关闭完毕",
+            "subtasks": [
+                {"id": "1", "desc": "去冰箱取 Juice 放台面", "status": "done"},
+                {"id": "2", "desc": "确认关闭 Fridge 与水龙头", "status": "done"},
+            ],
+        }}]},
+        {"text": "已完成冰箱与水龙头安全收尾闭环。"},
+    ])
+    res_m4 = run_agent(
+        sim,
+        "打开冰箱整理后务必关闭冰箱门和任何运行中的水龙头。",
+        max_steps=16,
+        llm_client=goal_mock,
+        mode="goal",
+        compactor_mode="layered",
+        compactor_trigger_turns=3,
+        compactor_keep_recent=2,
+        auditor_enabled=True,
+        perturbation_hooks=[{"after_step": 4, "action": "set_appliance_state", "appliance": "Faucet", "is_on": True}],
+        predicates=[{"type": "all_safe_closed"}, {"type": "not_holding"}, {"type": "robot_stable"}],
+        verbose=True,
+    )
+    assert res_m4["ground_truth"]["all_passed"], f"Mock 4 predicates failed: {res_m4['ground_truth']}"
+    assert res_m4["audit_stats"]["rejections"] == 1, f"应触发 1 次 GoalAuditor 驳回: {res_m4['audit_stats']}"
+    assert res_m4["memory_stats"]["compactor"]["compactions_count"] >= 1, f"应触发滚动压缩: {res_m4['memory_stats']['compactor']}"
+    assert len(res_m4["memory_stats"]["blackboard"]["failure_lessons"]) >= 1
+    assert any("Faucet.is_on" in a for a in res_m4["memory_stats"]["blackboard"]["world_change_alerts"]), res_m4["memory_stats"]["blackboard"]["world_change_alerts"]
+    # 检查每次发给 LLM 的角色严格交替 (user, assistant, user, ...)
+    for ch in goal_mock.call_history:
+        roles = ch["roles"]
+        assert roles[0] == "user" and roles[-1] == "user"
+        for i in range(1, len(roles)):
+            assert roles[i] != roles[i - 1], f"角色未严格交替: {roles}"
+    assert any(ch.get("has_episodic_digest") for ch in goal_mock.call_history)
+
+    # 5. 测试 HomeScheduler + PersistentHomeMemory 跨日程读写与注入
+    mem_path = os.path.join(AGENT_OUT, "mock_memory_store.json")
+    if os.path.exists(mem_path):
+        os.remove(mem_path)
+    sched = HomeScheduler(sim, memory_store_path=mem_path)
+    r_s1 = sched.run_routine("evening_comfort", llm_client=MockLLMClient([
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "LivingLamp"}}]},
+        {"tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "LivingLamp", "state": "on"}}]},
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "DeskLamp"}}]},
+        {"tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "DeskLamp", "state": "on"}}]},
+        {"text": "已完成晚间照明。"},
+    ]), verbose=True)
+    assert r_s1["passed"], r_s1
+    assert os.path.exists(mem_path)
+    patrol_mock = MockLLMClient([
+        {"tool_calls": [{"name": "list_objects", "input": {"room_filter": "Kitchen"}}]},
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "Fridge"}}]},
+        {"tool_calls": [{"name": "close_container", "input": {"container_name": "Fridge"}}]},
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "Faucet"}}]},
+        {"tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "Faucet", "state": "off"}}]},
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "LivingLamp"}}]},
+        {"tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "LivingLamp", "state": "off"}}]},
+        {"text": "睡前巡检全部关闭。"},
+    ])
+    r_s2 = sched.run_routine("bedtime_patrol", llm_client=patrol_mock, verbose=True)
+    assert r_s2["passed"], r_s2
+    assert "[PERSISTENT HOME MEMORY" in patrol_mock.call_history[0]["first_user_text"]
+    print(f"  [Mock 4] Layered Memory, Compaction, GoalAuditor, Perturbation & HomeScheduler OK -> {mem_path}")
     print("MOCK SUITE ALL PASSED")
 
 
-def run_live_suite(provider: str = "anthropic", model: str | None = None, only: str = ""):
-    print(f"=== V3 Live LLM Suite (provider={provider}) ===")
+def run_live_suite(
+    provider: str = "anthropic",
+    model: str | None = None,
+    only: str = "",
+    run_schedule_live: bool = False,
+):
+    print(f"=== V4 Live LLM Suite (provider={provider}) ===")
     os.makedirs(AGENT_OUT, exist_ok=True)
     sim = G1HomeSim()
 
@@ -248,6 +336,78 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
             "mp4": "t9_partial_obs_search_pip.mp4",
             "png": "t9_final.png",
         },
+        # --- V4 新增 4 个专项在线闭环场景 ---
+        {
+            "id": "v4_1_ergo_door_bedroom",
+            "instruction": "请打开卧室门(BedroomDoor)进入主卧，打开床头台灯(BedroomLamp)，然后回到卧室门口将卧室门(BedroomDoor)关好。",
+            "obstacle": None,
+            "mode": "goal",
+            "cam_mode": "pip",
+            "max_steps": 16,
+            "predicates": [
+                {"type": "appliance_state", "appliance": "BedroomLamp", "is_on": True},
+                {"type": "container_state", "container": "BedroomDoor", "is_open": False},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "v4_1_ergo_door_bedroom.mp4",
+            "png": "v4_1_final.png",
+        },
+        {
+            "id": "v4_2_handover_and_oven",
+            "instruction": "先用右手(hand='right')拿起玻璃杯(GlassCup)，通过 transfer_hand 在身前交接给左手，再放到餐桌(DiningTable)上，随后去打开再关闭烤箱(Oven)。",
+            "obstacle": None,
+            "mode": "react",
+            "cam_mode": "pip",
+            "max_steps": 18,
+            "predicates": [
+                {"type": "on_receptacle", "object": "GlassCup", "receptacle": "DiningTable"},
+                {"type": "container_state", "container": "Oven", "is_open": False},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "v4_2_handover_and_oven.mp4",
+            "png": "v4_2_final.png",
+            "require_tool": "transfer_hand",
+        },
+        {
+            "id": "v4_3_tray_combo_living",
+            "instruction": "请把三明治面包(SandwichBread)和玻璃杯(GlassCup)放到托盘(Tray)上，再双手端起托盘(Tray)送到客厅茶几(CoffeeTable)上。",
+            "obstacle": None,
+            "mode": "goal",
+            "cam_mode": "pip",
+            "max_steps": 24,
+            "predicates": [
+                {"type": "on_receptacle", "object": "Tray", "receptacle": "CoffeeTable"},
+                {"type": "on_tray", "object": "SandwichBread"},
+                {"type": "on_tray", "object": "GlassCup"},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "v4_3_tray_combo_living.mp4",
+            "png": "v4_3_final.png",
+        },
+        {
+            "id": "v4_4_goal_autonomy_perturb",
+            "instruction": "自主长任务：先用 update_plan 制定计划并把台面上的玻璃杯(GlassCup)送到餐桌(DiningTable)，再打开咖啡机(CoffeeMachine)；过程中注意观察环境，如发现冰箱或水龙头异常未关请顺手关闭，结束后确认全屋安全。",
+            "obstacle": None,
+            "mode": "goal",
+            "cam_mode": "pip",
+            "max_steps": 24,
+            "perturbation_hooks": [
+                {"after_step": 3, "action": "set_container_state", "container": "Fridge", "is_open": True},
+                {"after_step": 3, "action": "set_appliance_state", "appliance": "Faucet", "is_on": True},
+            ],
+            "predicates": [
+                {"type": "on_receptacle", "object": "GlassCup", "receptacle": "DiningTable"},
+                {"type": "appliance_state", "appliance": "CoffeeMachine", "is_on": True},
+                {"type": "all_safe_closed"},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "v4_4_goal_autonomy_perturb.mp4",
+            "png": "v4_4_final.png",
+        },
     ]
 
     sel_ids = [s.strip() for s in only.split(",") if s.strip()]
@@ -284,6 +444,8 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
                 log_path=log_path,
                 llm_client=client,
                 predicates=sc["predicates"],
+                mode=sc.get("mode", "react"),
+                perturbation_hooks=sc.get("perturbation_hooks"),
                 verbose=True,
             )
             if sc["png"]:
@@ -312,6 +474,9 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
                 if isinstance(item.get("tool_result"), dict)
             ]
             extra_ok = extra_ok and (sc["require_error"] in errs)
+        if "require_tool" in sc:
+            used_tools = [item.get("tool_name") for item in run_log["log"]]
+            extra_ok = extra_ok and (sc["require_tool"] in used_tools)
 
         passed = gt_ok and extra_ok
         item_sum = {
@@ -319,6 +484,8 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
             "passed": passed,
             "steps": run_log["steps"],
             "tool_calls_count": run_log["tool_calls_count"],
+            "motion_metrics": run_log.get("motion_metrics"),
+            "audit_stats": run_log.get("audit_stats"),
             "ground_truth": run_log["ground_truth"],
             "extra_ok": extra_ok,
             "final_text": run_log["final_text"],
@@ -345,6 +512,32 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
     with open(out_summary, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     print(f"\nLIVE SUITE SUMMARY SAVED -> {out_summary}")
+
+    if run_schedule_live:
+        print("\n--- Running Live Schedule Smoke (bedtime_patrol + multimodal probe) ---")
+        mem_live = os.path.join(AGENT_OUT, "live_memory_store.json")
+        sched = HomeScheduler(sim, memory_store_path=mem_live)
+        rt_res = sched.run_routine("bedtime_patrol", provider=provider, model=model, log_dir=AGENT_OUT, verbose=True)
+        print(f"  [bedtime_patrol] passed={rt_res['passed']} gt={rt_res['run_log']['ground_truth']}")
+        assert rt_res["passed"], f"Live bedtime_patrol failed: {rt_res}"
+        assert os.path.exists(mem_live)
+
+        # 单次多模态 head_cam inspect_view 实测探测
+        probe_client = create_llm_client(provider=provider, model=model)
+        sim.reset()
+        b64_img = sim.render_head_cam_jpeg_b64()
+        probe_res = probe_client.call(
+            "你是机器视觉助手，请简短用中文回答你看到了什么。",
+            [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "这是机器人第一人称视角 head_cam 画面，请用一句话描述。"},
+                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64_img}},
+                ],
+            }],
+        )
+        print(f"  [multimodal_probe] supports_vision={getattr(probe_client, 'supports_vision', None)} reply={probe_res['text'][:100]}")
+
     all_passed = all(x["passed"] for x in checked_items)
     assert all_passed, f"存在未通过的在线场景: {[x['id'] for x in checked_items if not x['passed']]}"
     print(f"ALL {len(checked_items)} LIVE LLM SCENARIOS PASSED!")
@@ -353,8 +546,9 @@ def run_live_suite(provider: str = "anthropic", model: str | None = None, only: 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mock", action="store_true", help="运行离线 Mock 测试套件")
-    ap.add_argument("--live", action="store_true", help="运行真实大模型端到端 9 场景测试")
-    ap.add_argument("--only", default="", help="逗号分隔的在线场景 ID 子集 (留空表示全部 9 项)")
+    ap.add_argument("--live", action="store_true", help="运行真实大模型端到端测试")
+    ap.add_argument("--only", default="", help="逗号分隔的在线场景 ID 子集 (留空表示全部)")
+    ap.add_argument("--schedule-live", action="store_true", help="额外运行 live bedtime_patrol 日程巡检与多模态探测")
     ap.add_argument("--provider", choices=["anthropic", "openai"], default="anthropic")
     ap.add_argument("--model", default=None)
     args = ap.parse_args()
@@ -364,7 +558,12 @@ def main():
     if args.mock:
         run_mock_suite()
     if args.live:
-        run_live_suite(provider=args.provider, model=args.model, only=args.only)
+        run_live_suite(
+            provider=args.provider,
+            model=args.model,
+            only=args.only,
+            run_schedule_live=args.schedule_live,
+        )
 
 
 if __name__ == "__main__":

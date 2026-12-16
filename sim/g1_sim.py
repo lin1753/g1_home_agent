@@ -2,6 +2,8 @@
 """sim/g1_sim.py — V4 宇树 G1 六区居家物理仿真器 (样条连续自然动作 / 人体工学双臂与门向 / 交接与托盘 / 7 纯被动门与 8 电器)。"""
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
 import os
@@ -9,10 +11,11 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import mujoco
 import numpy as np
+from PIL import Image
 import torch
 import yaml
 
-from sim.common import ASSETS, MODELS, assert_layout
+from sim.common import ASSETS, MODELS, assert_layout, render_offscreen
 from sim.ik_arm import (
     ARM_CARRY_HIGH,
     ARM_HIGH_READY,
@@ -153,6 +156,15 @@ class G1HomeSim:
         self.discovered_containers: Set[str] = set()
         self.force_fixed_right: bool = False
         self.last_used_hand: Optional[str] = None
+        self._hud_cache: Dict[str, str] = {
+            "step": "",
+            "tool": "",
+            "status": "",
+            "room": "",
+            "hand_note": "",
+            "plan": "",
+            "thought": "",
+        }
 
         # 动作自然度与人体工学遥测统计 (供 M4 对比评测)
         self._tracking_motion_side: Optional[str] = None
@@ -265,12 +277,40 @@ class G1HomeSim:
             return False
         return True
 
-    def _sync_hud(self, step: str = "", tool: str = "", status: str = ""):
+    def _sync_hud(
+        self,
+        step: Optional[str] = None,
+        tool: Optional[str] = None,
+        status: Optional[str] = None,
+        room: Optional[str] = None,
+        hand_note: Optional[str] = None,
+        plan: Optional[str] = None,
+        thought: Optional[str] = None,
+    ):
+        updates = {
+            "step": step,
+            "tool": tool,
+            "status": status,
+            "hand_note": hand_note,
+            "plan": plan,
+            "thought": thought,
+        }
+        for k, v in updates.items():
+            if v is not None:
+                self._hud_cache[k] = str(v)
+        self._hud_cache["room"] = str(room if room is not None else self.current_room())
         if self.recorder is not None and hasattr(self.recorder, "set_hud"):
             self.recorder.set_hud(
-                step=step, tool=tool, status=status,
-                held_r=self.held["right"], held_l=self.held["left"],
+                step=self._hud_cache["step"],
+                tool=self._hud_cache["tool"],
+                status=self._hud_cache["status"],
+                held_r=self.held["right"],
+                held_l=self.held["left"],
                 bimanual=self.held_bimanual,
+                room=self._hud_cache["room"],
+                hand_note=self._hud_cache["hand_note"],
+                plan=self._hud_cache["plan"],
+                thought=self._hud_cache["thought"],
             )
 
     def attach_recorder(self, recorder: Optional[VideoRecorder]):
@@ -341,6 +381,8 @@ class G1HomeSim:
         self.partial_obs = bool(partial_obs)
         self.discovered_containers = set()
         self.last_used_hand = None
+        for k in self._hud_cache:
+            self._hud_cache[k] = ""
         self._tracking_motion_side = None
         self._active_hand_trace = []
         self._hand_jerk_samples = []
@@ -645,14 +687,16 @@ class G1HomeSim:
             p_m = tp - 0.085 * ux
             p_p = tp + 0.085 * ux
             slots = [
-                [float(p_m[0]), float(p_m[1]), float(tp[2]) + 0.022],
-                [float(p_p[0]), float(p_p[1]), float(tp[2]) + 0.022],
+                [float(p_m[0]), float(p_m[1]), float(tp[2]) + 0.028],
+                [float(p_p[0]), float(p_p[1]), float(tp[2]) + 0.028],
             ]
             thr = min(float(min_clear), 0.10)
         else:
             slots = self.meta["receptacles"][rec_name]["placement_slots"]
             thr = float(min_clear)
         held_set = set(self.held_objects())
+        if self.held_bimanual == "Tray":
+            held_set.update(n for n, _, _ in self.tray_passengers)
         others = [
             self.object_pos(oname)[:2]
             for oname in self.meta["objects"]
@@ -668,7 +712,12 @@ class G1HomeSim:
         ]
         if not free:
             return None
-        free.sort(key=lambda s: float(np.linalg.norm(np.array(s[:2], dtype=float) - sh_xy)))
+        if hand == "both" and rec_name != "Tray":
+            def _min_clr(s):
+                return min((float(np.linalg.norm(np.array(s[:2], dtype=float) - oxy)) for oxy in others), default=9.9)
+            free.sort(key=lambda s: (-round(_min_clr(s), 3), float(np.linalg.norm(np.array(s[:2], dtype=float) - sh_xy))))
+        else:
+            free.sort(key=lambda s: float(np.linalg.norm(np.array(s[:2], dtype=float) - sh_xy)))
         return free[0]
 
     def _sync_tray_passengers(self):
@@ -803,6 +852,24 @@ class G1HomeSim:
         waypoints: List[Tuple[float, float]],
         timeout_s: float = 30.0,
     ) -> Tuple[bool, Optional[str], str]:
+        """沿 A* 航点走至停靠位 (target_xy, target_yaw)，行走期间屏蔽未持握物体防手指误碰移位。"""
+        held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        walk_shield_objs = [oname for oname in self.meta["objects"] if oname not in held_all]
+        for oname in walk_shield_objs:
+            self._set_obj_collision(oname, enabled=True, ignore_hand=True)
+        try:
+            return self._walk_to_pose_impl(target_xy, target_yaw, waypoints, timeout_s=timeout_s)
+        finally:
+            for oname in walk_shield_objs:
+                self._set_obj_collision(oname, enabled=True, ignore_hand=False)
+
+    def _walk_to_pose_impl(
+        self,
+        target_xy: Tuple[float, float],
+        target_yaw: float,
+        waypoints: List[Tuple[float, float]],
+        timeout_s: float = 30.0,
+    ) -> Tuple[bool, Optional[str], str]:
         """沿 A* 航点走至停靠位 (target_xy, target_yaw)，含退让、卡死与摔倒监测。"""
         if not waypoints:
             waypoints = [target_xy]
@@ -896,7 +963,7 @@ class G1HomeSim:
                     vyaw = float(np.clip(1.15 * eyaw, -0.55, 0.55))
                 else:
                     turning_stop_active = False
-                    vx = float(np.clip(1.05 * ex, -0.28, 0.34))
+                    vx = float(np.clip(0.95 * ex, -0.32, 0.24))
                     vy = float(np.clip(1.05 * ey, -0.22, 0.22))
                     vyaw = float(np.clip(1.15 * eyaw, -0.55, 0.55))
             else:
@@ -911,7 +978,8 @@ class G1HomeSim:
                     vy = 0.0
                     vyaw = float(np.clip(1.25 * eyaw, -0.75, 0.75))
                 else:
-                    vx = float(np.clip(0.85 * ex * max(0.0, math.cos(eyaw)), -0.18, 0.40))
+                    vmax_f = float(np.clip(0.22 + 0.18 * (dist - 0.65) / 0.50, 0.22, 0.40)) if (is_final and dist <= 1.15) else 0.40
+                    vx = float(np.clip(0.85 * ex * max(0.0, math.cos(eyaw)), -0.18, vmax_f))
                     vy = float(np.clip(0.45 * ey, -0.18, 0.18))
                     vyaw = float(np.clip(1.05 * eyaw, -0.60, 0.60))
 
@@ -1214,8 +1282,10 @@ class G1HomeSim:
             return False, "ALREADY_HOLDING", f"正双手端持 '{self.held_bimanual}'，请先放下"
         both_were_free = self.both_hands_free()
         obj_pos_probe = self.object_pos(obj_name)
+        rec_name = self.infer_object_receptacle(obj_name)
         if side == "auto":
-            use_side = self.choose_ergonomic_hand(obj_pos_probe)
+            # 微波炉左铰链门打开后遮挡左侧，腔内取物自动优先无遮挡右手（若右手占则用左手）
+            use_side = self.free_hand(prefer="right") if rec_name == "Microwave" else self.choose_ergonomic_hand(obj_pos_probe)
             if use_side is None:
                 return False, "ALREADY_HOLDING", f"双手均已持物 (右={self.held['right']}, 左={self.held['left']})，请先放下至少一件"
         elif side in ("right", "left"):
@@ -1226,7 +1296,6 @@ class G1HomeSim:
             return False, "BAD_ARGS", f"未知手臂侧 '{side}'"
 
         px, py, _, pyaw = self.robot_pose()
-        rec_name = self.infer_object_receptacle(obj_name)
         obj_pos = self.object_pos(obj_name)
         bottom_off = float(ometa["bottom_offset"])
         gtype = ometa.get("grasp_type", "cylindrical_side")
@@ -1322,7 +1391,8 @@ class G1HomeSim:
             self._safe_retract_to_stand(ret_xy[0], ret_xy[1], pyaw, side=use_side)
             return False, err_c, det
 
-        carry_goals = {**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}
+        wp_carry = -0.06 if (self.held["right"] is not None and self.held["left"] is not None) else 0.0
+        carry_goals = {**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": wp_carry}
         if not self.hold_station(
             0.55 if rec_name == "Microwave" else 0.50,
             hold_xy=ret_xy, hold_yaw=pyaw,
@@ -1333,6 +1403,34 @@ class G1HomeSim:
             self._safe_retract_to_stand(ret_xy[0], ret_xy[1], pyaw, side=use_side)
             return False, "ROBOT_FALLEN", "收回高位携带姿态时失稳"
         return True, None, ""
+
+    def _safe_forward_step(
+        self,
+        px: float,
+        py: float,
+        pyaw: float,
+        desired_step: float,
+        host_rec: Optional[str],
+        max_step: float = 0.14,
+        min_margin: float = 0.22,
+    ) -> float:
+        """在保证距家具边缘至少 min_margin 安全余量的前提下，计算允许的前进步幅。"""
+        u_fwd_x, u_fwd_y = math.cos(pyaw), math.sin(pyaw)
+        step = float(np.clip(desired_step, -0.04, max_step))
+        if step > 0.0 and host_rec in self.meta["receptacles"]:
+            ax0, ax1, ay0, ay1, _, _ = self.meta["receptacles"][host_rec]["aabb"]
+            if u_fwd_y > 0.7:
+                max_clr = max(0.0, (ay0 - min_margin) - py)
+            elif u_fwd_y < -0.7:
+                max_clr = max(0.0, py - (ay1 + min_margin))
+            elif u_fwd_x > 0.7:
+                max_clr = max(0.0, (ax0 - min_margin) - px)
+            elif u_fwd_x < -0.7:
+                max_clr = max(0.0, px - (ax1 + min_margin))
+            else:
+                max_clr = 0.06
+            step = min(step, max_clr)
+        return float(step)
 
     def execute_pickup_bimanual(self, obj_name: str) -> Tuple[bool, Optional[str], str]:
         """双臂 16-DoF 协同端起大件/重物：对称靠近双侧抓点、五指同步包络、weld_R + conn_L 共同受力托举。"""
@@ -1345,20 +1443,35 @@ class G1HomeSim:
         dz = float(ometa.get("bimanual_grasp_dz", 0.065))
 
         px, py, _, pyaw = self.robot_pose()
+        host_rec = self.infer_object_receptacle(obj_name)
+        if host_rec in self.meta["receptacles"]:
+            rec_yaw = float(self.meta["receptacles"][host_rec]["dock_pose"][2])
+            if abs(_wrap_pi(rec_yaw - pyaw)) < 0.65:
+                pyaw = rec_yaw
         u_fwd = np.array([math.cos(pyaw), math.sin(pyaw), 0.0], dtype=float)
         u_right = np.array([math.sin(pyaw), -math.cos(pyaw), 0.0], dtype=float)
         u_rob = -u_fwd
 
         fwd_dist = float(np.dot(obj_pos[:2] - np.array([px, py]), u_fwd[:2]))
-        step_f = float(np.clip(fwd_dist - 0.56, -0.04, 0.06))
-        rx, ry = px + step_f * u_fwd[0], py + step_f * u_fwd[1]
+        step_f = self._safe_forward_step(
+            px, py, pyaw,
+            desired_step=fwd_dist - 0.52,
+            host_rec=host_rec,
+            max_step=0.14,
+            min_margin=0.19,
+        )
+        lat_err = float(np.dot(obj_pos[:2] - np.array([px, py]), u_right[:2]))
+        step_r = float(np.clip(lat_err, -0.15, 0.15))
+        rx = px + step_f * u_fwd[0] + step_r * u_right[0]
+        ry = py + step_f * u_fwd[1] + step_r * u_right[1]
 
         p_c = obj_pos + np.array([0.0, 0.0, dz], dtype=float)
         gR = p_c + hw * u_right
         gL = p_c - hw * u_right
 
+        lift_dur = 0.55 if (abs(step_f) > 0.04 or abs(step_r) > 0.04) else 0.35
         if not self.hold_station(
-            0.35, hold_xy=(rx, ry), hold_yaw=pyaw,
+            lift_dur, hold_xy=(rx, ry), hold_yaw=pyaw,
             act_goals={**ARM_SIDE_LIFT, **strip_waist(LEFT_ARM_SIDE_LIFT), **HAND_OPEN, **HAND_OPEN_LEFT},
             precise=True,
         ):
@@ -1515,6 +1628,35 @@ class G1HomeSim:
         self.last_used_hand = use_side
 
         # 1. 直接从高位携带姿经 5-DoF 物体坐标系竖直轨迹送达槽位上方 1.5cm（避免外展摆甩）
+        if rec_name == "Tray":
+            tray_host = self.infer_object_receptacle("Tray")
+            if tray_host in self.meta["receptacles"]:
+                rec_yaw = float(self.meta["receptacles"][tray_host]["dock_pose"][2])
+                if abs(_wrap_pi(rec_yaw - pyaw)) < 0.65:
+                    pyaw = rec_yaw
+            u_fwd_xy = np.array([math.cos(pyaw), math.sin(pyaw)], dtype=float)
+            fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd_xy))
+            if fwd_dist > 0.58:
+                step_f = self._safe_forward_step(
+                    px, py, pyaw,
+                    desired_step=fwd_dist - 0.54,
+                    host_rec=tray_host,
+                    max_step=0.08,
+                    min_margin=0.27,
+                )
+                if step_f > 0.015:
+                    px += step_f * float(u_fwd_xy[0])
+                    py += step_f * float(u_fwd_xy[1])
+                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True):
+                        return False, "ROBOT_FALLEN", "靠近托盘前移时失稳"
+            elif fwd_dist < 0.48:
+                step_f = max(-0.08, fwd_dist - 0.52)
+                if step_f < -0.015:
+                    px += step_f * float(u_fwd_xy[0])
+                    py += step_f * float(u_fwd_xy[1])
+                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True):
+                        return False, "ROBOT_FALLEN", "调整托盘站位后退时失稳"
+
         in_cavity = rec_name in ("Microwave", "Fridge", "Oven")
         is_low_drawer = rec_name in ("Drawer", "NightstandDrawer", "Oven") or (surface_z < 0.60)
         vec_to_rob = np.array([px - place_center[0], py - place_center[1], 0.0], dtype=float)
@@ -1533,6 +1675,16 @@ class G1HomeSim:
             traj = [hover_pos, place_pos]
             retract_wp = [place_center + np.array([0.0, 0.0, 0.14], dtype=float)]
             upright_w = 0.05
+        elif rec_name == "Tray":
+            hover_pos = place_center + np.array([0.0, 0.0, 0.16], dtype=float)
+            mid_1 = place_center + np.array([0.0, 0.0, 0.09], dtype=float)
+            place_pos = place_center + np.array([0.0, 0.0, 0.055], dtype=float)
+            traj = [hover_pos, mid_1, place_pos]
+            retract_wp = [
+                place_pos + np.array([0.0, 0.0, 0.14], dtype=float),
+                place_pos + 0.14 * u_rob + np.array([0.0, 0.0, 0.16], dtype=float),
+            ]
+            upright_w = 0.65
         else:
             hover_pos = place_center + np.array([0.0, 0.0, 0.14], dtype=float)
             mid_1 = place_center + np.array([0.0, 0.0, 0.06], dtype=float)
@@ -1541,68 +1693,85 @@ class G1HomeSim:
             retract_wp = [place_pos + 0.15 * u_rob + np.array([0.0, 0.0, 0.07], dtype=float)]
             upright_w = 0.55
 
-        ok, _, err_c, det = self._move_arm_cartesian(
-            traj, step_dur=0.42, side=use_side,
-            p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
-            hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-            continuous=True,
+        tray_shield_objs = (
+            ["Tray"] + [n for n in self.objects_on_tray() if n != obj_name]
+            if rec_name == "Tray"
+            else []
         )
-        if not ok:
-            self.hold_station(
-                0.40, hold_xy=(px, py), hold_yaw=pyaw,
-                act_goals={**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
-            )
-            return False, err_c, det
+        for nm in tray_shield_objs:
+            self._set_obj_collision(nm, enabled=True, ignore_hand=True)
 
-        # 释放前短暂停稳消除横向残余惯性，再核验离地净空 (>= 6mm)
-        self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, precise=True)
-        obj_bid = self.m.body(ometa["body"]).id
-        cur_p = self.d.xpos[obj_bid].copy()
-        clr = float(cur_p[2] - bottom_off - surface_z)
-        if clr < 0.006:
-            fix_pos = np.array([cur_p[0], cur_p[1], surface_z + bottom_off + 0.016], dtype=float)
-            self._move_arm_cartesian(
-                [fix_pos], step_dur=0.28, side=use_side,
+        try:
+            ok, _, err_c, det = self._move_arm_cartesian(
+                traj, step_dur=0.42, side=use_side,
                 p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
                 hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                continuous=True,
             )
+            if not ok:
+                self.hold_station(
+                    0.40, hold_xy=(px, py), hold_yaw=pyaw,
+                    act_goals={**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
+                )
+                return False, err_c, det
 
-        # 3. 彻底零瞬移释放：严禁写 d.qpos，仅解焊并清零残余约束数值速度，完全靠重力自然落地
-        weld_key = "weld_R" if use_side == "right" else "weld_L"
-        eq_id = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, ometa[weld_key])
-        j = self.m.joint(ometa["joint"])
-        va = int(j.dofadr[0])
-        self.d.eq_active[eq_id] = 0
-        self.d.qvel[va:va + 6] = 0.0
-        self._set_obj_collision(obj_name, enabled=True, ignore_hand=True)
-        self.held[use_side] = None
-        self.held_rel_pose[use_side] = None
-        self._sync_hud()
+            # 释放前短暂停稳消除横向残余惯性，再核验离地净空 (>= 6mm)
+            self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, precise=True)
+            obj_bid = self.m.body(ometa["body"]).id
+            cur_p = self.d.xpos[obj_bid].copy()
+            clr = float(cur_p[2] - bottom_off - surface_z)
+            if clr < 0.006:
+                fx, fy = (place_center[0], place_center[1]) if rec_name == "Tray" else (cur_p[0], cur_p[1])
+                fz_off = 0.036 if rec_name == "Tray" else 0.016
+                fix_pos = np.array([fx, fy, surface_z + bottom_off + fz_off], dtype=float)
+                self._move_arm_cartesian(
+                    [fix_pos], step_dur=0.28, side=use_side,
+                    p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
+                    hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                )
 
-        if not self.hold_station(0.45, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_open}, precise=True):
-            self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            return False, "ROBOT_FALLEN", "松手张指时失稳"
+            # 3. 彻底零瞬移释放：严禁写 d.qpos，仅解焊并清零残余约束数值速度，完全靠重力自然落地
+            weld_key = "weld_R" if use_side == "right" else "weld_L"
+            eq_id = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, ometa[weld_key])
+            j = self.m.joint(ometa["joint"])
+            va = int(j.dofadr[0])
+            self.d.eq_active[eq_id] = 0
+            self.d.qvel[va:va + 6] = 0.0
+            if rec_name == "Tray":
+                t_va = int(self.m.joint(self.meta["objects"]["Tray"]["joint"]).dofadr[0])
+                self.d.qvel[t_va:t_va + 6] = 0.0
+            self._set_obj_collision(obj_name, enabled=True, ignore_hand=True)
+            self.held[use_side] = None
+            self.held_rel_pose[use_side] = None
+            self._sync_hud()
 
-        # 4. 安全撤回并折叠离台，恢复默认姿态后再恢复手-物全碰撞（保留对侧已持物体）
-        self._move_arm_cartesian(
-            retract_wp, step_dur=0.35, side=use_side,
-            hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-        )
-        if not self.hold_station(
-            0.35, hold_xy=(px, py), hold_yaw=pyaw,
-            act_goals={**other_goals, **strip_waist(self._arm_withdraw(use_side)), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
-        ):
+            if not self.hold_station(0.45, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_open}, precise=True):
+                self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+                return False, "ROBOT_FALLEN", "松手张指时失稳"
+
+            # 4. 安全撤回并折叠离台，恢复默认姿态后再恢复手-物全碰撞（保留对侧已持物体）
+            self._move_arm_cartesian(
+                retract_wp, step_dur=0.35, side=use_side,
+                hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+            )
+            if not self.hold_station(
+                0.35, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**other_goals, **strip_waist(self._arm_withdraw(use_side)), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
+            ):
+                self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+                return False, "ROBOT_FALLEN", "撤臂离台折叠时失稳"
+            if not self.hold_station(
+                0.40, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+            ):
+                self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+                return False, "ROBOT_FALLEN", "收回默认站姿时失稳"
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            return False, "ROBOT_FALLEN", "撤臂离台折叠时失稳"
-        if not self.hold_station(
-            0.40, hold_xy=(px, py), hold_yaw=pyaw,
-            act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
-        ):
-            self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            return False, "ROBOT_FALLEN", "收回默认站姿时失稳"
-        self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-        self.hold_station(0.25, hold_xy=(px, py), hold_yaw=pyaw)
-        return True, None, ""
+            self.hold_station(0.25, hold_xy=(px, py), hold_yaw=pyaw)
+            return True, None, ""
+        finally:
+            for nm in tray_shield_objs:
+                self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
     def execute_transfer_hand(self, from_side: str, to_side: str) -> Tuple[bool, Optional[str], str]:
         """身前双手空中交接：利用 16-DoF 共享腰部耦合 IK 在胸前安全区从一只手物理换握至另一只手。"""
@@ -1757,16 +1926,32 @@ class G1HomeSim:
         p_rel_R = info.get("p_rel_R", np.array([-0.045, -0.125, 0.0], dtype=float))
         q_rel_R = info.get("q_rel_R", np.array([1.0, 0.0, 0.0, 0.0], dtype=float))
 
+        if rec_name and rec_name in self.meta["receptacles"]:
+            rec_yaw = float(self.meta["receptacles"][rec_name]["dock_pose"][2])
+            if abs(_wrap_pi(rec_yaw - pyaw)) < 0.65:
+                pyaw = rec_yaw
         u_fwd = np.array([math.cos(pyaw), math.sin(pyaw), 0.0], dtype=float)
         u_right = np.array([math.sin(pyaw), -math.cos(pyaw), 0.0], dtype=float)
         u_rob = -u_fwd
 
-        # 保持躯干距放置中心约 0.50m，避免宽大物体释放瞬间与胸/腕产生挤压穿透
+        # 保持躯干距放置中心约 0.48m，在安全边沿内协调前后与横向对正后再下放
         fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
-        step_f = float(np.clip(fwd_dist - 0.50, -0.14, 0.06))
-        rx, ry = px + step_f * u_fwd[0], py + step_f * u_fwd[1]
-        if abs(step_f) > 0.02:
-            if not self.hold_station(0.45, hold_xy=(rx, ry), hold_yaw=pyaw, precise=True):
+        step_f = self._safe_forward_step(
+            px, py, pyaw,
+            desired_step=fwd_dist - 0.48,
+            host_rec=rec_name,
+            max_step=0.16,
+            min_margin=0.22,
+        )
+        lat_err = float(np.dot(place_center[:2] - np.array([px, py]), u_right[:2]))
+        step_r = float(np.clip(lat_err, -0.15, 0.15))
+        rx = px + step_f * u_fwd[0] + step_r * u_right[0]
+        ry = py + step_f * u_fwd[1] + step_r * u_right[1]
+        if abs(step_f) > 0.02 or abs(step_r) > 0.02:
+            if not self.hold_station(
+                0.65, hold_xy=(rx, ry), hold_yaw=pyaw,
+                act_goals={"waist_pitch_joint": 0.0}, precise=True,
+            ):
                 if self.bimanual_carry_goals:
                     self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, act_goals=self.bimanual_carry_goals)
                 return False, "ROBOT_FALLEN", "双手放置前调整站位时失稳"
@@ -2070,13 +2255,19 @@ class G1HomeSim:
             target_pre = rec["dock_pose"] if open_it else rec["open_dock_pose"]
             dx0, dy0, dyaw0 = float(target_pre[0]), float(target_pre[1]), float(target_pre[2])
             if rec_name == "Drawer":
-                # 按抽屉实时把手 X 与选用手侧动态对齐站位，避免左臂撞北柜壁或半开状态下距把手过远
-                dx0 = float(np.clip(float(h_probe[0]) - 0.32, 2.26, 2.56))
+                # 按抽屉实时把手 X 与选用手侧动态对齐，近距采用 hold_station 精对位防转向绕行
+                off = 0.30 if open_it else 0.27
+                dx0 = float(np.clip(float(h_probe[0]) - off, 2.30, 2.58))
                 dy0 = -0.18 if use_side == "left" else -0.06
-            if math.hypot(cx0 - dx0, cy0 - dy0) > 0.08 or abs(_wrap_pi(cyaw0 - dyaw0)) > 0.12:
-                ok_pre, err_c, det = self.walk_to_pose((dx0, dy0), dyaw0, [(dx0, dy0)], timeout_s=6.0)
-                if not ok_pre:
-                    return False, err_c, det
+            dist_pre = math.hypot(cx0 - dx0, cy0 - dy0)
+            if dist_pre > 0.06 or abs(_wrap_pi(cyaw0 - dyaw0)) > 0.10:
+                if rec_name == "Drawer" and (not open_it) and dist_pre <= 0.38:
+                    if not self.hold_station(0.80, hold_xy=(dx0, dy0), hold_yaw=dyaw0, precise=True):
+                        return False, "ROBOT_FALLEN", "抽屉近距精对位时失稳"
+                else:
+                    ok_pre, err_c, det = self.walk_to_pose((dx0, dy0), dyaw0, [(dx0, dy0)], timeout_s=6.0)
+                    if not ok_pre:
+                        return False, err_c, det
         elif rec_name == "Microwave" and not open_it and q_now < -0.5:
             ok_pre, err_c, det = self.walk_to_pose((0.78, 1.32), math.pi / 2.0, [(0.78, 1.32)], timeout_s=6.0)
             if not ok_pre:
@@ -2152,7 +2343,7 @@ class G1HomeSim:
             hold_c_yaw = pyaw
         self._set_door_pull_collision(rec_name, door_body, restore=False)
         if rec_name in ("Fridge", "Microwave", "BedroomDoor", "Wardrobe") or (
-            rec_name in ("Drawer", "NightstandDrawer") and not both_were_free
+            rec_name == "Drawer" and open_it and use_side == "left" and not both_were_free
         ):
             hi_c = ARM_HIGH_READY if use_side == "right" else LEFT_ARM_HIGH_READY
             self.hold_station(
@@ -2303,7 +2494,7 @@ class G1HomeSim:
                 anc = self.d.xanchor[j_id].copy()
                 gs0 = self.d.site_xpos[self._grasp_site_id(use_side)].copy()
                 r_vec = gs0[:2] - anc[:2]
-                th_goal = -1.65 if open_it else 0.04
+                th_goal = -1.55 if open_it else 0.04
                 n_sub = 20
                 rx0, ry0, _, ryaw0 = self.robot_pose()
                 for k in range(1, n_sub + 1):
@@ -2315,13 +2506,13 @@ class G1HomeSim:
                     hy = anc[1] + st * r_vec[0] + ct * r_vec[1]
                     if open_it:
                         if from_east:
-                            bx = rx0 + 0.35 * frac
-                            by = ry0 + 0.04 * frac
-                            byaw = _wrap_pi(math.pi + 0.35 * frac)
+                            bx = rx0 + 0.55 * frac
+                            by = ry0 + 0.25 * frac
+                            byaw = _wrap_pi(math.pi - 0.35 * frac)
                         else:
-                            bx = rx0 + 0.65 * frac
-                            by = ry0 + 0.04 * frac
-                            byaw = -0.35 * frac
+                            bx = rx0 + 0.95 * (frac ** 0.85)
+                            by = ry0 - 0.04 * frac
+                            byaw = -0.48 * frac
                     else:
                         bx = (1.0 - frac) * rx0 + frac * 4.08 + 0.25 * math.sin(math.pi * frac)
                         by = (1.0 - frac) * ry0 + frac * (-1.18)
@@ -2335,7 +2526,7 @@ class G1HomeSim:
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "开关卧室门时失稳"
                     q_live = float(self.d.qpos[q_adr])
-                    if (open_it and q_live <= -1.20) or ((not open_it) and q_live >= -0.14):
+                    if (open_it and q_live <= -1.30) or ((not open_it) and q_live >= -0.14):
                         break
 
             else:  # Fridge: 左手拉开 / 右手推闭 全身协调大角度弧线
@@ -2377,6 +2568,12 @@ class G1HomeSim:
         self.hold_station(0.28, hold_xy=(cx, cy), hold_yaw=cyaw, act_goals={**other_arm, **hand_open}, precise=True)
         retract_final = {**other_arm, **strip_waist(arm_stand), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}
         self.hold_station(0.38, hold_xy=(cx, cy), hold_yaw=cyaw, act_goals=retract_final)
+        if rec_name == "BedroomDoor" and open_it:
+            cx, cy, _, cyaw = self.robot_pose()
+            if cy < -1.55 or cx < 3.95:
+                tgt_yaw_bd = math.pi if from_east else 0.0
+                self.walk_to_pose((4.08, -1.38), tgt_yaw_bd, [(4.08, -1.38)], timeout_s=6.0)
+                cx, cy, _, cyaw = self.robot_pose()
         if rec_name == "Oven" and open_it:
             for _ in range(70):
                 if not self.is_stable():
@@ -2413,6 +2610,9 @@ class G1HomeSim:
         """用空闲手（按人体工学近手或指定侧）伸出食指按压/拨动电器开关，实时驱动开关关节与灯光/指示状态。"""
         app = self.meta["appliances"][app_name]
         sw = np.array(app["switch_pos"], dtype=float)
+        if app_name == "BedroomLamp":
+            # 触碰灯座西侧正面开关盒 (x=5.71)，避免前探过深导致脚尖顶撞床头柜底座 ns_bot_col
+            sw[0] = min(float(sw[0]), 5.71)
         both_were_free = self.both_hands_free()
         if side in ("right", "left"):
             if self.held_bimanual is not None or self.held[side] is not None:
@@ -2505,3 +2705,167 @@ class G1HomeSim:
                        "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
         )
         return True, None, ""
+
+    # ------------------------------------------------------------------ V4 第一人称视野感知 & 动态世界扰动接口
+    def get_head_cam_fov_items(self, max_dist_m: float = 5.5) -> Dict[str, Any]:
+        """根据 head_cam 几何位姿与视场角过滤当前视野内的物体、容器/门及电器。"""
+        cid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
+        cam_pos = self.d.cam_xpos[cid].copy()
+        R_cam = self.d.cam_xmat[cid].reshape(3, 3)
+        fovy_deg = float(self.m.cam_fovy[cid])
+        tan_y = math.tan(math.radians(fovy_deg * 0.5))
+        tan_x = tan_y * (4.0 / 3.0)
+
+        cur_room = self.current_room()
+        bd_open = bool(self.is_container_open("BedroomDoor"))
+        occluded_rooms: List[str] = []
+        if not bd_open:
+            occluded_rooms = ["Bedroom"] if cur_room != "Bedroom" else [
+                r for r in self.meta.get("rooms", {}) if r != "Bedroom"
+            ]
+
+        def _project(pt: np.ndarray) -> Optional[Tuple[float, str]]:
+            rel = pt - cam_pos
+            xc = float(np.dot(rel, R_cam[:, 0]))
+            yc = float(np.dot(rel, R_cam[:, 1]))
+            zc = float(-np.dot(rel, R_cam[:, 2]))
+            if zc <= 0.15 or zc > float(max_dist_m):
+                return None
+            if abs(xc) > zc * tan_x or abs(yc) > zc * tan_y:
+                return None
+            nx = xc / max(zc * tan_x, 1e-6)
+            cam_side = "left" if nx < -0.18 else ("right" if nx > 0.18 else "center")
+            return round(zc, 3), cam_side
+
+        in_view_objects: List[Dict[str, Any]] = []
+        for oname in self.meta["objects"]:
+            if not self.is_object_visible(oname):
+                continue
+            pos = self.object_pos(oname)
+            rm = get_room_name(self.meta, float(pos[0]), float(pos[1]))
+            if rm in occluded_rooms and not self.is_holding(oname):
+                continue
+            proj = _project(pos)
+            if proj is not None:
+                in_view_objects.append({
+                    "name": oname,
+                    "room": rm,
+                    "location": self.infer_object_receptacle(oname),
+                    "distance_m": proj[0],
+                    "cam_side": proj[1],
+                })
+
+        in_view_containers: List[Dict[str, Any]] = []
+        for rname, rec in self.meta["receptacles"].items():
+            rm = rec.get("room") or get_room_name(self.meta, 0.5 * (rec["aabb"][0] + rec["aabb"][1]), 0.5 * (rec["aabb"][2] + rec["aabb"][3]))
+            if (not rec.get("is_room_door")) and (rm in occluded_rooms):
+                continue
+            if rec.get("handle_geom") and mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, rec["handle_geom"]) >= 0:
+                pt = self.d.geom_xpos[self.m.geom(rec["handle_geom"]).id].copy()
+            else:
+                ax0, ax1, ay0, ay1, az0, az1 = rec["aabb"]
+                pt = np.array([0.5 * (ax0 + ax1), 0.5 * (ay0 + ay1), 0.5 * (az0 + az1)], dtype=float)
+            proj = _project(pt)
+            if proj is not None:
+                entry: Dict[str, Any] = {
+                    "name": rname,
+                    "room": rm,
+                    "openable": bool(rec.get("openable")),
+                    "distance_m": proj[0],
+                    "cam_side": proj[1],
+                }
+                if rec.get("openable"):
+                    entry["is_open"] = self.is_container_open(rname)
+                in_view_containers.append(entry)
+
+        in_view_appliances: List[Dict[str, Any]] = []
+        for aname, app in self.meta.get("appliances", {}).items():
+            rm = app.get("room", "Unknown")
+            if rm in occluded_rooms:
+                continue
+            sw = np.array(app["switch_pos"], dtype=float)
+            proj = _project(sw)
+            if proj is not None:
+                in_view_appliances.append({
+                    "name": aname,
+                    "room": rm,
+                    "is_on": self.is_appliance_on(aname),
+                    "distance_m": proj[0],
+                    "cam_side": proj[1],
+                })
+
+        in_view_objects.sort(key=lambda x: x["distance_m"])
+        in_view_containers.sort(key=lambda x: x["distance_m"])
+        in_view_appliances.sort(key=lambda x: x["distance_m"])
+        return {
+            "current_room": cur_room,
+            "robot_pose": [round(v, 3) for v in self.robot_pose()],
+            "in_view_objects": in_view_objects,
+            "in_view_containers": in_view_containers,
+            "in_view_appliances": in_view_appliances,
+            "occluded_rooms": occluded_rooms,
+        }
+
+    def render_head_cam_jpeg_b64(self, width: int = 320, height: int = 240, quality: int = 75) -> str:
+        """渲染当前 head_cam 第一人称图像并编码为 JPEG Base64 字符串。"""
+        rgb = render_offscreen(self.m, self.d, cam="head_cam", height=int(height), width=int(width))
+        buf = io.BytesIO()
+        Image.fromarray(rgb).save(buf, format="JPEG", quality=int(quality))
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    def relocate_object(self, obj_name: str, rec_name: str, slot_idx: int = 0) -> bool:
+        """动态环境扰动接口：在任务中途将未持握物体转移到另一承载体指定槽位。"""
+        if obj_name not in self.meta["objects"] or self.is_holding(obj_name):
+            return False
+        if rec_name not in self.meta["receptacles"]:
+            return False
+        slots = self.meta["receptacles"][rec_name]["placement_slots"]
+        if not slots:
+            return False
+        slot = self.find_free_slot(rec_name) or slots[min(int(slot_idx), len(slots) - 1)]
+        ometa = self.meta["objects"][obj_name]
+        j = self.m.joint(ometa["joint"])
+        qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+        self.d.qpos[qa:qa + 3] = np.array([float(slot[0]), float(slot[1]), float(slot[2]) + float(ometa["bottom_offset"])], dtype=float)
+        self.d.qpos[qa + 3:qa + 7] = np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
+        self.d.qvel[va:va + 6] = 0.0
+        if self.meta["receptacles"][rec_name].get("openable") and not self.is_container_open(rec_name):
+            self.discovered_containers.discard(rec_name)
+        mujoco.mj_forward(self.m, self.d)
+        return True
+
+    def set_container_state(self, rec_name: str, is_open: bool) -> bool:
+        """动态环境扰动接口：直接将可开关容器/房门切换为打开或关闭态。"""
+        rec = self.meta["receptacles"].get(rec_name)
+        if not rec or not rec.get("openable"):
+            return False
+        j = self.m.joint(rec["container_joint"])
+        qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+        self.d.qpos[qa] = float(rec["open_val"] if is_open else rec["closed_val"])
+        self.d.qvel[va] = 0.0
+        if is_open:
+            self.discovered_containers.add(rec_name)
+        mujoco.mj_forward(self.m, self.d)
+        return True
+
+    def set_appliance_state(self, app_name: str, is_on: bool) -> bool:
+        """动态环境扰动接口：直接将可交互电器设定为开或关状态并同步灯光指示。"""
+        app = self.meta.get("appliances", {}).get(app_name)
+        if not app:
+            return False
+        self.appliance_state[app_name] = bool(is_on)
+        if app.get("joint"):
+            j = self.m.joint(app["joint"])
+            qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+            self.d.qpos[qa] = float(app["on_val"] if is_on else app["off_val"])
+            self.d.qvel[va] = 0.0
+        gid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, app["indicator_geom"])
+        if gid >= 0:
+            self.m.geom_rgba[gid] = np.array(app["on_rgba"] if is_on else app["off_rgba"], dtype=float)
+        if app.get("light_name"):
+            lid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_LIGHT, app["light_name"])
+            if lid >= 0:
+                self.m.light_diffuse[lid] = np.array(app["on_diffuse"] if is_on else app["off_diffuse"], dtype=float)
+        mujoco.mj_forward(self.m, self.d)
+        self._sync_hud()
+        return True

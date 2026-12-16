@@ -1,7 +1,8 @@
 #!/usr/bin/env python
-"""agent/llm_client.py — 多后端纯标准库 LLM 客户端 (Anthropic/Agnes SSE + OpenAI-compatible + Mock)。"""
+"""agent/llm_client.py — V4 多后端纯标准库 LLM 客户端 (Anthropic/Agnes SSE 含多模态降级 + OpenAI-compatible + Mock)。"""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import threading
@@ -47,8 +48,48 @@ def _llm_open(req: urllib.request.Request, timeout_s: int):
     return direct.open(req, timeout=timeout_s)
 
 
+def _has_image_blocks(messages: List[Dict[str, Any]]) -> bool:
+    for msg in messages:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            if blk.get("type") == "image":
+                return True
+            if blk.get("type") == "tool_result" and isinstance(blk.get("content"), list):
+                if any(isinstance(sub, dict) and sub.get("type") == "image" for sub in blk["content"]):
+                    return True
+    return False
+
+
+def _strip_image_blocks(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    cloned = copy.deepcopy(messages)
+    for msg in cloned:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        new_c = []
+        for blk in content:
+            if isinstance(blk, dict) and blk.get("type") == "image":
+                new_c.append({"type": "text", "text": "[已附加 head_cam 视觉截图]"})
+            elif isinstance(blk, dict) and blk.get("type") == "tool_result" and isinstance(blk.get("content"), list):
+                txt_parts = [
+                    sub.get("text", "")
+                    for sub in blk["content"]
+                    if isinstance(sub, dict) and sub.get("type") == "text"
+                ]
+                blk["content"] = "\n".join(p for p in txt_parts if p) or "[inspect_view 已返回文字 FoV]"
+                new_c.append(blk)
+            else:
+                new_c.append(blk)
+        msg["content"] = new_c
+    return cloned
+
+
 class AnthropicLLMClient:
-    """Anthropic Messages API 流式客户端 (兼容 Agnes 网关)。"""
+    """Anthropic Messages API 流式客户端 (兼容 Agnes 网关，支持多模态自动降级)。"""
 
     def __init__(
         self,
@@ -63,6 +104,7 @@ class AnthropicLLMClient:
         self.max_tokens = int(max_tokens)
         self.timeout_s = int(timeout_s)
         self.retries = int(retries)
+        self.supports_vision: bool = True
 
     def _headers(self) -> Dict[str, str]:
         token = (
@@ -87,18 +129,19 @@ class AnthropicLLMClient:
         messages: List[Dict[str, Any]],
         tools: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
-            "model": self.model,
-            "max_tokens": self.max_tokens,
-            "system": system_prompt,
-            "stream": True,
-            "messages": messages,
-        }
-        if tools:
-            payload["tools"] = tools
-
+        cur_messages = messages if self.supports_vision else _strip_image_blocks(messages)
         last_err = None
         for attempt in range(self.retries):
+            payload: Dict[str, Any] = {
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "system": system_prompt,
+                "stream": True,
+                "messages": cur_messages,
+            }
+            if tools:
+                payload["tools"] = tools
+
             text_parts: List[str] = []
             tool_calls: List[Dict[str, Any]] = []
             stop_reason = None
@@ -170,8 +213,25 @@ class AnthropicLLMClient:
                 if not result["text"] and not result["tool_calls"]:
                     raise RuntimeError(f"empty content (stop={stop_reason})")
                 return result
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace")[:220]
+                except Exception:
+                    pass
+                last_err = f"HTTPError {e.code}: {err_body or e.reason}"
+                if e.code in (400, 422) and _has_image_blocks(cur_messages):
+                    self.supports_vision = False
+                    cur_messages = _strip_image_blocks(cur_messages)
+                    continue
+                if attempt < self.retries - 1:
+                    time.sleep(30 if e.code == 429 else 2 * (attempt + 1))
             except Exception as e:
                 last_err = f"{type(e).__name__}: {e}"
+                if _has_image_blocks(cur_messages) and any(k in last_err.lower() for k in ("image", "vision", "multimodal", "400", "422")):
+                    self.supports_vision = False
+                    cur_messages = _strip_image_blocks(cur_messages)
+                    continue
                 if attempt < self.retries - 1:
                     if "429" in last_err or "Too Many Requests" in last_err:
                         time.sleep(30)
@@ -197,6 +257,7 @@ class OpenAILLMClient:
         self.max_tokens = int(max_tokens)
         self.timeout_s = int(timeout_s)
         self.retries = int(retries)
+        self.supports_vision: bool = False
 
     def _headers(self) -> Dict[str, str]:
         token = (
@@ -243,10 +304,17 @@ class OpenAILLMClient:
                 tool_results = [b for b in content if b.get("type") == "tool_result"]
                 if tool_results:
                     for tr in tool_results:
+                        rc = tr.get("content", "")
+                        if isinstance(rc, list):
+                            rc = "\n".join(
+                                sub.get("text", "")
+                                for sub in rc
+                                if isinstance(sub, dict) and sub.get("type") == "text"
+                            )
                         out.append({
                             "role": "tool",
                             "tool_call_id": tr["tool_use_id"],
-                            "content": tr["content"],
+                            "content": rc,
                         })
                 else:
                     texts = [b.get("text", "") for b in content if b.get("type") == "text"]
@@ -316,10 +384,12 @@ class OpenAILLMClient:
 class MockLLMClient:
     """离线确定性脚本化 Mock 客户端，用于沙盒内无网络回归测试。"""
 
-    def __init__(self, responses: List[Dict[str, Any]]):
+    def __init__(self, responses: List[Dict[str, Any]], supports_vision: bool = False):
         self.model = "mock-llm"
+        self.supports_vision = bool(supports_vision)
         self._queue = list(responses)
         self._idx = 0
+        self.call_history: List[Dict[str, Any]] = []
 
     def call(
         self,
@@ -327,8 +397,34 @@ class MockLLMClient:
         messages: List[Dict[str, Any]],
         tools: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
+        last_u = ""
+        if messages:
+            lc = messages[-1].get("content")
+            if isinstance(lc, str):
+                last_u = lc
+            elif isinstance(lc, list):
+                parts = []
+                for b in lc:
+                    if isinstance(b, dict):
+                        if b.get("type") == "text":
+                            parts.append(b.get("text", ""))
+                        elif b.get("type") == "tool_result":
+                            rc = b.get("content", "")
+                            if isinstance(rc, list):
+                                rc = "\n".join(s.get("text", "") for s in rc if isinstance(s, dict))
+                            parts.append(str(rc))
+                last_u = "\n".join(parts)
+        self.call_history.append({
+            "msg_count": len(messages),
+            "roles": [m.get("role") for m in messages],
+            "first_user_text": str(messages[0].get("content", ""))[:400] if messages else "",
+            "last_user_text": last_u,
+            "has_images": _has_image_blocks(messages),
+            "has_episodic_digest": any("[EPISODIC DIGEST" in json.dumps(m, ensure_ascii=False) for m in messages),
+        })
+
         if self._idx >= len(self._queue):
-            return {"text": "已完成全部操作。", "tool_calls": [], "stop_reason": "end_turn", "usage": {}}
+            return {"text": "已完成全部操作。", "tool_calls": [], "stop_reason": "end_turn", "usage": {"input_tokens": 50, "output_tokens": 12}}
         item = self._queue[self._idx]
         self._idx += 1
         tcs = []

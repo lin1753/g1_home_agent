@@ -78,9 +78,12 @@ class GridPlanner:
 
         ost = self._merged_open_states(open_states, fridge_open, mw_open, drawer_open)
 
-        # 1. 外墙与室内隔断墙
+        # 1. 外墙与室内隔断墙（开放走廊侧隔断墙增加防切角裕度，卧室门洞墙保持标准半径保证门洞宽敞）
         for wb in self.meta.get("walls", []):
-            self._mark_box(grid, wb[0], wb[1], wb[2], wb[3], self.r)
+            is_outer = (wb[0] <= self.xmin and wb[1] >= self.xmax) or (wb[2] <= self.ymin and wb[3] >= self.ymax)
+            is_bdoor_wall = (3.45 <= wb[0] <= 3.65 and 3.45 <= wb[1] <= 3.65)
+            pad = (self.r + 0.16) if (not is_outer and not is_bdoor_wall) else self.r
+            self._mark_box(grid, wb[0], wb[1], wb[2], wb[3], pad)
         if "partition_wall" in self.meta and not self.meta.get("walls"):
             px0, px1, py0, py1 = self.meta["partition_wall"]
             self._mark_box(grid, px0, px1, py0, py1, self.r)

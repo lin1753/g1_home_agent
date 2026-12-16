@@ -1,14 +1,43 @@
 #!/usr/bin/env python
-"""sim/video_recorder.py — 持久化离屏渲染器，支持总览/平滑跟随/头部相机/画中画 PiP 与 HUD 叠加。"""
+"""sim/video_recorder.py — V4 持久化离屏渲染器，支持总览/平滑跟随/头部相机/画中画 PiP 与推理字幕 HUD 叠加。"""
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import imageio.v2 as imageio
 import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+_DEJAVU_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+_UNSET = object()
+
+
+def _load_font(size: int):
+    if os.path.exists(_DEJAVU_MONO):
+        try:
+            return ImageFont.truetype(_DEJAVU_MONO, size=size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+
+def _ascii_safe(text: str, max_len: int = 88) -> str:
+    """将 HUD 文本清洗为安全 ASCII（Linux 沙盒无 CJK 字体，避免 PIL 渲染豆腐块 □）。"""
+    if not text:
+        return ""
+    s = " ".join(str(text).strip().split())
+    cleaned = []
+    for ch in s:
+        if 32 <= ord(ch) <= 126:
+            cleaned.append(ch)
+        else:
+            cleaned.append(" ")
+    out = " ".join("".join(cleaned).split())
+    if len(out) > max_len:
+        out = out[: max_len - 3].rstrip() + "..."
+    return out
 
 
 class VideoRecorder:
@@ -35,6 +64,8 @@ class VideoRecorder:
         self._cam = mujoco.MjvCamera()
         self._smooth_lookat: Optional[np.ndarray] = None
         self._smooth_az: Optional[float] = None
+        self._font_md = _load_font(12)
+        self._font_sm = _load_font(11)
         self._hud: Dict[str, str] = {
             "step": "",
             "tool": "",
@@ -42,24 +73,46 @@ class VideoRecorder:
             "held_r": "-",
             "held_l": "-",
             "bimanual": "",
+            "room": "",
+            "hand_note": "",
+            "plan": "",
+            "thought": "",
         }
 
     def set_hud(
         self,
-        step: str = "",
-        tool: str = "",
-        status: str = "",
-        held_r: Optional[str] = None,
-        held_l: Optional[str] = None,
-        bimanual: Optional[str] = None,
+        step: Optional[str] = None,
+        tool: Optional[str] = None,
+        status: Optional[str] = None,
+        held_r: Any = _UNSET,
+        held_l: Any = _UNSET,
+        bimanual: Any = _UNSET,
+        room: Optional[str] = None,
+        hand_note: Optional[str] = None,
+        plan: Optional[str] = None,
+        thought: Optional[str] = None,
     ):
-        """设置画中画 HUD 叠加状态信息。"""
-        self._hud["step"] = str(step or "")
-        self._hud["tool"] = str(tool or "")
-        self._hud["status"] = str(status or "")
-        self._hud["held_r"] = str(held_r or "-")
-        self._hud["held_l"] = str(held_l or "-")
-        self._hud["bimanual"] = str(bimanual or "")
+        """设置画中画 HUD 叠加状态信息（未传入字段保持既有状态）。"""
+        if step is not None:
+            self._hud["step"] = str(step)
+        if tool is not None:
+            self._hud["tool"] = str(tool)
+        if status is not None:
+            self._hud["status"] = str(status)
+        if held_r is not _UNSET:
+            self._hud["held_r"] = str(held_r or "-")
+        if held_l is not _UNSET:
+            self._hud["held_l"] = str(held_l or "-")
+        if bimanual is not _UNSET:
+            self._hud["bimanual"] = str(bimanual or "")
+        if room is not None:
+            self._hud["room"] = str(room)
+        if hand_note is not None:
+            self._hud["hand_note"] = str(hand_note)
+        if plan is not None:
+            self._hud["plan"] = str(plan)
+        if thought is not None:
+            self._hud["thought"] = str(thought)
 
     def _ensure_renderer(self):
         if self._renderer is None:
@@ -90,10 +143,10 @@ class VideoRecorder:
             self._cam.azimuth = float(self._smooth_az)
             self._cam.elevation = -18.0
         else:
-            self._cam.lookat[:] = [-0.55, 0.10, 0.75]
-            self._cam.distance = 7.0
-            self._cam.azimuth = 78.0
-            self._cam.elevation = -30.0
+            self._cam.lookat[:] = [-0.10, -1.15, 0.65]
+            self._cam.distance = 11.4
+            self._cam.azimuth = 90.0
+            self._cam.elevation = -42.0
 
     def _compose_pip(self, main_rgb: np.ndarray, head_rgb: np.ndarray, sim_t: float) -> np.ndarray:
         img = Image.fromarray(main_rgb).convert("RGBA")
@@ -105,32 +158,65 @@ class VideoRecorder:
 
         overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
-        font = ImageFont.load_default()
+
+        # 左上角房间与选臂徽章
+        room_txt = _ascii_safe(self._hud["room"], 24)
+        hand_note_txt = _ascii_safe(self._hud["hand_note"], 40)
+        badge_parts = []
+        if room_txt:
+            badge_parts.append(f"ROOM: {room_txt}")
+        if hand_note_txt:
+            badge_parts.append(f"HAND: {hand_note_txt}")
+        if badge_parts:
+            badge_str = " | ".join(badge_parts)
+            bw = min(x0 - 20, 14 + len(badge_str) * 7)
+            draw.rectangle([margin, margin, margin + bw, margin + 22], fill=(15, 20, 28, 205), outline=(90, 140, 210, 210), width=1)
+            draw.text((margin + 6, margin + 4), _ascii_safe(badge_str, max(12, (bw - 12) // 7)), fill=(225, 240, 255, 255), font=self._font_sm)
 
         # 右上角头部第一视角小窗 + 标签
         draw.rectangle([x0 - 2, y0 - 2, x0 + hw + 2, y0 + hh + 2], fill=(18, 22, 28, 220), outline=(235, 240, 248, 230), width=2)
         overlay.paste(inset, (x0, y0))
-        draw.rectangle([x0, y0, x0 + 92, y0 + 16], fill=(18, 22, 28, 190))
-        draw.text((x0 + 5, y0 + 3), "G1 HEAD CAM", fill=(245, 248, 255, 255), font=font)
+        draw.rectangle([x0, y0, x0 + 96, y0 + 18], fill=(18, 22, 28, 195))
+        draw.text((x0 + 5, y0 + 2), "G1 HEAD CAM", fill=(245, 248, 255, 255), font=self._font_sm)
 
-        # 底部半透明状态栏
-        bar_h = 34
-        draw.rectangle([0, self.height - bar_h, self.width, self.height], fill=(15, 20, 26, 195))
+        # 底部半透明状态与推理字幕栏
+        plan_txt = _ascii_safe(self._hud["plan"], 58)
+        thought_txt = _ascii_safe(self._hud["thought"], 88)
+        extra_rows = (1 if (plan_txt or hand_note_txt) else 0) + (1 if thought_txt else 0)
+        bar_h = 34 if extra_rows == 0 else (50 if extra_rows == 1 else 66)
+        y_bar = self.height - bar_h
+        draw.rectangle([0, y_bar, self.width, self.height], fill=(15, 20, 26, 205))
+
         hands_txt = (
-            f"BIMANUAL: {self._hud['bimanual']}"
+            f"BIMANUAL: {_ascii_safe(self._hud['bimanual'], 24)}"
             if self._hud["bimanual"]
-            else f"R:{self._hud['held_r']}  L:{self._hud['held_l']}"
+            else f"R:{_ascii_safe(self._hud['held_r'], 16)} L:{_ascii_safe(self._hud['held_l'], 16)}"
         )
         parts = [f"t={sim_t:5.1f}s"]
         if self._hud["step"]:
-            parts.append(self._hud["step"])
+            parts.append(_ascii_safe(self._hud["step"], 12))
         if self._hud["tool"]:
-            parts.append(self._hud["tool"])
+            parts.append(_ascii_safe(self._hud["tool"], 30))
         parts.append(hands_txt)
         if self._hud["status"]:
-            parts.append(self._hud["status"])
-        line = " | ".join(parts)
-        draw.text((10, self.height - bar_h + 10), line, fill=(240, 245, 250, 255), font=font)
+            parts.append(_ascii_safe(self._hud["status"], 18))
+        max_chars = max(48, (self.width - 20) // 7)
+        line1 = _ascii_safe(" | ".join(parts), max_chars)
+        draw.text((10, y_bar + 7), line1, fill=(240, 245, 250, 255), font=self._font_md)
+
+        cur_y = y_bar + 25
+        if plan_txt or hand_note_txt:
+            p_items = []
+            if plan_txt:
+                p_items.append(f"PLAN: {plan_txt}")
+            if hand_note_txt:
+                p_items.append(f"HAND: {hand_note_txt}")
+            line2 = _ascii_safe("  |  ".join(p_items), max_chars + 10)
+            draw.text((10, cur_y), line2, fill=(145, 225, 195, 255), font=self._font_sm)
+            cur_y += 17
+        if thought_txt:
+            line3 = _ascii_safe(f"REASON: {thought_txt}", max_chars + 10)
+            draw.text((10, cur_y), line3, fill=(255, 225, 145, 255), font=self._font_sm)
 
         comp = Image.alpha_composite(img, overlay).convert("RGB")
         return np.asarray(comp)
