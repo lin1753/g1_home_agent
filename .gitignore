@@ -11,3 +11,6 @@ outputs/
 
 # MuJoCo artifacts
 MUJOCO_LOG.TXT
+
+# Local thesis Word documents
+docs/*.docx
