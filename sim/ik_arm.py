@@ -48,6 +48,59 @@ Q_NATURAL_BIMANUAL = np.array(
     dtype=float,
 )
 
+NULL_WEIGHTS_SINGLE = np.array([0.45, 0.55, 0.55, 1.00, 1.00, 0.85, 0.70, 0.70, 0.70], dtype=float)
+NULL_WEIGHTS_BIMANUAL = np.array(
+    [0.45, 0.55, 0.55, 1.00, 1.00, 0.85, 0.70, 0.70, 0.70, 0.55, 1.00, 1.00, 0.85, 0.70, 0.70, 0.70],
+    dtype=float,
+)
+
+
+def sample_catmull_rom_spline(waypoints: List[np.ndarray], samples_per_seg: int = 4) -> List[np.ndarray]:
+    """生成严格穿过所有航点的平滑 Catmull-Rom 连续样条点序列（消除段间急停机械感）。"""
+    pts = [np.asarray(w, dtype=float) for w in waypoints]
+    if len(pts) <= 1:
+        return pts
+    n_sub = max(2, int(samples_per_seg))
+    if len(pts) == 2:
+        p0, p1 = pts[0], pts[1]
+        return [p0 + (k / float(n_sub)) * (p1 - p0) for k in range(1, n_sub + 1)]
+
+    ext = [pts[0]] + pts + [pts[-1]]
+    out: List[np.ndarray] = []
+    for seg in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[seg - 1], ext[seg], ext[seg + 1], ext[seg + 2]
+        for k in range(1, n_sub + 1):
+            t = k / float(n_sub)
+            t2 = t * t
+            t3 = t2 * t
+            val = 0.5 * (
+                (2.0 * p1)
+                + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+            )
+            out.append(val)
+    return out
+
+
+def counterbalance_arm_goals(free_side: str, reach_fwd: float = 0.45, reach_lat: float = 0.0) -> Dict[str, float]:
+    """根据伸手方向生成对侧空闲臂的温和重心平衡姿态（防止过度后摆引起腰部偏航力矩）。"""
+    f_fac = float(np.clip(reach_fwd / 0.65, 0.0, 1.0))
+    l_fac = float(np.clip(abs(reach_lat) / 0.35, 0.0, 1.0))
+    sgn = -1.0 if free_side == "right" else 1.0
+    roll = sgn * (0.22 + 0.05 * l_fac)
+    pitch = 0.04 + 0.08 * f_fac
+    elbow = 1.24 - 0.04 * f_fac
+    return {
+        f"{free_side}_shoulder_pitch_joint": float(pitch),
+        f"{free_side}_shoulder_roll_joint": float(roll),
+        f"{free_side}_shoulder_yaw_joint": 0.0,
+        f"{free_side}_elbow_joint": float(elbow),
+        f"{free_side}_wrist_roll_joint": 0.0,
+        f"{free_side}_wrist_pitch_joint": 0.0,
+        f"{free_side}_wrist_yaw_joint": 0.0,
+    }
+
 
 def min_jerk(u: float) -> float:
     """五次多项式最小急动度时间缩放因子 s(u) in [0, 1]。"""
@@ -204,6 +257,26 @@ RIGHT_ARM_COUNTERBALANCE: Dict[str, float] = {
     "right_wrist_roll_joint": 0.0,
     "right_wrist_pitch_joint": 0.0,
     "right_wrist_yaw_joint": 0.0,
+}
+
+ARM_HANDOVER_RIGHT: Dict[str, float] = {
+    "right_shoulder_pitch_joint": -0.48,
+    "right_shoulder_roll_joint": 0.12,
+    "right_shoulder_yaw_joint": 0.28,
+    "right_elbow_joint": 0.62,
+    "right_wrist_roll_joint": 0.0,
+    "right_wrist_pitch_joint": 0.0,
+    "right_wrist_yaw_joint": 0.0,
+}
+
+ARM_HANDOVER_LEFT: Dict[str, float] = {
+    "left_shoulder_pitch_joint": -0.48,
+    "left_shoulder_roll_joint": -0.12,
+    "left_shoulder_yaw_joint": -0.28,
+    "left_elbow_joint": 0.62,
+    "left_wrist_roll_joint": 0.0,
+    "left_wrist_pitch_joint": 0.0,
+    "left_wrist_yaw_joint": 0.0,
 }
 
 # 双臂协同高位端持姿态：轻度后倾配平 0.5-0.6kg 重物重心，双掌保持 z >= 0.98m 越过所有台面边缘
@@ -372,7 +445,7 @@ def solve_arm_ik(
         if jn == "waist_yaw_joint":
             j_lo, j_hi = max(j_lo, -0.55), min(j_hi, 0.55)
         elif jn == "waist_pitch_joint":
-            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.35)
+            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.45)
         lo[k], hi[k] = j_lo, j_hi
 
     if q_seed is not None:
@@ -433,7 +506,7 @@ def solve_arm_ik(
         q_cur = np.array([d_ik.qpos[qa] for qa in q_adrs], dtype=float)
         dq_task = J_pinv @ e
         null_proj = np.eye(n_j) - J_pinv @ J
-        dq_null = null_weight * (null_proj @ (q_nat - q_cur))
+        dq_null = null_weight * (null_proj @ (NULL_WEIGHTS_SINGLE * (q_nat - q_cur)))
         dq = dq_task + dq_null
 
         step_norm = float(np.linalg.norm(dq))
@@ -505,7 +578,7 @@ def solve_bimanual_ik(
         if jn == "waist_yaw_joint":
             j_lo, j_hi = max(j_lo, -0.45), min(j_hi, 0.45)
         elif jn == "waist_pitch_joint":
-            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.35)
+            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.45)
         lo[k], hi[k] = j_lo, j_hi
 
     if q_seed is not None:
@@ -595,7 +668,7 @@ def solve_bimanual_ik(
         q_cur = np.array([d_ik.qpos[qa] for qa in q_adrs], dtype=float)
         dq_task = J_pinv @ e
         null_proj = np.eye(n_j) - J_pinv @ J
-        dq_null = null_weight * (null_proj @ (Q_NATURAL_BIMANUAL - q_cur))
+        dq_null = null_weight * (null_proj @ (NULL_WEIGHTS_BIMANUAL * (Q_NATURAL_BIMANUAL - q_cur)))
         dq = dq_task + dq_null
 
         step_norm = float(np.linalg.norm(dq))

@@ -1334,40 +1334,40 @@
       <geom name="lamp_shade_vis" type="cylinder" pos="-5.88 -2.10 1.44" size="0.18 0.16" group="2" contype="0" conaffinity="0" density="0" rgba="0.55 0.53 0.50 1.0" />
     </body>
     <light name="light_living_lamp" pos="-5.88 -2.10 1.38" directional="false" diffuse="0.0 0.0 0.0" specular="0.0 0.0 0.0" attenuation="1.0 0.28 0.08" castshadow="false" />
-    <body name="BedroomDoor" pos="3.55 -0.98 0.0">
-      <inertial pos="0 -0.54 1.04" mass="4.5" diaginertia="1.6 1.6 0.45" />
-      <joint name="bedroom_door_joint" type="hinge" axis="0 0 1" range="0 1.75" damping="1.1" frictionloss="0.18" />
-      <geom name="bdoor_leaf_vis" type="box" pos="0 -0.55 1.04" size="0.02 0.53 1.02" group="2" contype="0" conaffinity="0" density="0" material="mat_door_wood" />
-      <geom name="bdoor_leaf_col" type="box" pos="0 -0.55 1.04" size="0.02 0.53 1.02" group="3" contype="1" conaffinity="3" />
-      <geom name="bdoor_trim_in_vis" type="box" pos="0 -0.55 1.35" size="0.022 0.36 0.45" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
-      <geom name="bdoor_handle_w_vis" type="box" pos="-0.055 -0.92 0.96" size="0.028 0.06 0.015" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
-      <geom name="bdoor_handle_w_col" type="box" pos="-0.055 -0.92 0.96" size="0.028 0.06 0.015" group="3" contype="1" conaffinity="3" />
-      <geom name="bdoor_handle_e_vis" type="box" pos="0.055 -0.92 0.96" size="0.028 0.06 0.015" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
-      <geom name="bdoor_handle_e_col" type="box" pos="0.055 -0.92 0.96" size="0.028 0.06 0.015" group="3" contype="1" conaffinity="3" />
+    <body name="BedroomDoor" pos="3.55 -2.08 0.0">
+      <inertial pos="0 0.54 1.04" mass="4.5" diaginertia="1.6 1.6 0.45" />
+      <joint name="bedroom_door_joint" type="hinge" axis="0 0 1" range="-1.75 0" damping="1.1" frictionloss="0.18" />
+      <geom name="bdoor_leaf_vis" type="box" pos="0 0.55 1.04" size="0.02 0.53 1.02" group="2" contype="0" conaffinity="0" density="0" material="mat_door_wood" />
+      <geom name="bdoor_leaf_col" type="box" pos="0 0.55 1.04" size="0.02 0.53 1.02" group="3" contype="1" conaffinity="3" />
+      <geom name="bdoor_trim_in_vis" type="box" pos="0 0.55 1.35" size="0.022 0.36 0.45" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="bdoor_handle_w_vis" type="box" pos="-0.055 0.92 0.96" size="0.028 0.06 0.015" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="bdoor_handle_w_col" type="box" pos="-0.055 0.92 0.96" size="0.028 0.06 0.015" group="3" contype="1" conaffinity="3" />
+      <geom name="bdoor_handle_e_vis" type="box" pos="0.055 0.92 0.96" size="0.028 0.06 0.015" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="bdoor_handle_e_col" type="box" pos="0.055 0.92 0.96" size="0.028 0.06 0.015" group="3" contype="1" conaffinity="3" />
     </body>
     <body name="Bed">
-      <geom name="bed_frame_vis" type="box" pos="5.35 1.2 0.16" size="0.8 0.85 0.16" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
-      <geom name="bed_frame_col" type="box" pos="5.35 1.2 0.16" size="0.8 0.85 0.16" group="3" contype="1" conaffinity="3" />
-      <geom name="bed_headboard_vis" type="box" pos="6.1 1.2 0.58" size="0.05 0.87 0.56" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
-      <geom name="bed_headboard_col" type="box" pos="6.1 1.2 0.58" size="0.05 0.87 0.56" group="3" contype="1" conaffinity="3" />
-      <geom name="bed_mattress_vis" type="box" pos="5.32 1.2 0.38" size="0.76 0.81 0.08" group="2" contype="0" conaffinity="0" density="0" material="mat_bed_sheet" />
-      <geom name="bed_mattress_col" type="box" pos="5.32 1.2 0.38" size="0.76 0.81 0.08" group="3" contype="1" conaffinity="3" />
-      <geom name="bed_duvet_vis" type="box" pos="5.14 1.2 0.47" size="0.54 0.82 0.035" group="2" contype="0" conaffinity="0" density="0" material="mat_bed_duvet" />
-      <geom name="bed_pillow_n_vis" type="box" pos="5.88 1.56 0.5" size="0.16 0.28 0.06" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
-      <geom name="bed_pillow_s_vis" type="box" pos="5.88 0.84 0.5" size="0.16 0.28 0.06" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
+      <geom name="bed_frame_vis" type="box" pos="5.4 0.65 0.16" size="0.75 0.7 0.16" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="bed_frame_col" type="box" pos="5.4 0.65 0.16" size="0.75 0.7 0.16" group="3" contype="1" conaffinity="3" />
+      <geom name="bed_headboard_vis" type="box" pos="6.1 0.65 0.58" size="0.05 0.72 0.56" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="bed_headboard_col" type="box" pos="6.1 0.65 0.58" size="0.05 0.72 0.56" group="3" contype="1" conaffinity="3" />
+      <geom name="bed_mattress_vis" type="box" pos="5.37 0.65 0.38" size="0.71 0.66 0.08" group="2" contype="0" conaffinity="0" density="0" material="mat_bed_sheet" />
+      <geom name="bed_mattress_col" type="box" pos="5.37 0.65 0.38" size="0.71 0.66 0.08" group="3" contype="1" conaffinity="3" />
+      <geom name="bed_duvet_vis" type="box" pos="5.2 0.65 0.47" size="0.5 0.67 0.035" group="2" contype="0" conaffinity="0" density="0" material="mat_bed_duvet" />
+      <geom name="bed_pillow_n_vis" type="box" pos="5.9 0.96 0.5" size="0.15 0.24 0.06" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
+      <geom name="bed_pillow_s_vis" type="box" pos="5.9 0.34 0.5" size="0.15 0.24 0.06" group="2" contype="0" conaffinity="0" density="0" material="mat_cushion" />
     </body>
     <body name="Nightstand">
-      <geom name="ns_top_vis" type="box" pos="5.82 -0.15 0.6" size="0.3 0.3 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
-      <geom name="ns_top_col" type="box" pos="5.82 -0.15 0.6" size="0.3 0.3 0.02" group="3" contype="1" conaffinity="3" />
-      <geom name="ns_bot_vis" type="box" pos="5.82 -0.15 0.16" size="0.29 0.29 0.16" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
-      <geom name="ns_bot_col" type="box" pos="5.82 -0.15 0.16" size="0.29 0.29 0.16" group="3" contype="1" conaffinity="3" />
-      <geom name="ns_back_vis" type="box" pos="6.09 -0.15 0.45" size="0.03 0.3 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
-      <geom name="ns_back_col" type="box" pos="6.09 -0.15 0.45" size="0.03 0.3 0.13" group="3" contype="1" conaffinity="3" />
-      <geom name="ns_side_s_vis" type="box" pos="5.82 -0.42 0.45" size="0.3 0.03 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
-      <geom name="ns_side_s_col" type="box" pos="5.82 -0.42 0.45" size="0.3 0.03 0.13" group="3" contype="1" conaffinity="3" />
-      <geom name="ns_side_n_vis" type="box" pos="5.82 0.12 0.45" size="0.3 0.03 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
-      <geom name="ns_side_n_col" type="box" pos="5.82 0.12 0.45" size="0.3 0.03 0.13" group="3" contype="1" conaffinity="3" />
-      <body name="ns_drawer" pos="5.80 -0.15 0.450">
+      <geom name="ns_top_vis" type="box" pos="5.82 -0.45 0.7" size="0.3 0.3 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
+      <geom name="ns_top_col" type="box" pos="5.82 -0.45 0.7" size="0.3 0.3 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="ns_bot_vis" type="box" pos="5.82 -0.45 0.21" size="0.29 0.29 0.21" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="ns_bot_col" type="box" pos="5.82 -0.45 0.21" size="0.29 0.29 0.21" group="3" contype="1" conaffinity="3" />
+      <geom name="ns_back_vis" type="box" pos="6.09 -0.45 0.55" size="0.03 0.3 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="ns_back_col" type="box" pos="6.09 -0.45 0.55" size="0.03 0.3 0.13" group="3" contype="1" conaffinity="3" />
+      <geom name="ns_side_s_vis" type="box" pos="5.82 -0.72 0.55" size="0.3 0.03 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="ns_side_s_col" type="box" pos="5.82 -0.72 0.55" size="0.3 0.03 0.13" group="3" contype="1" conaffinity="3" />
+      <geom name="ns_side_n_vis" type="box" pos="5.82 -0.18 0.55" size="0.3 0.03 0.13" group="2" contype="0" conaffinity="0" density="0" material="mat_dark_wood" />
+      <geom name="ns_side_n_col" type="box" pos="5.82 -0.18 0.55" size="0.3 0.03 0.13" group="3" contype="1" conaffinity="3" />
+      <body name="ns_drawer" pos="5.80 -0.45 0.570">
         <inertial pos="0 0 0" mass="1.2" diaginertia="0.03 0.03 0.03" />
         <joint name="ns_drawer_joint" type="slide" axis="-1 0 0" range="0 0.28" damping="1.0" frictionloss="0.12" />
         <geom name="nsd_bot_vis" type="box" pos="0 0 -0.085" size="0.22 0.22 0.01" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
@@ -1385,15 +1385,15 @@
       </body>
     </body>
     <body name="BedroomLamp">
-      <geom name="blamp_base_vis" type="box" pos="5.95 -0.32 0.64" size="0.08 0.08 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
-      <geom name="blamp_base_col" type="box" pos="5.95 -0.32 0.64" size="0.08 0.08 0.02" group="3" contype="1" conaffinity="3" />
-      <geom name="blamp_stem_vis" type="box" pos="5.95 -0.32 0.77" size="0.018 0.018 0.12" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
-      <geom name="blamp_stem_col" type="box" pos="5.95 -0.32 0.77" size="0.018 0.018 0.12" group="3" contype="1" conaffinity="3" />
-      <geom name="blamp_switch_vis" type="box" pos="5.83 -0.32 0.68" size="0.022 0.022 0.022" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
-      <geom name="blamp_switch_col" type="box" pos="5.83 -0.32 0.68" size="0.022 0.022 0.022" group="3" contype="1" conaffinity="3" />
-      <geom name="blamp_shade_vis" type="cylinder" pos="5.95 -0.32 0.94" size="0.11 0.10" group="2" contype="0" conaffinity="0" density="0" rgba="0.58 0.54 0.48 1.0" />
+      <geom name="blamp_base_vis" type="box" pos="5.95 -0.62 0.74" size="0.08 0.08 0.02" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="blamp_base_col" type="box" pos="5.95 -0.62 0.74" size="0.08 0.08 0.02" group="3" contype="1" conaffinity="3" />
+      <geom name="blamp_stem_vis" type="box" pos="5.95 -0.62 0.87" size="0.018 0.018 0.12" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+      <geom name="blamp_stem_col" type="box" pos="5.95 -0.62 0.87" size="0.018 0.018 0.12" group="3" contype="1" conaffinity="3" />
+      <geom name="blamp_switch_vis" type="box" pos="5.83 -0.62 0.78" size="0.022 0.022 0.022" group="2" contype="0" conaffinity="0" density="0" material="mat_steel" />
+      <geom name="blamp_switch_col" type="box" pos="5.83 -0.62 0.78" size="0.022 0.022 0.022" group="3" contype="1" conaffinity="3" />
+      <geom name="blamp_shade_vis" type="cylinder" pos="5.95 -0.62 1.04" size="0.11 0.10" group="2" contype="0" conaffinity="0" density="0" rgba="0.58 0.54 0.48 1.0" />
     </body>
-    <light name="light_bedroom_lamp" pos="5.95 -0.32 0.90" directional="false" diffuse="0.0 0.0 0.0" specular="0.0 0.0 0.0" attenuation="1.0 0.35 0.10" castshadow="false" />
+    <light name="light_bedroom_lamp" pos="5.95 -0.62 1.00" directional="false" diffuse="0.0 0.0 0.0" specular="0.0 0.0 0.0" attenuation="1.0 0.35 0.10" castshadow="false" />
     <body name="Wardrobe">
       <geom name="wdr_bot_vis" type="box" pos="4.18 2.45 0.37" size="0.49 0.29 0.37" group="2" contype="0" conaffinity="0" density="0" material="mat_wardrobe" />
       <geom name="wdr_bot_col" type="box" pos="4.18 2.45 0.37" size="0.49 0.29 0.37" group="3" contype="1" conaffinity="3" />
@@ -1407,14 +1407,18 @@
       <geom name="wdr_side_e_col" type="box" pos="4.66 2.45 1.4" size="0.02 0.3 0.64" group="3" contype="1" conaffinity="3" />
       <geom name="wdr_top_vis" type="box" pos="4.18 2.45 2.02" size="0.5 0.3 0.03" group="2" contype="0" conaffinity="0" density="0" material="mat_wardrobe" />
       <geom name="wdr_top_col" type="box" pos="4.18 2.45 2.02" size="0.5 0.3 0.03" group="3" contype="1" conaffinity="3" />
+      <geom name="wdr_door_r_leaf_vis" type="box" pos="4.43 2.135 1.02" size="0.23 0.015 0.98" group="2" contype="0" conaffinity="0" density="0" material="mat_wardrobe" />
+      <geom name="wdr_door_r_leaf_col" type="box" pos="4.43 2.135 1.02" size="0.23 0.015 0.98" group="3" contype="1" conaffinity="3" />
+      <geom name="wdr_door_r_trim_vis" type="box" pos="4.43 2.118 1.02" size="0.18 0.004 0.9" group="2" contype="0" conaffinity="0" density="0" material="mat_door_wood" />
+      <geom name="wdr_door_r_hdl_vis" type="box" pos="4.25 2.095 1" size="0.014 0.026 0.09" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
       <body name="wardrobe_door" pos="3.70 2.15 0.0">
-        <inertial pos="0.46 0.0 1.02" mass="2.6" diaginertia="0.8 0.8 0.25" />
+        <inertial pos="0.24 0.0 1.02" mass="1.5" diaginertia="0.3 0.3 0.1" />
         <joint name="wardrobe_door_joint" type="hinge" axis="0 0 1" range="-1.60 0" damping="0.8" frictionloss="0.15" />
-        <geom name="wdr_door_leaf_vis" type="box" pos="0.48 -0.015 1.02" size="0.46 0.015 0.98" group="2" contype="0" conaffinity="0" density="0" material="mat_wardrobe" />
-        <geom name="wdr_door_leaf_col" type="box" pos="0.48 -0.015 1.02" size="0.46 0.015 0.98" group="3" contype="1" conaffinity="3" />
-        <geom name="wdr_door_trim_vis" type="box" pos="0.48 -0.032 1.02" size="0.4 0.004 0.9" group="2" contype="0" conaffinity="0" density="0" material="mat_door_wood" />
-        <geom name="wdr_door_hdl_vis" type="box" pos="0.88 -0.055 1" size="0.014 0.026 0.09" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
-        <geom name="wdr_door_hdl_col" type="box" pos="0.88 -0.055 1" size="0.014 0.026 0.09" group="3" contype="1" conaffinity="3" />
+        <geom name="wdr_door_leaf_vis" type="box" pos="0.24 -0.015 1.02" size="0.23 0.015 0.98" group="2" contype="0" conaffinity="0" density="0" material="mat_wardrobe" />
+        <geom name="wdr_door_leaf_col" type="box" pos="0.24 -0.015 1.02" size="0.23 0.015 0.98" group="3" contype="1" conaffinity="3" />
+        <geom name="wdr_door_trim_vis" type="box" pos="0.24 -0.032 1.02" size="0.18 0.004 0.9" group="2" contype="0" conaffinity="0" density="0" material="mat_door_wood" />
+        <geom name="wdr_door_hdl_vis" type="box" pos="0.42 -0.055 1" size="0.014 0.026 0.09" group="2" contype="0" conaffinity="0" density="0" material="mat_brass" />
+        <geom name="wdr_door_hdl_col" type="box" pos="0.42 -0.055 1" size="0.014 0.026 0.09" group="3" contype="1" conaffinity="3" />
       </body>
     </body>
     <body name="StudyDesk">
@@ -1480,7 +1484,7 @@
       <geom name="coat_pole_vis" type="box" pos="5.85 -4.85 0.88" size="0.025 0.025 0.85" group="2" contype="0" conaffinity="0" density="0" material="mat_walnut" />
       <geom name="coat_pole_col" type="box" pos="5.85 -4.85 0.88" size="0.025 0.025 0.85" group="3" contype="1" conaffinity="3" />
     </body>
-    <body name="Sink" pos="-3.3 2.18 0.745">
+    <body name="Sink" pos="-3.3 2.14 0.745">
       <geom type="mesh" mesh="sink_Body001_vis" material="sink_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom pos="0.0 0.0 -0.19905619323253632" quat="1.0 0.0 0.0 0.0" size="0.38632914423942566 0.2115684300661087 0.0051182471215724945" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom pos="0.3736465573310852 0.0 -0.11111032962799072" quat="1.0 0.0 0.0 0.0" size="0.0138369370251894 0.2115684300661087 0.09306410700082779" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -1521,7 +1525,7 @@
         <geom pos="-0.11299525946378708 0.031744394451379776 0.1826270967721939" quat="1.0 0.0 0.0 0.0" size="0.007299602031707764 0.0068480451591312885" type="cylinder" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       </body>
     </body>
-    <geom name="sink_water_vis" type="cylinder" pos="-3.39 2.22 0.74" size="0.011 0.17" group="2" contype="0" conaffinity="0" density="0" rgba="0.35 0.72 0.96 0.0" />
+    <geom name="sink_water_vis" type="cylinder" pos="-3.39 2.18 0.74" size="0.011 0.17" group="2" contype="0" conaffinity="0" density="0" rgba="0.35 0.72 0.96 0.0" />
     <body name="Dishwasher" pos="-2.445 2.28 0.406">
       <geom type="mesh" mesh="dw_Body001_vis" material="dw_Body001_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom pos="-0.00177823 0.01467969 0.32512522" quat="1.0 0.0 0.0 0.0" size="0.29804348945617676 0.28858518600463867 0.0793590173125267" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -1717,7 +1721,7 @@
       <geom pos="0.24513460 0.19480319 0.00186866" quat="1.0 0.0 0.0 0.0" size="0.01999048702418804 0.002343070227652788 0.002986062318086624" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom pos="0.24513460 -0.18324842 0.00186868" quat="1.0 0.0 0.0 0.0" size="0.01999048702418804 0.002343066968023777 0.002986062318086624" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <body name="oven_door">
-        <joint axis="1.0 0.0 0.0" pos="-0.00005300 -0.21782134 -0.29972702" limited="true" name="oven_door_joint" range="0.0 1.15" type="hinge" damping="1.0" frictionloss="0.18" armature=".01" stiffness="0.05" />
+        <joint axis="1.0 0.0 0.0" pos="-0.00005300 -0.21782134 -0.29972702" limited="true" name="oven_door_joint" range="0 0.62" type="hinge" damping="1.8" frictionloss="1.2" armature=".01" stiffness="0.05" />
         <geom type="mesh" mesh="oven_door_vis" material="oven_door_material" group="2" contype="0" conaffinity="0" density="0" />
         <geom pos="0.00046126 -0.21861249 -0.05492104" quat="1.0 0.0 0.0 0.0" size="0.21909628808498383 0.0013980461517348886 0.1593700349330902" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
         <geom pos="-0.00091096 -0.21323308 0.14528914" quat="1.0 0.0 0.0 0.0" size="0.2840000092983246 0.006776219699531794 0.03355890139937401" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
@@ -2313,7 +2317,7 @@
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_14" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
       <geom type="mesh" mesh="bowl_FruitBowl001_collision_mesh_15" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
     </body>
-    <body name="obj_Pitcher" pos="-4.55 -0.8 0.796">
+    <body name="obj_Pitcher" pos="-4.68 -0.98 0.796">
       <freejoint name="jnt_obj_Pitcher" />
       <geom type="mesh" mesh="pitcher_Pitcher001_Clear_vis" material="pitcher_Pitcher001_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
       <body name="pitcher_Pitcher001_Prop">
@@ -2434,7 +2438,7 @@
       <geom type="mesh" mesh="basket_Basket026_collision_9_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
       <geom type="mesh" mesh="basket_Basket026_collision_8_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.017241" />
     </body>
-    <body name="obj_Tray" pos="0.42 -1.42 0.754">
+    <body name="obj_Tray" pos="0.55 -1.42 0.754">
       <freejoint name="jnt_obj_Tray" />
       <geom type="mesh" mesh="tray_Tray001_vis" material="tray_Tray001_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom type="mesh" mesh="tray_Tray001_collision_0_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.026667" />
@@ -2497,7 +2501,7 @@
       <geom type="mesh" mesh="soap_SoapDispenser001_collision_mesh_1" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.083333" />
       <geom type="mesh" mesh="soap_SoapDispenser001_collision_mesh_2" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.083333" />
     </body>
-    <body name="obj_Tupperware" pos="5.74 -0.04 0.65">
+    <body name="obj_Tupperware" pos="5.74 -0.34 0.75">
       <freejoint name="jnt_obj_Tupperware" />
       <geom type="mesh" mesh="tupp_Tupperware028_Clear_vis" material="tupp_Tupperware028_Clear_material" group="2" contype="0" conaffinity="0" density="0" />
       <geom type="mesh" mesh="tupp_Tupperware028_collision_mesh_0" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" mass="0.015625" />
@@ -2652,6 +2656,6 @@
     <accelerometer site="imu_in_pelvis" name="imu-pelvis-linear-acceleration" cutoff="157" noise="0.01" />
   </sensor>
   <keyframe>
-    <key name="init" qpos="0 0.35 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.55 2.11 0.828 1 0 0 0 -0.05 2.11 0.865 1 0 0 0 -0.88 2.1 0.753 1 0 0 0 0.945 2.207 0.855 1 0 0 0 2.51 2.1 0.95 1 0 0 0 -0.28 -1.35 0.828 1 0 0 0 -4.55 -0.8 0.796 1 0 0 0 -4.7 2.25 0.822 1 0 0 0 -1.72 2.22 0.934 1 0 0 0 3.14 0.13 0.752 1 0 0 0 0.42 -1.42 0.754 1 0 0 0 0.22 2.11 0.764 1 0 0 0 -2.82 2.12 0.852 1 0 0 0 5.74 -0.04 0.65 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+    <key name="init" qpos="0 0.35 0.793 0.707107 0 0 0.707107 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.55 2.11 0.828 1 0 0 0 -0.05 2.11 0.865 1 0 0 0 -0.88 2.1 0.753 1 0 0 0 0.945 2.207 0.855 1 0 0 0 2.51 2.1 0.95 1 0 0 0 -0.28 -1.35 0.828 1 0 0 0 -4.68 -0.98 0.796 1 0 0 0 -4.7 2.25 0.822 1 0 0 0 -1.72 2.22 0.934 1 0 0 0 3.14 0.13 0.752 1 0 0 0 0.55 -1.42 0.754 1 0 0 0 0.22 2.11 0.764 1 0 0 0 -2.82 2.12 0.852 1 0 0 0 5.74 -0.34 0.75 1 0 0 0" ctrl="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0.2 0 1.28 0 0 0 0.2 -0.2 0 1.28 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
   </keyframe>
 </mujoco>

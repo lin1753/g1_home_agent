@@ -512,36 +512,36 @@ def build_furniture(worldbody, asset_el):
     # =========================================================================
     # 6. 主卧室 Master Bedroom (x in [3.60, 6.20], y in [-2.55, 2.80])
     # =========================================================================
-    # 6.1 纯被动室内房门 BedroomDoor (绕北侧门柱 (3.55, -0.98) +z 朝室内摆开 0..1.75 rad)
-    bdoor = ET.SubElement(worldbody, "body", {"name": "BedroomDoor", "pos": "3.55 -0.98 0.0"})
-    ET.SubElement(bdoor, "inertial", {"pos": "0 -0.54 1.04", "mass": "4.5", "diaginertia": "1.6 1.6 0.45"})
+    # 6.1 纯被动室内房门 BedroomDoor (绕南侧门柱 (3.55, -2.08) 顺时针朝室内 -z 摆开 -1.75..0 rad，贴西南角不挡卧室内通道)
+    bdoor = ET.SubElement(worldbody, "body", {"name": "BedroomDoor", "pos": "3.55 -2.08 0.0"})
+    ET.SubElement(bdoor, "inertial", {"pos": "0 0.54 1.04", "mass": "4.5", "diaginertia": "1.6 1.6 0.45"})
     ET.SubElement(bdoor, "joint", {
         "name": "bedroom_door_joint", "type": "hinge", "axis": "0 0 1",
-        "range": "0 1.75", "damping": "1.1", "frictionloss": "0.18",
+        "range": "-1.75 0", "damping": "1.1", "frictionloss": "0.18",
     })
-    add_box_geom(bdoor, "bdoor_leaf", [0.0, -0.55, 1.04], [0.020, 0.53, 1.02], material="mat_door_wood")
-    add_box_geom(bdoor, "bdoor_trim_in", [0.0, -0.55, 1.35], [0.022, 0.36, 0.45], material="mat_walnut", is_collision=False)
-    add_box_geom(bdoor, "bdoor_handle_w", [-0.055, -0.92, 0.96], [0.028, 0.060, 0.015], material="mat_brass")
-    add_box_geom(bdoor, "bdoor_handle_e", [0.055, -0.92, 0.96], [0.028, 0.060, 0.015], material="mat_brass")
+    add_box_geom(bdoor, "bdoor_leaf", [0.0, 0.55, 1.04], [0.020, 0.53, 1.02], material="mat_door_wood")
+    add_box_geom(bdoor, "bdoor_trim_in", [0.0, 0.55, 1.35], [0.022, 0.36, 0.45], material="mat_walnut", is_collision=False)
+    add_box_geom(bdoor, "bdoor_handle_w", [-0.055, 0.92, 0.96], [0.028, 0.060, 0.015], material="mat_brass")
+    add_box_geom(bdoor, "bdoor_handle_e", [0.055, 0.92, 0.96], [0.028, 0.060, 0.015], material="mat_brass")
 
-    # 6.2 双人床 Bed (x in [4.55, 6.15], y in [0.35, 2.05])
+    # 6.2 双人床 Bed (x in [4.65, 6.15], y in [-0.05, 1.35], 与北侧 Wardrobe 及南侧 Nightstand 保留充裕通行通道)
     bed = ET.SubElement(worldbody, "body", {"name": "Bed"})
-    add_box_geom(bed, "bed_frame", [5.35, 1.20, 0.16], [0.80, 0.85, 0.16], material="mat_walnut")
-    add_box_geom(bed, "bed_headboard", [6.10, 1.20, 0.58], [0.05, 0.87, 0.56], material="mat_dark_wood")
-    add_box_geom(bed, "bed_mattress", [5.32, 1.20, 0.38], [0.76, 0.81, 0.08], material="mat_bed_sheet")
-    add_box_geom(bed, "bed_duvet", [5.14, 1.20, 0.47], [0.54, 0.82, 0.035], material="mat_bed_duvet", is_collision=False)
-    add_box_geom(bed, "bed_pillow_n", [5.88, 1.56, 0.50], [0.16, 0.28, 0.06], material="mat_cushion", is_collision=False)
-    add_box_geom(bed, "bed_pillow_s", [5.88, 0.84, 0.50], [0.16, 0.28, 0.06], material="mat_cushion", is_collision=False)
+    add_box_geom(bed, "bed_frame", [5.40, 0.65, 0.16], [0.75, 0.70, 0.16], material="mat_walnut")
+    add_box_geom(bed, "bed_headboard", [6.10, 0.65, 0.58], [0.05, 0.72, 0.56], material="mat_dark_wood")
+    add_box_geom(bed, "bed_mattress", [5.37, 0.65, 0.38], [0.71, 0.66, 0.08], material="mat_bed_sheet")
+    add_box_geom(bed, "bed_duvet", [5.20, 0.65, 0.47], [0.50, 0.67, 0.035], material="mat_bed_duvet", is_collision=False)
+    add_box_geom(bed, "bed_pillow_n", [5.90, 0.96, 0.50], [0.15, 0.24, 0.06], material="mat_cushion", is_collision=False)
+    add_box_geom(bed, "bed_pillow_s", [5.90, 0.34, 0.50], [0.15, 0.24, 0.06], material="mat_cushion", is_collision=False)
 
-    # 6.3 床头柜 Nightstand + 纯被动抽屉 NightstandDrawer + 台灯 BedroomLamp
+    # 6.3 床头柜 Nightstand (y in [-0.75, -0.15]) + 纯被动抽屉 NightstandDrawer + 台灯 BedroomLamp
     ns = ET.SubElement(worldbody, "body", {"name": "Nightstand"})
-    add_box_geom(ns, "ns_top", [5.82, -0.15, 0.600], [0.30, 0.30, 0.020], material="mat_walnut")
-    add_box_geom(ns, "ns_bot", [5.82, -0.15, 0.160], [0.29, 0.29, 0.160], material="mat_dark_wood")
-    add_box_geom(ns, "ns_back", [6.09, -0.15, 0.450], [0.03, 0.30, 0.130], material="mat_dark_wood")
-    add_box_geom(ns, "ns_side_s", [5.82, -0.42, 0.450], [0.30, 0.03, 0.130], material="mat_dark_wood")
-    add_box_geom(ns, "ns_side_n", [5.82, 0.12, 0.450], [0.30, 0.03, 0.130], material="mat_dark_wood")
+    add_box_geom(ns, "ns_top", [5.82, -0.45, 0.700], [0.30, 0.30, 0.020], material="mat_walnut")
+    add_box_geom(ns, "ns_bot", [5.82, -0.45, 0.210], [0.29, 0.29, 0.210], material="mat_dark_wood")
+    add_box_geom(ns, "ns_back", [6.09, -0.45, 0.550], [0.03, 0.30, 0.130], material="mat_dark_wood")
+    add_box_geom(ns, "ns_side_s", [5.82, -0.72, 0.550], [0.30, 0.03, 0.130], material="mat_dark_wood")
+    add_box_geom(ns, "ns_side_n", [5.82, -0.18, 0.550], [0.30, 0.03, 0.130], material="mat_dark_wood")
 
-    ns_drw = ET.SubElement(ns, "body", {"name": "ns_drawer", "pos": "5.80 -0.15 0.450"})
+    ns_drw = ET.SubElement(ns, "body", {"name": "ns_drawer", "pos": "5.80 -0.45 0.570"})
     ET.SubElement(ns_drw, "inertial", {"pos": "0 0 0", "mass": "1.2", "diaginertia": "0.03 0.03 0.03"})
     ET.SubElement(ns_drw, "joint", {
         "name": "ns_drawer_joint", "type": "slide", "axis": "-1 0 0",
@@ -555,20 +555,20 @@ def build_furniture(worldbody, asset_el):
     add_box_geom(ns_drw, "nsd_handle", [-0.265, 0.0, 0.01], [0.015, 0.06, 0.012], material="mat_brass")
 
     blamp = ET.SubElement(worldbody, "body", {"name": "BedroomLamp"})
-    add_box_geom(blamp, "blamp_base", [5.95, -0.32, 0.64], [0.08, 0.08, 0.02], material="mat_brass")
-    add_box_geom(blamp, "blamp_stem", [5.95, -0.32, 0.77], [0.018, 0.018, 0.12], material="mat_brass")
-    add_box_geom(blamp, "blamp_switch", [5.83, -0.32, 0.68], [0.022, 0.022, 0.022], material="mat_steel")
+    add_box_geom(blamp, "blamp_base", [5.95, -0.62, 0.74], [0.08, 0.08, 0.02], material="mat_brass")
+    add_box_geom(blamp, "blamp_stem", [5.95, -0.62, 0.87], [0.018, 0.018, 0.12], material="mat_brass")
+    add_box_geom(blamp, "blamp_switch", [5.83, -0.62, 0.78], [0.022, 0.022, 0.022], material="mat_steel")
     ET.SubElement(blamp, "geom", {
-        "name": "blamp_shade_vis", "type": "cylinder", "pos": "5.95 -0.32 0.94", "size": "0.11 0.10",
+        "name": "blamp_shade_vis", "type": "cylinder", "pos": "5.95 -0.62 1.04", "size": "0.11 0.10",
         "group": "2", "contype": "0", "conaffinity": "0", "density": "0", "rgba": "0.58 0.54 0.48 1.0",
     })
     ET.SubElement(worldbody, "light", {
-        "name": "light_bedroom_lamp", "pos": "5.95 -0.32 0.90", "directional": "false",
+        "name": "light_bedroom_lamp", "pos": "5.95 -0.62 1.00", "directional": "false",
         "diffuse": "0.0 0.0 0.0", "specular": "0.0 0.0 0.0", "attenuation": "1.0 0.35 0.10",
         "castshadow": "false",
     })
 
-    # 6.4 衣柜 Wardrobe (x in [3.68, 4.68], y in [2.15, 2.75], 内隔板 z=0.78 + 纯被动柜门)
+    # 6.4 双门衣柜 Wardrobe (x in [3.68, 4.68], y in [2.15, 2.75], 右侧固定闭门 + 左侧纯被动 0.48m 柜门)
     wdr = ET.SubElement(worldbody, "body", {"name": "Wardrobe"})
     add_box_geom(wdr, "wdr_bot", [4.18, 2.45, 0.370], [0.49, 0.29, 0.370], material="mat_wardrobe")
     add_box_geom(wdr, "wdr_shelf", [4.18, 2.45, 0.760], [0.48, 0.28, 0.020], material="mat_walnut")
@@ -576,16 +576,19 @@ def build_furniture(worldbody, asset_el):
     add_box_geom(wdr, "wdr_side_w", [3.70, 2.45, 1.40], [0.02, 0.30, 0.64], material="mat_wardrobe")
     add_box_geom(wdr, "wdr_side_e", [4.66, 2.45, 1.40], [0.02, 0.30, 0.64], material="mat_wardrobe")
     add_box_geom(wdr, "wdr_top", [4.18, 2.45, 2.02], [0.50, 0.30, 0.03], material="mat_wardrobe")
+    add_box_geom(wdr, "wdr_door_r_leaf", [4.43, 2.135, 1.02], [0.23, 0.015, 0.98], material="mat_wardrobe")
+    add_box_geom(wdr, "wdr_door_r_trim", [4.43, 2.118, 1.02], [0.18, 0.004, 0.90], material="mat_door_wood", is_collision=False)
+    add_box_geom(wdr, "wdr_door_r_hdl", [4.25, 2.095, 1.00], [0.014, 0.026, 0.09], material="mat_brass", is_collision=False)
 
     wdoor = ET.SubElement(wdr, "body", {"name": "wardrobe_door", "pos": "3.70 2.15 0.0"})
-    ET.SubElement(wdoor, "inertial", {"pos": "0.46 0.0 1.02", "mass": "2.6", "diaginertia": "0.8 0.8 0.25"})
+    ET.SubElement(wdoor, "inertial", {"pos": "0.24 0.0 1.02", "mass": "1.5", "diaginertia": "0.3 0.3 0.1"})
     ET.SubElement(wdoor, "joint", {
         "name": "wardrobe_door_joint", "type": "hinge", "axis": "0 0 1",
         "range": "-1.60 0", "damping": "0.8", "frictionloss": "0.15",
     })
-    add_box_geom(wdoor, "wdr_door_leaf", [0.48, -0.015, 1.02], [0.46, 0.015, 0.98], material="mat_wardrobe")
-    add_box_geom(wdoor, "wdr_door_trim", [0.48, -0.032, 1.02], [0.40, 0.004, 0.90], material="mat_door_wood", is_collision=False)
-    add_box_geom(wdoor, "wdr_door_hdl", [0.88, -0.055, 1.00], [0.014, 0.026, 0.09], material="mat_brass")
+    add_box_geom(wdoor, "wdr_door_leaf", [0.24, -0.015, 1.02], [0.23, 0.015, 0.98], material="mat_wardrobe")
+    add_box_geom(wdoor, "wdr_door_trim", [0.24, -0.032, 1.02], [0.18, 0.004, 0.90], material="mat_door_wood", is_collision=False)
+    add_box_geom(wdoor, "wdr_door_hdl", [0.42, -0.055, 1.00], [0.014, 0.026, 0.09], material="mat_brass")
 
     # =========================================================================
     # 7. 书房 Study (x in [-6.40, -1.60], y in [-5.20, -2.65])
@@ -733,7 +736,7 @@ def build_scene():
     sink_joints = []
     sink_body = merge_submodel(
         asset_el, worldbody, "fixtures/Sink001", "sink_",
-        pos=[-3.30, 2.18, 0.745], body_name="Sink",
+        pos=[-3.30, 2.14, 0.745], body_name="Sink",
         is_pickupable=False, extra_joints_out=sink_joints,
         keep_joints={"handle_joint"},
     )
@@ -743,7 +746,7 @@ def build_scene():
             j_el.set("damping", "1.2")
             j_el.set("frictionloss", "0.15")
     ET.SubElement(worldbody, "geom", {
-        "name": "sink_water_vis", "type": "cylinder", "pos": "-3.39 2.22 0.74",
+        "name": "sink_water_vis", "type": "cylinder", "pos": "-3.39 2.18 0.74",
         "size": "0.011 0.17", "group": "2", "contype": "0", "conaffinity": "0",
         "density": "0", "rgba": "0.35 0.72 0.96 0.0",
     })
@@ -803,8 +806,9 @@ def build_scene():
     assert "oven_door_joint" in oven_joints
     for j_el in oven_body.findall(".//joint"):
         if j_el.attrib.get("name") == "oven_door_joint":
-            j_el.set("damping", "1.0")
-            j_el.set("frictionloss", "0.18")
+            j_el.set("range", "0 0.62")
+            j_el.set("damping", "1.8")
+            j_el.set("frictionloss", "1.2")
 
     # 2e. CoffeeMachine036 & Toaster001
     cm_joints = []
@@ -914,7 +918,7 @@ def build_scene():
         {"name": "FruitBowl", "rel": "objects/FruitBowl001", "prefix": "bowl_", "pos": [-0.28, -1.35, 0.828],
          "bottom_offset": 0.076, "init_rec": "DiningTable", "mass": 0.25, "grasp_type": "bimanual_or_rim",
          "requires_bimanual": False, "bimanual_half_width": 0.145, "bimanual_grasp_dz": 0.05, "is_tray": False},
-        {"name": "Pitcher", "rel": "objects/Pitcher001", "prefix": "pitcher_", "pos": [-4.55, -0.80, 0.796],
+        {"name": "Pitcher", "rel": "objects/Pitcher001", "prefix": "pitcher_", "pos": [-4.68, -0.98, 0.796],
          "bottom_offset": 0.114, "init_rec": "CoffeeTable", "mass": 0.25, "grasp_type": "handle_pinch",
          "requires_bimanual": False, "bimanual_half_width": 0.07, "bimanual_grasp_dz": 0.0, "is_tray": False},
         {"name": "Plant", "rel": "objects/Plant002", "prefix": "plant_", "pos": [-4.70, 2.25, 0.822],
@@ -926,7 +930,7 @@ def build_scene():
         {"name": "Basket", "rel": "objects/Basket026", "prefix": "basket_", "pos": [3.14, 0.13, 0.752],
          "bottom_offset": 0.002, "init_rec": "SideCabinet", "mass": 0.50, "grasp_type": "bimanual_handles",
          "requires_bimanual": True, "bimanual_half_width": 0.185, "bimanual_grasp_dz": 0.110, "is_tray": False},
-        {"name": "Tray", "rel": "objects/Tray001", "prefix": "tray_", "pos": [0.42, -1.42, 0.754],
+        {"name": "Tray", "rel": "objects/Tray001", "prefix": "tray_", "pos": [0.55, -1.42, 0.754],
          "bottom_offset": 0.002, "init_rec": "DiningTable", "mass": 0.40, "grasp_type": "bimanual_handles",
          "requires_bimanual": True, "bimanual_half_width": 0.195, "bimanual_grasp_dz": 0.015, "is_tray": True},
         {"name": "SandwichBread", "rel": "objects/SandwichBread001", "prefix": "bread_", "pos": [0.22, 2.11, 0.764],
@@ -935,7 +939,7 @@ def build_scene():
         {"name": "SoapDispenser", "rel": "objects/SoapDispenser001", "prefix": "soap_", "pos": [-2.82, 2.12, 0.852],
          "bottom_offset": 0.100, "init_rec": "SinkCounter", "mass": 0.25, "grasp_type": "cylindrical_side",
          "requires_bimanual": False, "bimanual_half_width": 0.04, "bimanual_grasp_dz": 0.0, "is_tray": False},
-        {"name": "Tupperware", "rel": "objects/Tupperware028", "prefix": "tupp_", "pos": [5.74, -0.04, 0.650],
+        {"name": "Tupperware", "rel": "objects/Tupperware028", "prefix": "tupp_", "pos": [5.74, -0.34, 0.750],
          "bottom_offset": 0.028, "init_rec": "Nightstand", "mass": 0.25, "grasp_type": "top_pinch",
          "requires_bimanual": False, "bimanual_half_width": 0.07, "bimanual_grasp_dz": 0.0, "is_tray": False},
     ]
@@ -1063,7 +1067,7 @@ def build_scene():
             {"name": "DiningChairW", "aabb": [-1.15, -0.70, -1.80, -1.36, 0.0, 0.95]},
             {"name": "DiningChairE", "aabb": [0.90, 1.35, -1.80, -1.36, 0.0, 0.95]},
             {"name": "LivingLamp", "aabb": [-6.06, -5.70, -2.28, -1.92, 0.0, 1.65]},
-            {"name": "Bed", "aabb": [4.54, 6.16, 0.34, 2.06, 0.0, 1.15]},
+            {"name": "Bed", "aabb": [4.64, 6.16, -0.06, 1.36, 0.0, 1.15]},
             {"name": "StudyChair", "aabb": [-3.95, -3.50, -4.45, -3.98, 0.0, 1.00]},
             {"name": "Bookshelf", "aabb": [-6.36, -5.90, -4.28, -2.92, 0.0, 1.82]},
             {"name": "TrashBin", "aabb": [3.57, 3.93, -5.03, -4.67, 0.0, 0.48]},
@@ -1075,7 +1079,7 @@ def build_scene():
             "SinkCounter": {
                 "body": "SinkCounter",
                 "room": "Kitchen",
-                "aabb": [-3.70, -2.75, 1.95, 2.65, 0.0, 0.75],
+                "aabb": [-3.70, -2.75, 1.96, 2.66, 0.0, 0.75],
                 "surface_z": 0.75,
                 "dock_pose": [-3.24, 1.65, math.pi / 2.0],
                 "dock_x_range": [-3.50, -2.85],
@@ -1135,9 +1139,9 @@ def build_scene():
                 "dock_pose": [0.10, -0.85, -math.pi / 2.0],
                 "dock_x_range": [-0.55, 0.75],
                 "placement_slots": [
-                    [0.05, -1.33, 0.752],
-                    [0.38, -1.33, 0.752],
-                    [0.65, -1.33, 0.752],
+                    [0.00, -1.33, 0.752],
+                    [0.20, -1.33, 0.752],
+                    [0.55, -1.33, 0.752],
                 ],
                 "openable": False, "container_joint": None, "container_actuator": None,
                 "open_val": None, "closed_val": None,
@@ -1161,11 +1165,11 @@ def build_scene():
                 "room": "LivingRoom",
                 "aabb": [-5.30, -4.40, -1.15, -0.15, 0.0, 0.68],
                 "surface_z": 0.68,
-                "dock_pose": [-4.08, -0.65, math.pi],
+                "dock_pose": [-4.04, -0.65, math.pi],
                 "dock_y_range": [-1.05, -0.25],
                 "placement_slots": [
-                    [-4.55, -0.35, 0.682],
-                    [-4.55, -0.80, 0.682],
+                    [-4.66, -0.34, 0.682],
+                    [-4.68, -0.98, 0.682],
                 ],
                 "openable": False, "container_joint": None, "container_actuator": None,
                 "open_val": None, "closed_val": None,
@@ -1187,12 +1191,12 @@ def build_scene():
             "Nightstand": {
                 "body": "Nightstand",
                 "room": "Bedroom",
-                "aabb": [5.52, 6.12, -0.45, 0.15, 0.0, 0.62],
-                "surface_z": 0.62,
-                "dock_pose": [5.18, -0.08, 0.0],
-                "dock_y_range": [-0.30, 0.10],
+                "aabb": [5.52, 6.12, -0.75, -0.15, 0.0, 0.72],
+                "surface_z": 0.72,
+                "dock_pose": [5.18, -0.38, 0.0],
+                "dock_y_range": [-0.60, -0.20],
                 "placement_slots": [
-                    [5.74, -0.04, 0.622],
+                    [5.74, -0.34, 0.722],
                 ],
                 "openable": False, "container_joint": None, "container_actuator": None,
                 "open_val": None, "closed_val": None,
@@ -1249,7 +1253,7 @@ def build_scene():
                 "nested_in_parent": False,
                 "aabb": [1.89, 2.81, 1.84, 2.70, 0.0, 1.892],
                 "surface_z": 0.802,
-                "dock_pose": [2.30, 1.50, math.pi / 2.0],
+                "dock_pose": [2.36, 1.50, math.pi / 2.0],
                 "open_dock_pose": [2.41, 1.62, math.pi / 2.0],
                 "placement_slots": [[2.51, 2.10, 0.804]],
                 "openable": True, "is_room_door": False,
@@ -1283,16 +1287,16 @@ def build_scene():
                 "nested_in_parent": True,
                 "aabb": [-0.66, -0.04, 1.98, 2.52, 0.11, 0.72],
                 "surface_z": 0.25,
-                "dock_pose": [-0.35, 1.56, math.pi / 2.0],
-                "open_dock_pose": [-0.35, 1.38, math.pi / 2.0],
+                "dock_pose": [-0.42, 1.65, math.pi / 2.0],
+                "open_dock_pose": [-0.42, 1.46, math.pi / 2.0],
                 "placement_slots": [[-0.35, 2.18, 0.255]],
                 "openable": True, "is_room_door": False,
                 "container_joint": "oven_door_joint", "container_actuator": None,
                 "door_body": "oven_door", "handle_geom": "oven_door_handle_main", "hinge_axis": "x",
                 "hinge_side": "bottom", "open_swing_dir": "down",
                 "ergonomic_open_hand": "right", "ergonomic_close_hand": "right",
-                "door_sweep_open_aabb": [-0.66, -0.04, 1.55, 2.00],
-                "connect_R": "conn_R_oven", "connect_L": "conn_L_oven", "open_val": 1.05, "closed_val": 0.0,
+                "door_sweep_open_aabb": [-0.66, -0.04, 1.68, 2.00],
+                "connect_R": "conn_R_oven", "connect_L": "conn_L_oven", "open_val": 0.60, "closed_val": 0.0,
             },
             "BedroomDoor": {
                 "body": "BedroomDoor",
@@ -1300,36 +1304,36 @@ def build_scene():
                 "nested_in_parent": False,
                 "aabb": [3.50, 3.60, -2.10, -0.95, 0.0, 2.10],
                 "surface_z": 0.0,
-                "dock_pose": [3.10, -1.68, 0.0],
-                "open_dock_pose": [3.10, -1.68, 0.0],
-                "dock_pose_west": [3.10, -1.68, 0.0],
-                "dock_pose_east": [4.08, -1.68, math.pi],
+                "dock_pose": [3.10, -1.42, 0.0],
+                "open_dock_pose": [3.10, -1.42, 0.0],
+                "dock_pose_west": [3.10, -1.42, 0.0],
+                "dock_pose_east": [4.08, -1.42, math.pi],
                 "placement_slots": [],
                 "openable": True, "is_room_door": True,
                 "container_joint": "bedroom_door_joint", "container_actuator": None,
                 "door_body": "BedroomDoor", "handle_geom": "bdoor_handle_w_col",
                 "handle_geom_alt": "bdoor_handle_e_col", "hinge_axis": "z",
-                "hinge_side": "left", "open_swing_dir": "left",
-                "ergonomic_open_hand": "right", "ergonomic_close_hand": "left",
+                "hinge_side": "right", "open_swing_dir": "right",
+                "ergonomic_open_hand": "left", "ergonomic_close_hand": "right",
                 "door_closed_block_aabb": [3.46, 3.64, -2.12, -0.95],
-                "door_sweep_open_aabb": [3.52, 4.65, -1.08, -0.88],
-                "connect_R": "conn_R_bdoor", "connect_L": "conn_L_bdoor", "open_val": 1.55, "closed_val": 0.0,
+                "door_sweep_open_aabb": [3.52, 4.65, -2.25, -1.98],
+                "connect_R": "conn_R_bdoor", "connect_L": "conn_L_bdoor", "open_val": -1.55, "closed_val": 0.0,
             },
             "NightstandDrawer": {
                 "body": "ns_drawer",
                 "room": "Bedroom",
                 "nested_in_parent": True,
-                "aabb": [5.52, 6.12, -0.40, 0.10, 0.34, 0.56],
-                "surface_z": 0.375,
-                "dock_pose": [5.16, -0.15, 0.0],
-                "open_dock_pose": [4.90, -0.15, 0.0],
-                "placement_slots": [[5.45, -0.15, 0.380]],
+                "aabb": [5.52, 6.12, -0.70, -0.20, 0.46, 0.68],
+                "surface_z": 0.495,
+                "dock_pose": [5.16, -0.45, 0.0],
+                "open_dock_pose": [4.90, -0.45, 0.0],
+                "placement_slots": [[5.45, -0.45, 0.500]],
                 "openable": True, "is_room_door": False,
                 "container_joint": "ns_drawer_joint", "container_actuator": None,
                 "door_body": "ns_drawer", "handle_geom": "nsd_handle_col", "hinge_axis": "-x",
                 "hinge_side": "slide", "open_swing_dir": "pull",
                 "ergonomic_open_hand": "nearest", "ergonomic_close_hand": "nearest",
-                "door_sweep_open_aabb": [5.22, 5.54, -0.40, 0.10],
+                "door_sweep_open_aabb": [5.22, 5.54, -0.70, -0.20],
                 "connect_R": "conn_R_nsdrw", "connect_L": "conn_L_nsdrw", "open_val": 0.25, "closed_val": 0.0,
             },
             "Wardrobe": {
@@ -1338,15 +1342,15 @@ def build_scene():
                 "nested_in_parent": False,
                 "aabb": [3.68, 4.68, 2.15, 2.75, 0.0, 2.05],
                 "surface_z": 0.78,
-                "dock_pose": [4.32, 1.68, math.pi / 2.0],
-                "open_dock_pose": [4.42, 1.65, math.pi / 2.0],
+                "dock_pose": [4.14, 1.66, math.pi / 2.0],
+                "open_dock_pose": [3.98, 1.44, math.pi / 2.0],
                 "placement_slots": [[4.18, 2.40, 0.785]],
                 "openable": True, "is_room_door": False,
                 "container_joint": "wardrobe_door_joint", "container_actuator": None,
                 "door_body": "wardrobe_door", "handle_geom": "wdr_door_hdl_col", "hinge_axis": "z",
                 "hinge_side": "left", "open_swing_dir": "left",
                 "ergonomic_open_hand": "right", "ergonomic_close_hand": "left",
-                "door_sweep_open_aabb": [3.60, 3.85, 1.18, 2.15],
+                "door_sweep_open_aabb": [3.60, 3.85, 1.65, 2.15],
                 "connect_R": "conn_R_wardrobe", "connect_L": "conn_L_wardrobe", "open_val": -1.40, "closed_val": 0.0,
             },
         },
@@ -1357,8 +1361,8 @@ def build_scene():
                 "joint": "sink_handle_joint",
                 "on_val": 0.45,
                 "off_val": 0.0,
-                "switch_pos": [-3.287, 2.358, 0.804],
-                "dock_pose": [-3.28, 1.68, math.pi / 2.0],
+                "switch_pos": [-3.287, 2.250, 0.830],
+                "dock_pose": [-3.16, 1.65, math.pi / 2.0],
                 "indicator_geom": "sink_water_vis",
                 "on_rgba": [0.35, 0.72, 0.96, 0.82],
                 "off_rgba": [0.35, 0.72, 0.96, 0.0],
@@ -1432,8 +1436,8 @@ def build_scene():
                 "joint": None,
                 "on_val": 1.0,
                 "off_val": 0.0,
-                "switch_pos": [5.83, -0.32, 0.68],
-                "dock_pose": [5.22, -0.32, 0.0],
+                "switch_pos": [5.83, -0.62, 0.78],
+                "dock_pose": [5.22, -0.62, 0.0],
                 "indicator_geom": "blamp_shade_vis",
                 "on_rgba": [0.98, 0.92, 0.74, 1.0],
                 "off_rgba": [0.58, 0.54, 0.48, 1.0],

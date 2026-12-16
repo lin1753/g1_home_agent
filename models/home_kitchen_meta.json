@@ -178,10 +178,10 @@
     {
       "name": "Bed",
       "aabb": [
-        4.54,
+        4.64,
         6.16,
-        0.34,
-        2.06,
+        -0.06,
+        1.36,
         0.0,
         1.15
       ]
@@ -250,8 +250,8 @@
       "aabb": [
         -3.7,
         -2.75,
-        1.95,
-        2.65,
+        1.96,
+        2.66,
         0.0,
         0.75
       ],
@@ -419,17 +419,17 @@
       ],
       "placement_slots": [
         [
-          0.05,
+          0.0,
           -1.33,
           0.752
         ],
         [
-          0.38,
+          0.2,
           -1.33,
           0.752
         ],
         [
-          0.65,
+          0.55,
           -1.33,
           0.752
         ]
@@ -492,7 +492,7 @@
       ],
       "surface_z": 0.68,
       "dock_pose": [
-        -4.08,
+        -4.04,
         -0.65,
         3.141592653589793
       ],
@@ -502,13 +502,13 @@
       ],
       "placement_slots": [
         [
-          -4.55,
-          -0.35,
+          -4.66,
+          -0.34,
           0.682
         ],
         [
-          -4.55,
-          -0.8,
+          -4.68,
+          -0.98,
           0.682
         ]
       ],
@@ -563,26 +563,26 @@
       "aabb": [
         5.52,
         6.12,
-        -0.45,
-        0.15,
+        -0.75,
+        -0.15,
         0.0,
-        0.62
+        0.72
       ],
-      "surface_z": 0.62,
+      "surface_z": 0.72,
       "dock_pose": [
         5.18,
-        -0.08,
+        -0.38,
         0.0
       ],
       "dock_y_range": [
-        -0.3,
-        0.1
+        -0.6,
+        -0.2
       ],
       "placement_slots": [
         [
           5.74,
-          -0.04,
-          0.622
+          -0.34,
+          0.722
         ]
       ],
       "openable": false,
@@ -735,7 +735,7 @@
       ],
       "surface_z": 0.802,
       "dock_pose": [
-        2.3,
+        2.36,
         1.5,
         1.5707963267948966
       ],
@@ -839,13 +839,13 @@
       ],
       "surface_z": 0.25,
       "dock_pose": [
-        -0.35,
-        1.56,
+        -0.42,
+        1.65,
         1.5707963267948966
       ],
       "open_dock_pose": [
-        -0.35,
-        1.38,
+        -0.42,
+        1.46,
         1.5707963267948966
       ],
       "placement_slots": [
@@ -869,12 +869,12 @@
       "door_sweep_open_aabb": [
         -0.66,
         -0.04,
-        1.55,
+        1.68,
         2.0
       ],
       "connect_R": "conn_R_oven",
       "connect_L": "conn_L_oven",
-      "open_val": 1.05,
+      "open_val": 0.6,
       "closed_val": 0.0
     },
     "BedroomDoor": {
@@ -892,22 +892,22 @@
       "surface_z": 0.0,
       "dock_pose": [
         3.1,
-        -1.68,
+        -1.42,
         0.0
       ],
       "open_dock_pose": [
         3.1,
-        -1.68,
+        -1.42,
         0.0
       ],
       "dock_pose_west": [
         3.1,
-        -1.68,
+        -1.42,
         0.0
       ],
       "dock_pose_east": [
         4.08,
-        -1.68,
+        -1.42,
         3.141592653589793
       ],
       "placement_slots": [],
@@ -919,10 +919,10 @@
       "handle_geom": "bdoor_handle_w_col",
       "handle_geom_alt": "bdoor_handle_e_col",
       "hinge_axis": "z",
-      "hinge_side": "left",
-      "open_swing_dir": "left",
-      "ergonomic_open_hand": "right",
-      "ergonomic_close_hand": "left",
+      "hinge_side": "right",
+      "open_swing_dir": "right",
+      "ergonomic_open_hand": "left",
+      "ergonomic_close_hand": "right",
       "door_closed_block_aabb": [
         3.46,
         3.64,
@@ -932,12 +932,12 @@
       "door_sweep_open_aabb": [
         3.52,
         4.65,
-        -1.08,
-        -0.88
+        -2.25,
+        -1.98
       ],
       "connect_R": "conn_R_bdoor",
       "connect_L": "conn_L_bdoor",
-      "open_val": 1.55,
+      "open_val": -1.55,
       "closed_val": 0.0
     },
     "NightstandDrawer": {
@@ -947,27 +947,27 @@
       "aabb": [
         5.52,
         6.12,
-        -0.4,
-        0.1,
-        0.34,
-        0.56
+        -0.7,
+        -0.2,
+        0.46,
+        0.68
       ],
-      "surface_z": 0.375,
+      "surface_z": 0.495,
       "dock_pose": [
         5.16,
-        -0.15,
+        -0.45,
         0.0
       ],
       "open_dock_pose": [
         4.9,
-        -0.15,
+        -0.45,
         0.0
       ],
       "placement_slots": [
         [
           5.45,
-          -0.15,
-          0.38
+          -0.45,
+          0.5
         ]
       ],
       "openable": true,
@@ -984,8 +984,8 @@
       "door_sweep_open_aabb": [
         5.22,
         5.54,
-        -0.4,
-        0.1
+        -0.7,
+        -0.2
       ],
       "connect_R": "conn_R_nsdrw",
       "connect_L": "conn_L_nsdrw",
@@ -1006,13 +1006,13 @@
       ],
       "surface_z": 0.78,
       "dock_pose": [
-        4.32,
-        1.68,
+        4.14,
+        1.66,
         1.5707963267948966
       ],
       "open_dock_pose": [
-        4.42,
-        1.65,
+        3.98,
+        1.44,
         1.5707963267948966
       ],
       "placement_slots": [
@@ -1036,7 +1036,7 @@
       "door_sweep_open_aabb": [
         3.6,
         3.85,
-        1.18,
+        1.65,
         2.15
       ],
       "connect_R": "conn_R_wardrobe",
@@ -1054,12 +1054,12 @@
       "off_val": 0.0,
       "switch_pos": [
         -3.287,
-        2.358,
-        0.804
+        2.25,
+        0.83
       ],
       "dock_pose": [
-        -3.28,
-        1.68,
+        -3.16,
+        1.65,
         1.5707963267948966
       ],
       "indicator_geom": "sink_water_vis",
@@ -1245,12 +1245,12 @@
       "off_val": 0.0,
       "switch_pos": [
         5.83,
-        -0.32,
-        0.68
+        -0.62,
+        0.78
       ],
       "dock_pose": [
         5.22,
-        -0.32,
+        -0.62,
         0.0
       ],
       "indicator_geom": "blamp_shade_vis",
@@ -1469,8 +1469,8 @@
       "connect_L": "conn_L_obj_Pitcher",
       "bottom_offset": 0.114,
       "spawn_pos": [
-        -4.55,
-        -0.8,
+        -4.68,
+        -0.98,
         0.796
       ],
       "initial_receptacle": "CoffeeTable",
@@ -1553,7 +1553,7 @@
       "connect_L": "conn_L_obj_Tray",
       "bottom_offset": 0.002,
       "spawn_pos": [
-        0.42,
+        0.55,
         -1.42,
         0.754
       ],
@@ -1617,8 +1617,8 @@
       "bottom_offset": 0.028,
       "spawn_pos": [
         5.74,
-        -0.04,
-        0.65
+        -0.34,
+        0.75
       ],
       "initial_receptacle": "Nightstand",
       "pickupable": true,
