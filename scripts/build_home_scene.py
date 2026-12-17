@@ -808,7 +808,8 @@ def build_scene():
         if j_el.attrib.get("name") == "oven_door_joint":
             j_el.set("range", "0 0.62")
             j_el.set("damping", "1.8")
-            j_el.set("frictionloss", "1.2")
+            j_el.set("frictionloss", "1.8")
+            j_el.set("stiffness", "5.5")
 
     # 2e. CoffeeMachine036 & Toaster001
     cm_joints = []

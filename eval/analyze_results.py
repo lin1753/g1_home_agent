@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from eval.tasks import (  # noqa: E402
     ABLATION_COMBOS,
+    ALL_COMBOS,
     BENCHMARK_TASKS,
     CATEGORY_ORDER,
     eval_task_map,
@@ -35,6 +36,9 @@ CAT_EN = {
     "C6": "C6: Bimanual & Dual-Hand",
     "C7": "C7: Appliances & Recovery",
     "C8": "C8: Partial-Obs Search",
+    "C9": "C9: Ergo Hand & Room Door",
+    "C10": "C10: Handover & Tray Combo",
+    "C11": "C11: /goal & Perturb Patrol",
 }
 
 CLASS_ORDER = [
@@ -795,12 +799,546 @@ def _generate_markdown_report(
         f.write("\n".join(lines) + "\n")
 
 
+def _draw_axes_grid(
+    draw: ImageDraw.ImageDraw,
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    ticks: List[float],
+    vmax: float,
+    f_axis: ImageFont.FreeTypeFont,
+    fmt: str = "{:.0f}",
+    S: int = 2,
+) -> None:
+    for tv in ticks:
+        yy = y1 - (tv / max(1e-6, vmax)) * (y1 - y0)
+        draw.line([(x0, yy), (x1, yy)], fill=(230, 234, 240), width=1 * S)
+        lbl = fmt.format(tv)
+        w, h = _text_wh(draw, lbl, f_axis)
+        draw.text((x0 - w - 8 * S, yy - h / 2.0), lbl, font=f_axis, fill=(90, 100, 115))
+    draw.line([(x0, y1), (x1, y1)], fill=(90, 100, 115), width=2 * S)
+    draw.line([(x0, y0), (x0, y1)], fill=(90, 100, 115), width=2 * S)
+
+
+def _agg_hand_ablation(records: List[Dict[str, Any]], combo_keys: List[str]) -> List[Dict[str, Any]]:
+    valid = [r for r in records if r["outcome"]["failure_class"] != "LLM_FAILURE"]
+    rows = []
+    for c in combo_keys:
+        sub = [r for r in valid if r["combo"] == c]
+        n = len(sub)
+        ok = sum(1 for r in sub if r["outcome"]["passed"])
+        stable = sum(1 for r in sub if r["outcome"]["robot_stable"])
+        cb_tot = sum((r["outcome"].get("motion_metrics") or {}).get("cross_body_actions", 0) for r in sub)
+        sh_tot = sum((r["outcome"].get("motion_metrics") or {}).get("total_single_hand_actions", 0) for r in sub)
+        cb_rate = _pct(cb_tot, sh_tot)
+        jerks = [float((r["outcome"].get("motion_metrics") or {}).get("mean_hand_jerk", 0.0)) for r in sub if r["outcome"].get("motion_metrics")]
+        p95s = [float((r["outcome"].get("motion_metrics") or {}).get("p95_hand_jerk", 0.0)) for r in sub if r["outcome"].get("motion_metrics")]
+        yaws = [float((r["outcome"].get("motion_metrics") or {}).get("max_waist_yaw_deg", 0.0)) for r in sub if r["outcome"].get("motion_metrics")]
+        nstops = [float((r["outcome"].get("motion_metrics") or {}).get("turn_stop_count", 0)) for r in sub if r["outcome"].get("motion_metrics")]
+        hcounts = Counter()
+        for r in sub:
+            for hk, hv in ((r["outcome"].get("motion_metrics") or {}).get("hand_usage_counts") or {}).items():
+                hcounts[hk] += int(hv)
+        rows.append({
+            "combo": c,
+            "label": "Fixed-Right" if "FIXED" in c else "V4 Ergonomic",
+            "n": n,
+            "ok": ok,
+            "rate": _pct(ok, n),
+            "stable_rate": _pct(stable, n),
+            "cb_actions": cb_tot,
+            "sh_actions": sh_tot,
+            "cross_body_pct": cb_rate,
+            "mean_jerk": _avg(jerks),
+            "p95_jerk": _avg(p95s),
+            "max_waist_deg": max(yaws) if yaws else 0.0,
+            "avg_turn_stops": _avg(nstops),
+            "hand_counts": dict(hcounts),
+            "avg_sim_t": _avg([float(r["outcome"]["sim_t"]) for r in sub]),
+        })
+    return rows
+
+
+def _agg_memory_ablation(records: List[Dict[str, Any]], combo_keys: List[str]) -> List[Dict[str, Any]]:
+    valid = [r for r in records if r["outcome"]["failure_class"] != "LLM_FAILURE"]
+    short_names = {
+        "M0_REACT_NONE": "M0: ReAct",
+        "M1_TRUNCATE": "M1: Truncate",
+        "M2_V4_GOAL_LAYERED": "M2: V4 /goal",
+    }
+    rows = []
+    for c in combo_keys:
+        sub = [r for r in valid if r["combo"] == c]
+        n = len(sub)
+        ok = sum(1 for r in sub if r["outcome"]["passed"])
+        saf_sub = [r for r in sub if r["outcome"].get("safety_closed_ok") is not None]
+        saf_ok = sum(1 for r in saf_sub if r["outcome"]["safety_closed_ok"])
+        rows.append({
+            "combo": c,
+            "label": short_names.get(c, c),
+            "n": n,
+            "ok": ok,
+            "rate": _pct(ok, n),
+            "safety_ok": saf_ok,
+            "safety_n": len(saf_sub),
+            "safety_rate": _pct(saf_ok, len(saf_sub)) if saf_sub else 0.0,
+            "safety_omit_rate": _pct(len(saf_sub) - saf_ok, len(saf_sub)) if saf_sub else 0.0,
+            "avg_tokens": _avg([float(r["outcome"]["total_tokens"]) for r in sub]),
+            "avg_steps": _avg([float(r["outcome"]["steps"]) for r in sub]),
+            "total_compactions": sum(int(r["outcome"].get("compaction_count", 0)) for r in sub),
+            "avg_compactions": _avg([float(r["outcome"].get("compaction_count", 0)) for r in sub]),
+            "total_audits": sum(int(r["outcome"].get("audit_rejections", 0)) for r in sub),
+            "avg_audits": _avg([float(r["outcome"].get("audit_rejections", 0)) for r in sub]),
+        })
+    return rows
+
+
+def _render_fig_v4_1_category_summary(main_records: List[Dict[str, Any]], out_path: str) -> None:
+    S = 2
+    W, H = 1650 * S, 560 * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(22 * S, bold=True)
+    f_sub = _font(16 * S, bold=True)
+    f_axis = _font(13 * S)
+    f_val = _font(12 * S, bold=True)
+
+    valid = [r for r in main_records if r["outcome"]["failure_class"] != "LLM_FAILURE"]
+    present_cids = [cid for cid, _ in CATEGORY_ORDER if any(r["category"] == cid for r in valid)]
+    groups = [(cid, cid) for cid in present_cids] + [("ALL", "Overall")]
+
+    cat_rows = []
+    for gk, glbl in groups:
+        sub = valid if gk == "ALL" else [r for r in valid if r["category"] == gk]
+        n = len(sub)
+        ok = sum(1 for r in sub if r["outcome"]["passed"])
+        cat_rows.append({
+            "key": gk,
+            "label": glbl,
+            "n": n,
+            "ok": ok,
+            "rate": _pct(ok, n),
+            "avg_steps": _avg([float(r["outcome"]["steps"]) for r in sub]),
+            "avg_sim_t": _avg([float(r["outcome"]["sim_t"]) for r in sub]),
+        })
+
+    _draw_centered(draw, W / 2, 32 * S, "V4 Benchmark Category Breakdown (C9-C11 Physical & Autonomy Suites)", f_title, (20, 28, 40))
+    panels = [
+        (75 * S, 535 * S, "(a) Task Success Rate (%)", "rate", 110.0, [0, 25, 50, 75, 100], "{:.0f}", (38, 102, 178)),
+        (615 * S, 1075 * S, "(b) Average Agent Steps", "avg_steps", max([r["avg_steps"] for r in cat_rows] + [12.0]) * 1.22, None, "{:.1f}", (231, 140, 62)),
+        (1155 * S, 1605 * S, "(c) Average Sim Time (s)", "avg_sim_t", max([r["avg_sim_t"] for r in cat_rows] + [20.0]) * 1.22, None, "{:.0f}", (42, 157, 143)),
+    ]
+    y0, y1 = 105 * S, 470 * S
+
+    for x0, x1, title, key, vmax, ticks, tfmt, col in panels:
+        _draw_centered(draw, (x0 + x1) / 2, 74 * S, title, f_sub, (35, 45, 60))
+        use_ticks = ticks if ticks is not None else [round(vmax * k / 4.0, 1) for k in range(5)]
+        _draw_axes_grid(draw, x0, x1, y0, y1, use_ticks, vmax, f_axis, fmt=tfmt, S=S)
+        slot_w = (x1 - x0) / max(1, len(cat_rows))
+        bw = min(68 * S, slot_w * 0.54)
+        for i, row in enumerate(cat_rows):
+            cx = x0 + (i + 0.5) * slot_w
+            val = float(row[key])
+            hh = (val / max(1e-6, vmax)) * (y1 - y0)
+            bcol = (26, 118, 162) if row["key"] == "ALL" and key == "rate" else col
+            draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=bcol)
+            val_txt = f"{val:.0f}%" if key == "rate" else (f"{val:.1f}" if key == "avg_steps" else f"{val:.1f}s")
+            _draw_centered(draw, cx, y1 - hh - 12 * S, val_txt, f_val, bcol)
+            if key == "rate":
+                _draw_centered(draw, cx, y1 + 38 * S, f"({row['ok']}/{row['n']})", f_axis, (90, 100, 115))
+            _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+
+    img.resize((1650, 560), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _render_fig_v4_2_ablation_hand(hand_rows: List[Dict[str, Any]], out_path: str) -> None:
+    S = 2
+    W, H = 1650 * S, 560 * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(22 * S, bold=True)
+    f_sub = _font(16 * S, bold=True)
+    f_axis = _font(13 * S)
+    f_val = _font(12 * S, bold=True)
+    f_leg = _font(12 * S)
+
+    _draw_centered(draw, W / 2, 32 * S, "Ablation 1: Fixed-Right Baseline vs. V4 Ergonomic Hand & Door Selection", f_title, (20, 28, 40))
+    y0, y1 = 105 * S, 455 * S
+
+    # Panel (a): Success Rate vs Cross-Body Rate (%)
+    x0, x1 = 75 * S, 525 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(a) Success & Cross-Body Rate (%)", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 25, 50, 75, 100], 110.0, f_axis, S=S)
+    slot_w = (x1 - x0) / max(1, len(hand_rows))
+    bw = slot_w * 0.28
+    c_succ, c_cb = (38, 102, 178), (214, 72, 62)
+    for i, row in enumerate(hand_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        h1 = (row["rate"] / 110.0) * (y1 - y0)
+        h2 = (row["cross_body_pct"] / 110.0) * (y1 - y0)
+        draw.rectangle([cx - bw - 4 * S, y1 - h1, cx - 4 * S, y1], fill=c_succ)
+        draw.rectangle([cx + 4 * S, y1 - h2, cx + bw + 4 * S, y1], fill=c_cb)
+        _draw_centered(draw, cx - bw / 2 - 4 * S, y1 - h1 - 12 * S, f"{row['rate']:.0f}%", f_val, c_succ)
+        _draw_centered(draw, cx + bw / 2 + 4 * S, y1 - h2 - 12 * S, f"{row['cross_body_pct']:.1f}%", f_val, c_cb)
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+    draw.rectangle([x0 + 18 * S, y1 + 46 * S, x0 + 34 * S, y1 + 60 * S], fill=c_succ)
+    draw.text((x0 + 40 * S, y1 + 44 * S), "Success Rate", font=f_leg, fill=(40, 45, 55))
+    draw.rectangle([x0 + 185 * S, y1 + 46 * S, x0 + 201 * S, y1 + 60 * S], fill=c_cb)
+    draw.text((x0 + 207 * S, y1 + 44 * S), "Cross-Body Rate (Lower Better)", font=f_leg, fill=(40, 45, 55))
+
+    # Panel (b): Mean & P95 Hand Jerk
+    x0, x1 = 615 * S, 1065 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(b) End-Effector Hand Jerk (m/s^3)", f_sub, (35, 45, 60))
+    max_j = max([max(r["mean_jerk"], r["p95_jerk"]) for r in hand_rows] + [100.0]) * 1.22
+    _draw_axes_grid(draw, x0, x1, y0, y1, [round(max_j * k / 4.0, 0) for k in range(5)], max_j, f_axis, S=S)
+    slot_w = (x1 - x0) / max(1, len(hand_rows))
+    bw = slot_w * 0.28
+    c_mj, c_pj = (42, 157, 143), (231, 140, 62)
+    for i, row in enumerate(hand_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        h1 = (row["mean_jerk"] / max(1e-6, max_j)) * (y1 - y0)
+        h2 = (row["p95_jerk"] / max(1e-6, max_j)) * (y1 - y0)
+        draw.rectangle([cx - bw - 4 * S, y1 - h1, cx - 4 * S, y1], fill=c_mj)
+        draw.rectangle([cx + 4 * S, y1 - h2, cx + bw + 4 * S, y1], fill=c_pj)
+        _draw_centered(draw, cx - bw / 2 - 4 * S, y1 - h1 - 12 * S, f"{row['mean_jerk']:.0f}", f_val, c_mj)
+        _draw_centered(draw, cx + bw / 2 + 4 * S, y1 - h2 - 12 * S, f"{row['p95_jerk']:.0f}", f_val, c_pj)
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+    draw.rectangle([x0 + 40 * S, y1 + 46 * S, x0 + 56 * S, y1 + 60 * S], fill=c_mj)
+    draw.text((x0 + 62 * S, y1 + 44 * S), "Mean Jerk", font=f_leg, fill=(40, 45, 55))
+    draw.rectangle([x0 + 205 * S, y1 + 46 * S, x0 + 221 * S, y1 + 60 * S], fill=c_pj)
+    draw.text((x0 + 227 * S, y1 + 44 * S), "P95 Jerk", font=f_leg, fill=(40, 45, 55))
+
+    # Panel (c): Hand Selection Distribution (Right / Left / Both)
+    x0, x1 = 1155 * S, 1595 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(c) Arm Selection Share (%)", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 25, 50, 75, 100], 105.0, f_axis, S=S)
+    slot_w = (x1 - x0) / max(1, len(hand_rows))
+    bw = slot_w * 0.48
+    hcols = [("right", (69, 123, 157), "Right"), ("left", (42, 157, 143), "Left"), ("both", (155, 93, 229), "Both")]
+    for i, row in enumerate(hand_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        hc = row["hand_counts"]
+        tot = max(1, sum(hc.values()))
+        cur_y = float(y1)
+        for hk, hcol, _ in hcols:
+            v = hc.get(hk, 0)
+            if v <= 0:
+                continue
+            seg_h = ((100.0 * v / tot) / 105.0) * (y1 - y0)
+            draw.rectangle([cx - bw / 2, cur_y - seg_h, cx + bw / 2, cur_y], fill=hcol, outline=(255, 255, 255), width=1 * S)
+            if v / tot >= 0.10:
+                _draw_centered(draw, cx, cur_y - seg_h / 2, f"{100.0 * v / tot:.0f}%", f_val, (255, 255, 255))
+            cur_y -= seg_h
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+    lx = x0 + 35 * S
+    for _, hcol, hlbl in hcols:
+        draw.rectangle([lx, y1 + 46 * S, lx + 16 * S, y1 + 60 * S], fill=hcol)
+        draw.text((lx + 22 * S, y1 + 44 * S), hlbl, font=f_leg, fill=(40, 45, 55))
+        lx += 115 * S
+
+    img.resize((1650, 560), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _render_fig_v4_3_ablation_memory(mem_rows: List[Dict[str, Any]], out_path: str) -> None:
+    S = 2
+    W, H = 1650 * S, 560 * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(22 * S, bold=True)
+    f_sub = _font(16 * S, bold=True)
+    f_axis = _font(13 * S)
+    f_val = _font(12 * S, bold=True)
+    f_leg = _font(12 * S)
+
+    _draw_centered(draw, W / 2, 32 * S, "Ablation 2: Long-Horizon Memory, Context Compaction & GoalAuditor Impact", f_title, (20, 28, 40))
+    y0, y1 = 105 * S, 455 * S
+
+    # Panel (a): Completion vs Safety-Closure Rate (%)
+    x0, x1 = 75 * S, 535 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(a) Completion & Safety-Closure (%)", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 25, 50, 75, 100], 110.0, f_axis, S=S)
+    slot_w = (x1 - x0) / max(1, len(mem_rows))
+    bw = slot_w * 0.30
+    c_comp, c_saf = (38, 102, 178), (42, 157, 143)
+    for i, row in enumerate(mem_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        h1 = (row["rate"] / 110.0) * (y1 - y0)
+        h2 = (row["safety_rate"] / 110.0) * (y1 - y0)
+        draw.rectangle([cx - bw - 3 * S, y1 - h1, cx - 3 * S, y1], fill=c_comp)
+        draw.rectangle([cx + 3 * S, y1 - h2, cx + bw + 3 * S, y1], fill=c_saf)
+        _draw_centered(draw, cx - bw / 2 - 3 * S, y1 - h1 - 12 * S, f"{row['rate']:.0f}%", f_val, c_comp)
+        _draw_centered(draw, cx + bw / 2 + 3 * S, y1 - h2 - 12 * S, f"{row['safety_rate']:.0f}%", f_val, c_saf)
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+    draw.rectangle([x0 + 25 * S, y1 + 46 * S, x0 + 41 * S, y1 + 60 * S], fill=c_comp)
+    draw.text((x0 + 47 * S, y1 + 44 * S), "Completion", font=f_leg, fill=(40, 45, 55))
+    draw.rectangle([x0 + 180 * S, y1 + 46 * S, x0 + 196 * S, y1 + 60 * S], fill=c_saf)
+    draw.text((x0 + 202 * S, y1 + 44 * S), "Safety Invariant Closed", font=f_leg, fill=(40, 45, 55))
+
+    # Panel (b): Avg Tokens (k) + compactions
+    x0, x1 = 615 * S, 1075 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(b) Avg Total Tokens (k) & Compactions", f_sub, (35, 45, 60))
+    toks = [r["avg_tokens"] / 1000.0 for r in mem_rows]
+    max_t = max(toks + [2.0]) * 1.25
+    _draw_axes_grid(draw, x0, x1, y0, y1, [round(max_t * k / 4.0, 1) for k in range(5)], max_t, f_axis, fmt="{:.1f}k", S=S)
+    slot_w = (x1 - x0) / max(1, len(mem_rows))
+    bw = slot_w * 0.48
+    c_tok = (108, 92, 180)
+    for i, row in enumerate(mem_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        tk = row["avg_tokens"] / 1000.0
+        hh = (tk / max(1e-6, max_t)) * (y1 - y0)
+        draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=c_tok)
+        _draw_centered(draw, cx, y1 - hh - 22 * S, f"{tk:.1f}k", f_val, c_tok)
+        _draw_centered(draw, cx, y1 - hh - 8 * S, f"({row['total_compactions']} comp)", f_leg, (70, 75, 90))
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+
+    # Panel (c): Avg Steps + Auditor Interventions
+    x0, x1 = 1155 * S, 1605 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(c) Avg Steps & Auditor Interventions", f_sub, (35, 45, 60))
+    max_s = max([r["avg_steps"] for r in mem_rows] + [12.0]) * 1.25
+    _draw_axes_grid(draw, x0, x1, y0, y1, [round(max_s * k / 4.0, 1) for k in range(5)], max_s, f_axis, fmt="{:.1f}", S=S)
+    slot_w = (x1 - x0) / max(1, len(mem_rows))
+    bw = slot_w * 0.48
+    c_stp = (231, 140, 62)
+    for i, row in enumerate(mem_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        hh = (row["avg_steps"] / max(1e-6, max_s)) * (y1 - y0)
+        draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=c_stp)
+        _draw_centered(draw, cx, y1 - hh - 22 * S, f"{row['avg_steps']:.1f} stp", f_val, (175, 92, 20))
+        _draw_centered(draw, cx, y1 - hh - 8 * S, f"({row['total_audits']} audit)", f_leg, (70, 75, 90))
+        _draw_centered(draw, cx, y1 + 18 * S, row["label"], f_sub, (30, 35, 45))
+
+    img.resize((1650, 560), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _render_fig_v4_4_evolution(out_path: str) -> None:
+    S = 2
+    W, H = 1650 * S, 560 * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(22 * S, bold=True)
+    f_sub = _font(16 * S, bold=True)
+    f_axis = _font(13 * S)
+    f_val = _font(12 * S, bold=True)
+    f_leg = _font(12 * S)
+
+    _draw_centered(draw, W / 2, 32 * S, "Four-Generation System Evolution: V1 Baseline -> V2 Realism -> V3 Bimanual -> V4 Home Agent", f_title, (20, 28, 40))
+    gens = ["V1", "V2", "V3", "V4"]
+    y0, y1 = 105 * S, 455 * S
+
+    # Panel (a): Floorplan Area (m^2)
+    areas = [17.9, 41.8, 45.7, 100.8]
+    x0, x1 = 75 * S, 525 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(a) Apartment Area (m^2) & Zones", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 30, 60, 90, 120], 120.0, f_axis, S=S)
+    slot_w = (x1 - x0) / 4.0
+    bw = slot_w * 0.50
+    zone_lbl = ["1Z", "3Z", "3Z", "6Z"]
+    for i, (g, val, zl) in enumerate(zip(gens, areas, zone_lbl)):
+        cx = x0 + (i + 0.5) * slot_w
+        hh = (val / 120.0) * (y1 - y0)
+        col = (26, 118, 162) if g == "V4" else (110, 145, 175)
+        draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=col)
+        _draw_centered(draw, cx, y1 - hh - 13 * S, f"{val:.1f} ({zl})", f_val, col)
+        _draw_centered(draw, cx, y1 + 18 * S, g, f_sub, (30, 35, 45))
+
+    # Panel (b): Objects / Receptacles / Appliances
+    x0, x1 = 605 * S, 1085 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(b) Interactive Entity Scale", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 5, 10, 15, 20], 21.0, f_axis, S=S)
+    objs = [7, 8, 10, 14]
+    recs = [4, 8, 9, 18]
+    apps = [0, 0, 4, 8]
+    slot_w = (x1 - x0) / 4.0
+    bw = slot_w * 0.22
+    ecols = [(38, 102, 178), (42, 157, 143), (231, 140, 62)]
+    for i, g in enumerate(gens):
+        cx = x0 + (i + 0.5) * slot_w
+        vals = [objs[i], recs[i], apps[i]]
+        offs = [-bw - 2 * S, 0.0, bw + 2 * S]
+        for v, dx_off, col in zip(vals, offs, ecols):
+            hh = (v / 21.0) * (y1 - y0)
+            bx = cx + dx_off
+            draw.rectangle([bx - bw / 2, y1 - hh, bx + bw / 2, y1], fill=col)
+            _draw_centered(draw, bx, y1 - hh - 12 * S, f"{v}", f_val, col)
+        _draw_centered(draw, cx, y1 + 18 * S, g, f_sub, (30, 35, 45))
+    lx = x0 + 35 * S
+    for col, lbl in zip(ecols, ["Objects", "Receptacles", "Appliances"]):
+        draw.rectangle([lx, y1 + 46 * S, lx + 16 * S, y1 + 60 * S], fill=col)
+        draw.text((lx + 22 * S, y1 + 44 * S), lbl, font=f_leg, fill=(40, 45, 55))
+        lx += 140 * S
+
+    # Panel (c): Benchmark Tasks & Agent Skills
+    x0, x1 = 1165 * S, 1605 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(c) Benchmark Tasks & Tool Count", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 8, 16, 24, 32], 34.0, f_axis, S=S)
+    btasks = [12, 14, 20, 29]
+    tools_n = [8, 8, 9, 12]
+    slot_w = (x1 - x0) / 4.0
+    bw = slot_w * 0.28
+    tcols = [(108, 92, 180), (42, 157, 143)]
+    for i, g in enumerate(gens):
+        cx = x0 + (i + 0.5) * slot_w
+        for v, dx_off, col in zip([btasks[i], tools_n[i]], [-bw / 2 - 2 * S, bw / 2 + 2 * S], tcols):
+            hh = (v / 34.0) * (y1 - y0)
+            bx = cx + dx_off
+            draw.rectangle([bx - bw / 2, y1 - hh, bx + bw / 2, y1], fill=col)
+            _draw_centered(draw, bx, y1 - hh - 12 * S, f"{v}", f_val, col)
+        _draw_centered(draw, cx, y1 + 18 * S, g, f_sub, (30, 35, 45))
+    draw.rectangle([x0 + 45 * S, y1 + 46 * S, x0 + 61 * S, y1 + 60 * S], fill=tcols[0])
+    draw.text((x0 + 67 * S, y1 + 44 * S), "Tasks", font=f_leg, fill=(40, 45, 55))
+    draw.rectangle([x0 + 185 * S, y1 + 46 * S, x0 + 201 * S, y1 + 60 * S], fill=tcols[1])
+    draw.text((x0 + 207 * S, y1 + 44 * S), "Egocentric Skills", font=f_leg, fill=(40, 45, 55))
+
+    img.resize((1650, 560), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _generate_v4_markdown_report(
+    main_records: List[Dict[str, Any]],
+    hand_records: List[Dict[str, Any]],
+    mem_records: List[Dict[str, Any]],
+    chart_paths: Dict[str, str],
+    report_out: str,
+    in_dir: str,
+) -> None:
+    report_dir = os.path.dirname(os.path.abspath(report_out))
+
+    def _rel(p: str) -> str:
+        return os.path.relpath(p, report_dir).replace("\\", "/")
+
+    valid_main = [r for r in main_records if r["outcome"]["failure_class"] != "LLM_FAILURE"]
+    models = sorted({str((r.get("run_log") or {}).get("model") or "unknown") for r in (valid_main or hand_records or mem_records)})
+    model_str = ", ".join(models) if models else "unknown"
+    hand_rows = _agg_hand_ablation(hand_records, ["V4_FIXED_RIGHT", "V4_ERGONOMIC"])
+    mem_rows = _agg_memory_ablation(mem_records, ["M0_REACT_NONE", "M1_TRUNCATE", "M2_V4_GOAL_LAYERED"])
+
+    lines: List[str] = []
+    lines.append("# V4 综合实验与消融评测报告：六区大宅环境下的全双臂人体工学、三层记忆与 `/goal` 自主智能体\n")
+    lines.append(f"- **评测模型**：`{model_str}`  |  **仿真本体**：Unitree G1 (29-DoF) + 双侧 Inspire DFQ 五指手")
+    lines.append(f"- **仿真场景**：`100.8 m²` 六区全功能公寓（厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关），14 物体、18 承载体/门、**7 纯被动零电机门/抽屉**、8 可交互电器")
+    lines.append(f"- **主评测有效样本**：`{len(valid_main)}` / `{len(main_records)}`  |  **数据目录**：`{os.path.relpath(in_dir, REPO)}`\n")
+
+    lines.append("## 1. V4 基准任务汇总（C9–C11 新增长程与人体工学专项）\n")
+    if valid_main:
+        present_cats = [(cid, clbl) for cid, clbl in CATEGORY_ORDER if any(r["category"] == cid for r in valid_main)]
+        lines.append("| 类别 | 通过率 | 平均步数 | 平均仿真时长 | 稳定率 |")
+        lines.append("|---|---|---|---|---|")
+        for cid, clbl in present_cats:
+            sub = [r for r in valid_main if r["category"] == cid]
+            ok = sum(1 for r in sub if r["outcome"]["passed"])
+            stb = sum(1 for r in sub if r["outcome"]["robot_stable"])
+            lines.append(
+                f"| {clbl} | {ok}/{len(sub)} ({_pct(ok, len(sub)):.1f}%) | "
+                f"{_avg([float(r['outcome']['steps']) for r in sub]):.2f} | "
+                f"{_avg([float(r['outcome']['sim_t']) for r in sub]):.1f}s | {stb}/{len(sub)} |"
+            )
+        tot_ok = sum(1 for r in valid_main if r["outcome"]["passed"])
+        tot_stb = sum(1 for r in valid_main if r["outcome"]["robot_stable"])
+        lines.append(
+            f"| **总计** | **{tot_ok}/{len(valid_main)} ({_pct(tot_ok, len(valid_main)):.1f}%)** | "
+            f"**{_avg([float(r['outcome']['steps']) for r in valid_main]):.2f}** | "
+            f"**{_avg([float(r['outcome']['sim_t']) for r in valid_main]):.1f}s** | **{tot_stb}/{len(valid_main)}** |"
+        )
+    lines.append(f"\n![V4 基准分类汇总]({_rel(chart_paths['v4_1'])})\n")
+
+    lines.append("## 2. 消融实验 1：固定右手基线 vs V4 人体工学手别与门向（Ablation 1）\n")
+    if any(r["n"] > 0 for r in hand_rows):
+        lines.append("| 策略 | 任务通过率 | 跨体抓取率 (Cross-Body Rate) | Mean Jerk | P95 Jerk | 最大腰偏航 | 手别分布 (R/L/Both) | 稳定率 |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for r in hand_rows:
+            hc = r["hand_counts"]
+            hstr = f"{hc.get('right', 0)}/{hc.get('left', 0)}/{hc.get('both', 0)}"
+            lines.append(
+                f"| {r['label']} (`{r['combo']}`) | {r['ok']}/{r['n']} ({r['rate']:.1f}%) | "
+                f"{r['cb_actions']}/{r['sh_actions']} ({r['cross_body_pct']:.1f}%) | "
+                f"{r['mean_jerk']:.1f} | {r['p95_jerk']:.1f} | {r['max_waist_deg']:.1f}° | {hstr} | {r['stable_rate']:.1f}% |"
+            )
+    lines.append(f"\n![V4 消融实验1：人体工学手别与门向]({_rel(chart_paths['v4_2'])})\n")
+
+    lines.append("## 3. 消融实验 2：三层记忆、上下文压缩与 `/goal` 安全审计（Ablation 2）\n")
+    if any(r["n"] > 0 for r in mem_rows):
+        lines.append("| 模式 | 任务通过率 | 安全闭环率 (`all_safe_closed`) | 漏关安全隐患率 | 平均 Token | 触发压缩次数 | 审计拦截次数 | 平均步数 |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for r in mem_rows:
+            saf_str = f"{r['safety_ok']}/{r['safety_n']} ({r['safety_rate']:.1f}%)" if r["safety_n"] > 0 else "N/A"
+            lines.append(
+                f"| {r['label']} (`{r['combo']}`) | {r['ok']}/{r['n']} ({r['rate']:.1f}%) | "
+                f"{saf_str} | {r['safety_omit_rate']:.1f}% | {r['avg_tokens']:.0f} | "
+                f"{r['total_compactions']} | {r['total_audits']} | {r['avg_steps']:.2f} |"
+            )
+    lines.append(f"\n![V4 消融实验2：记忆压缩与目标审计]({_rel(chart_paths['v4_3'])})\n")
+
+    lines.append("## 4. V1 → V2 → V3 → V4 四代系统演进纵向对比\n")
+    lines.append("| 演进维度 | V1 Phase 4 | V2 真实感重构 | V3 双臂与高清三区 | V4 六区大宅与 `/goal` 自主智能体（本版本） |")
+    lines.append("|---|---|---|---|---|")
+    lines.append("| 场景面积与分区 | `17.9 m²` 单区厨房 | `41.8 m²` 三区公寓 | `45.7 m²` 高清三区 | **`100.8 m²` 六区公寓**（厨/餐/客/主卧/书房/玄关） |")
+    lines.append("| 物理实体规模 | 7 物 / 4 承载体 / 0 电器 | 8 物 / 8 承载体 / 0 电器 | 10 物 / 9 承载体 / 4 电器 | **14 物 / 18 承载体与门 / 8 电器 / 7 纯被动门抽屉** |")
+    lines.append("| 技能与本体运动 | 8 工具 / 右手瞬移 | 8 工具 / 零瞬移纯被动门 | 9 工具 / 最小急动度 / 并行与端大件 | **12 本体中心工具 / 样条连续运动 / 人体工学左右手与门向 / 换手交接 / 托盘载运** |")
+    lines.append("| 规划与记忆架构 | 96 eps (12 任务) 简单 ReAct | 预检 14/14 简单 ReAct | 80 eps (20 任务) 局部可观测 | **29 任务 (C1–C11) / 3 层记忆+压缩 / `/goal` + `GoalAuditor` / `/schedule` 巡检 / PiP 思维 HUD** |")
+    lines.append(f"\n![V1至V4四代演进对比]({_rel(chart_paths['v4_4'])})\n")
+
+    lines.append("## 5. 典型 V4 真机执行轨迹摘录\n")
+    for tid in ("C9_bedroom_door_lamp_close", "C10_handover_cup_to_dining", "C10_tray_breakfast_to_living", "C11_goal_breakfast_perturb"):
+        rec = next((r for r in valid_main if r["task_id"] == tid), None)
+        if rec is not None:
+            o = rec["outcome"]
+            lines.append(f"- **`{tid}`** (`{o['failure_class']}`, `{o['steps']}` 步, `{o['sim_t']}s`): `{_format_trace(rec)}`")
+
+    os.makedirs(os.path.dirname(os.path.abspath(report_out)), exist_ok=True)
+    with open(report_out, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def _run_v4_analysis(args: argparse.Namespace) -> None:
+    in_dir = os.path.abspath(args.in_dir)
+    main_dir = os.path.join(in_dir, "main") if os.path.isdir(os.path.join(in_dir, "main")) else in_dir
+    hand_dir = os.path.abspath(args.hand_dir or os.path.join(in_dir, "ablation_hand"))
+    mem_dir = os.path.abspath(args.memory_dir or os.path.join(in_dir, "ablation_memory"))
+    report_out = os.path.abspath(args.report_out)
+    charts_dir = os.path.join(in_dir, "charts")
+    os.makedirs(charts_dir, exist_ok=True)
+
+    main_records = _load_records(main_dir) if os.path.isdir(main_dir) else []
+    hand_records = _load_records(hand_dir) if os.path.isdir(hand_dir) else []
+    mem_records = _load_records(mem_dir) if os.path.isdir(mem_dir) else []
+    if not (main_records or hand_records or mem_records):
+        raise RuntimeError(f"在 {in_dir} 及其消融子目录下未找到任何 V4 评测记录")
+
+    chart_paths = {
+        "v4_1": os.path.join(charts_dir, "fig_v4_1_category_summary.png"),
+        "v4_2": os.path.join(charts_dir, "fig_v4_2_ablation_hand.png"),
+        "v4_3": os.path.join(charts_dir, "fig_v4_3_ablation_memory.png"),
+        "v4_4": os.path.join(charts_dir, "fig_v4_4_v1_to_v4_evolution.png"),
+    }
+    _render_fig_v4_1_category_summary(main_records or mem_records or hand_records, chart_paths["v4_1"])
+    _render_fig_v4_2_ablation_hand(_agg_hand_ablation(hand_records, ["V4_FIXED_RIGHT", "V4_ERGONOMIC"]), chart_paths["v4_2"])
+    _render_fig_v4_3_ablation_memory(_agg_memory_ablation(mem_records, ["M0_REACT_NONE", "M1_TRUNCATE", "M2_V4_GOAL_LAYERED"]), chart_paths["v4_3"])
+    _render_fig_v4_4_evolution(chart_paths["v4_4"])
+    _generate_v4_markdown_report(main_records, hand_records, mem_records, chart_paths, report_out, in_dir)
+
+    print(f"V4 Analyzed: main={len(main_records)}, ablation_hand={len(hand_records)}, ablation_memory={len(mem_records)}")
+    for cpath in chart_paths.values():
+        print(f"  Chart -> {cpath}")
+    print(f"  Report -> {report_out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="消融实验数据分析、图表绘制与报告生成")
     ap.add_argument("--in-dir", default=os.path.join(OUT, "eval_stage4"))
-    ap.add_argument("--report-out", default=os.path.join(REPO, "docs", "experiment_report.md"))
+    ap.add_argument("--hand-dir", default="")
+    ap.add_argument("--memory-dir", default="")
+    ap.add_argument("--report-out", default="")
     ap.add_argument("--v3", action="store_true", help="生成 V3 升级版报告（C1-C8 20 任务 + 三代演进表）")
+    ap.add_argument("--v4", action="store_true", help="生成 V4 综合实验与消融图表与报告")
     args = ap.parse_args()
+
+    if not args.report_out:
+        args.report_out = os.path.join(REPO, "docs", "v4_experiment_report.md" if args.v4 else "experiment_report.md")
+
+    if args.v4:
+        _run_v4_analysis(args)
+        return
 
     in_dir = os.path.abspath(args.in_dir)
     report_out = os.path.abspath(args.report_out)

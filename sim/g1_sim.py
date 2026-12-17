@@ -2403,7 +2403,7 @@ class G1HomeSim:
                 anc = self.d.xanchor[j_id].copy()
                 gs0 = self.d.site_xpos[self._grasp_site_id(use_side)].copy()
                 ry_v, rz_v = float(gs0[1] - anc[1]), float(gs0[2] - anc[2])
-                th_goal = 0.62 if open_it else -0.04
+                th_goal = 0.62 if open_it else -0.06
                 n_sub = 18
                 rx0, ry0, _, _ = self.robot_pose()
                 for k in range(1, n_sub + 1):
@@ -2411,7 +2411,7 @@ class G1HomeSim:
                     th_k = (1.0 - frac) * q_cur + frac * th_goal
                     dth = th_k - q_cur
                     ct, st = math.cos(dth), math.sin(dth)
-                    hy = min(2.02, anc[1] + ct * ry_v - st * rz_v)
+                    hy = min(2.04, anc[1] + ct * ry_v - st * rz_v)
                     hz = max(0.46, anc[2] + st * ry_v + ct * rz_v)
                     by = ((1.0 - frac) * ry0 + frac * 1.48) if open_it else ((1.0 - frac) * ry0 + frac * 1.58)
                     ik_k = solve_arm_ik(self.m, self.d, np.array([gs0[0], hy, hz]), side=use_side, q_seed=q_seed)
@@ -2585,6 +2585,8 @@ class G1HomeSim:
             cx, cy, _, cyaw = self.robot_pose()
             self.hold_station(0.25, hold_xy=(cx, cy), hold_yaw=math.pi / 2.0)
         self._set_door_pull_collision(rec_name, door_body, restore=True)
+        if rec_name == "Oven" and (not open_it):
+            self.hold_station(0.35, hold_xy=(cx, cy), hold_yaw=cyaw)
 
         if rec_name not in ("BedroomDoor", "Oven") and (open_it or self.held_object is None):
             target_dock = rec["open_dock_pose"] if open_it else rec["dock_pose"]
@@ -2599,7 +2601,9 @@ class G1HomeSim:
                 if not ok_back:
                     return False, err_c, det
 
-        if self.is_container_open(rec_name) != open_it:
+        if self.is_container_open(rec_name) != open_it or (
+            rec_name == "Oven" and (not open_it) and float(self.d.qpos[q_adr]) > 0.28
+        ):
             return False, "DOOR_NOT_REACHED", f"物理拉推后 '{rec_name}' 门角未达到{'开启' if open_it else '关闭'}阈值"
         if open_it:
             self.discovered_containers.add(rec_name)

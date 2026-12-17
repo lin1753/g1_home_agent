@@ -1,57 +1,82 @@
-# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统
+# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统 (V4)
 
-面向高拟真开放式厨房 / 餐厅 / 客厅三区居家公寓（`8.30 m × 5.50 m`）的纯仿真毕业设计系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成官方 12 关节双足步态策略 `motion.pt`、低通滤波稳态步态 + 步态同步摆臂与最小急动度（`min_jerk`）控制、双臂并行持物（右/左手同时携 2 物）与 16-DoF 双臂耦合端举大件（`Pot`/`Basket`）、零瞬移重力落台与五指抓握/按键动作、**纯被动零电机**可拉推铰链/滑轨容器（`Microwave`、`Fridge`、`Drawer`）、4 种可交互光源/灯效电器（`Toaster`、`CoffeeMachine`、`Faucet`、`LivingLamp`）、2D 栅格 A* 动态避障导航、局部可观测 `partial_obs` 主动开柜搜寻以及第一人称 `head_cam` + PiP 画中画视频输出。
+面向 **100.8 m² 六区全功能真实感家居公寓**（开放式厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关）的纯 MuJoCo 毕业设计仿真系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成 50Hz 官方强化学习步态策略 `motion.pt`、五次多项式最小急动度 + Catmull-Rom 连续样条自然动作、双肩人体工学左右手与门铰链顺手侧自动决策、16-DoF 胸前空中换手交接（`transfer_hand`）与双臂端持托盘（`Tray`）多物组合搬运、**7 处纯被动零电机**（`nu=47`）房门/抽屉/柜门/家电门物理推拉、8 种交互光效电器、三层 Embodied Agent 记忆与上下文压缩、`/goal` 长程目标审计与 `/schedule` 定时自主巡检，以及含第一人称 `head_cam` 与思维状态栏的 PiP 画中画演示输出。
 
 ## 目录结构
 
 | 目录 | 用途 |
 |---|---|
 | `assets/` | 自包含静态资产（G1/Inspire STL、步态策略、LightWheel 物体、RoboCasa 电器与贴图；由 `scripts/stage_assets.py` 生成，不入 git） |
-| `models/` | 装配完成的 MuJoCo MJCF 模型与 V3 三区公寓场景元数据（`g1_29dof_inspire_dfq.xml`, `home_kitchen.xml`, `home_kitchen_meta.json`，`nq=142, nv=131, nu=47` 无容器/电器电机） |
-| `sim/` | 公共工具、布局守卫、PiP/第一人称离屏渲染、5/16-DoF IK 与稳态步态/物理封装 |
-| `skills/` | 9 项人形机器人高层技能模块（导航、感知、双手/耦合抓放、被动容器开关、电器切换 `toggle_appliance`、地面脱手） |
-| `agent/` | 大模型 Agent 主循环（支持 `partial_obs`）与 9 工具 function calling 模式 |
-| `eval/` | 20 任务居家基准（`C1–C8`，含双臂/并行/电器/局部可观测）、并行可续跑 2×2 消融评测与图表/报告生成 |
-| `docs/` | 实验报告：`docs/experiment_report.md`（V1 96-Episode 基线，冻结保留）与 `docs/v3_experiment_report.md`（V3 80-Episode 消融与效率分析） |
-| `demos/` | 自然语言交互演示（支持 `--camera pip` 与 `--partial-obs`）与视频生成脚本 |
-| `scripts/` | 资产准备、V3 场景构建、V2/V3 物理与双臂能力验证、技能/Agent 端到端验证脚本 |
-| `outputs/` | 验证截图、PiP 渲染视频、图表与实验评测日志（不入 git） |
+| `models/` | V4 六区大宅 MJCF 模型与场景元数据（`g1_29dof_inspire_dfq.xml`, `home_kitchen.xml`, `home_kitchen_meta.json`，`14` 物品、`18` 承载体/门、`8` 电器、`7` 纯被动门/抽屉） |
+| `sim/` | 公共布局守卫、PiP 思维 HUD 渲染、`head_cam` 离屏感知、Catmull-Rom 连续样条 5/16-DoF IK 与稳态步态封装 |
+| `skills/` | 12 项以机器人本体为中心的技能原语（含房间过滤 `list_objects`、人体工学手别 `pickup`/`open_container`、`transfer_hand`、`inspect_view`、`update_plan`） |
+| `agent/` | 三层 Embodied 记忆与上下文压缩（`memory.py` + `GoalAuditor`）、定时例程与安全巡检（`scheduler.py`）、`/goal` & `react` 双模式主循环 |
+| `eval/` | 29 任务 V4 基准（`C1–C11`）、双手人体工学消融（Ablation 1）与记忆/压缩/目标审计消融（Ablation 2）、V4 图表与报告分析脚本 |
+| `docs/` | 实验报告：`experiment_report.md`（V1 96-Episode 基线，冻结）、`v3_experiment_report.md`（V3 80-Episode 消融，冻结）、`v4_experiment_report.md`（V4 待正式跑实验生成） |
+| `demos/` | 自然语言交互与 `/goal`、`/schedule`、`/patrol`、`/memory`、`/transfer` REPL 演示入口 |
+| `scripts/` | V4 场景构建、V2/V4 物理真实感与人体工学验证、技能/Agent 端到端测试及 V4 展示图廊生成脚本 |
+| `outputs/` | 仿真截图、PiP 渲染视频、评测日志与图表（不入 git） |
 
 ## 运行环境
 
 复用本机已验证的 MuJoCo 3.15.0 环境（见 `constraints.txt`）：
 `/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python`
 
-## 快速复现
+## V4 核心特性总览
+
+1. **六区 `100.8 m²` 全景公寓 + 房门阻塞自适应通行**：涵盖厨房、餐厅、客厅、带全封闭门洞的主卧（`BedroomDoor` 触发 `DOOR_CLOSED_ON_PATH` 后先开门再进屋）、书房与玄关；14 个可交互物体、18 个承载体/门、7 处纯被动零电机关节（`Fridge`、`Microwave`、`Oven`、`Drawer`、`BedroomDoor`、`Wardrobe`、`NightstandDrawer`）、8 个可交互电器（`Toaster`、`CoffeeMachine`、`Faucet`、`LivingLamp`、`Dishwasher`、`Stove`、`BedroomLamp`、`DeskLamp`）。
+2. **样条连续自然运动 + 人体工学手别与门向决策**：单双臂采用 Catmull-Rom 连续样条与协同张指，告别机械顿挫；依据双肩相对方位自动选择左/右手抓取（跨体率由固定右手基线的 `100%` 降至 `0%`，手部急动度降幅 `~21.7%`）；依据铰链开门方向自动选取顺手手臂拉门（`Fridge` 左开、`Microwave` 右开、`BedroomDoor` 左推开/右拉关）。
+3. **胸前空中换手交接 + 托盘组合端运**：支持 `transfer_hand(right <-> left)` 胸前双臂耦合换握与 `Tray` 托盘动态多物装载端送（已在真机 `v4_3_tray_combo_living` 验证：`SandwichBread` + `GlassCup` 装入 `Tray` 后双臂稳端至客厅 `CoffeeTable`）。
+4. **三层 Embodied 记忆 + `/goal` 目标审计 + `/schedule` 定时自主巡检**：[memory.py](file:///home/mikuhhn/project/g1_home_agent/agent/memory.py) 实现不压缩工作记忆黑板（`WorkingBlackboard`）、严格保护工具调用配对的滚动摘要压缩器（`RollingContextCompactor`）、跨轮次持久化记忆（`PersistentHomeMemory`）以及不泄露 Benchmark 真值的安全闭环审计器（`GoalAuditor`）。
+
+## 快速复现与验证
 
 ```bash
 PY=/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python
 
-# Phase 1: 资产整理与 V3 三区公寓构建
+# Phase 1: 资产整理、V4 六区大宅场景构建与布局验证
 $PY scripts/stage_assets.py
 $PY scripts/build_home_scene.py
 $PY scripts/verify_home_scene.py
 
-# V2 & V3 物理真实感与新能力专项验证 (步态/零瞬移/被动门 + 双手并行/16-DoF端大件/4电器)
+# V2 & V4 物理真实感与人体工学专项验证 (样条/人体工学/门向/换手/托盘/电器)
 $PY scripts/verify_v2_realism.py
-$PY scripts/verify_v3_capabilities.py
+$PY scripts/verify_v4_motion.py
 
-# Phase 2: 9 技能层 (Suites A-E) 与搬运链验证
+# Phase 2: 12 技能层 (Suites A-F) 与 V4 展示图廊生成
 $PY scripts/verify_skills.py
+$PY scripts/generate_v4_showcase.py
 
-# Phase 3: Agent 离线回归 & 在线 9 场景大模型端到端验证 (需设置 AGNES_API_KEY)
+# Phase 3: V4 Offline Mock / Scheduler 与在线大模型验证 (需配置 AGNES_API_KEY)
 $PY scripts/verify_agent.py --mock
-$PY scripts/verify_agent.py --live
+$PY scripts/verify_agent.py --live --only v4_1_ergo_door_bedroom
+$PY scripts/verify_agent.py --live --schedule-live
 
-# Phase 4: 20 任务全场景物理可行性预检、消融评测与 V3 报告生成
-$PY eval/run_benchmark.py --verify-tasks
-$PY eval/run_benchmark.py --mock --repeats 1 --out-dir outputs/eval_mock_smoke
-$PY eval/analyze_results.py --v3 --in-dir outputs/eval_v3 --report-out docs/v3_experiment_report.md
+# Phase 4: V4 29 任务物理可行性预检 & 双消融基准（默认先跑离线预检）
+$PY eval/run_benchmark.py --verify-tasks --suite v4_new
+$PY eval/run_benchmark.py --suite v4_new --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/main
+$PY eval/run_benchmark.py --ablation-hand --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/ablation_hand
+$PY eval/run_benchmark.py --ablation-memory --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/ablation_memory
+$PY eval/analyze_results.py --v4 --in-dir outputs/v4_verify/mock_eval_smoke --report-out outputs/v4_verify/mock_eval_smoke/mock_v4_report.md
+
+# 正式 V4 全量在线实验（待下达实验指令后执行）
+# $PY eval/run_benchmark.py --suite v4_new --repeats 2 --workers 2
+# $PY eval/run_benchmark.py --ablation-hand --repeats 2 --workers 2
+# $PY eval/run_benchmark.py --ablation-memory --repeats 2 --workers 2
+# $PY eval/analyze_results.py --v4 --in-dir outputs/eval_v4 --report-out docs/v4_experiment_report.md
 ```
 
-## 实验消融汇总（`agnes-2.5-flash`）
+## V4 在线真机实测与历史冻结消融汇总（`agnes-2.5-flash`）
 
-### V3 20 任务全能力消融（80 Episodes，[docs/v3_experiment_report.md](docs/v3_experiment_report.md)）
+### V4 在线真机关键验证进展（Milestone 3 已验证通过，正式 `outputs/eval_v4/` 消融实验待启动）
+
+- `v4_1_ergo_door_bedroom`（跨门洞阻塞恢复 + 主卧台灯 + 顺手开关门）：**9 步通过**（视频：`outputs/agent_verify/v4_1_ergo_door_bedroom.mp4`）。
+- `v4_2_handover_and_oven`（右手抓杯 + 胸前空中换手至左手 + 餐桌放置 + 烤箱门开关）：**9 步通过**（视频：`outputs/agent_verify/v4_2_handover_and_oven.mp4`）。
+- `v4_3_tray_combo_living`（双手取面包/水杯 + 装入托盘 + 双臂端送客厅茶几）：**17 步通过**（视频：`outputs/agent_verify/v4_3_tray_combo_living.mp4`）。
+- `v4_4_goal_autonomy_perturb`（`/goal` 长程规划 + 中途扰动关闭冰箱/水龙头自恢复）：**20 步通过**（视频：`outputs/agent_verify/v4_4_goal_autonomy_perturb.mp4`）。
+- `bedtime_patrol`（22:30 睡前巡检调度与持久化记忆落盘）：**14 步通过**。
+
+### V3 20 任务全能力消融（80 Episodes，已冻结 [docs/v3_experiment_report.md](docs/v3_experiment_report.md)）
 
 | 组合 | error_detail | retry_limit | 任务成功率 | 自恢复率 | 平均步数 | 平均 Token | 人形稳定率 |
 |---|---|---|---|---|---|---|---|
@@ -60,9 +85,7 @@ $PY eval/analyze_results.py --v3 --in-dir outputs/eval_v3 --report-out docs/v3_e
 | D0R0 | OFF | ∞ | 19/20 (95.0%) | 7/8 (87.5%) | 7.60 | 22707 | 20/20 (100.0%) |
 | D0R2 | OFF | 2 | 18/20 (90.0%) | 5/7 (71.4%) | 7.35 | 21851 | 20/20 (100.0%) |
 
-- 80/80 有效完成（总成功率 `75/80 = 93.8%`），双足稳定 `80/80 (100.0%)`，双手并行搬运相较单手串行节省仿真耗时 **`15.38 s`（`-28.8%`）**。
-
-### V1 基线 Phase 4 消融对照（96 Episodes，[docs/experiment_report.md](docs/experiment_report.md)）
+### V1 基线 Phase 4 消融对照（96 Episodes，已冻结 [docs/experiment_report.md](docs/experiment_report.md)）
 
 | 组合 | error_detail | retry_limit | 任务成功率 | 平均步数 | 平均 Token | 人形稳定率 |
 |---|---|---|---|---|---|---|
@@ -71,25 +94,24 @@ $PY eval/analyze_results.py --v3 --in-dir outputs/eval_v3 --report-out docs/v3_e
 | D0R0 | OFF | ∞ | 24/24 (100.0%) | 6.75 | 10768 | 24/24 (100.0%) |
 | D0R2 | OFF | 2 | 22/24 (91.7%) | 7.25 | 11786 | 24/24 (100.0%) |
 
-完整 V2/V3 各阶段工程改造与验证明细见 [SETUP_LOG.md](SETUP_LOG.md)。
+完整 V2/V3 工程演进明细见 [SETUP_LOG.md](SETUP_LOG.md)。
 
-## 自然语言演示入口
+## 交互式与 `/goal` / `/schedule` 演示入口
 
 ```bash
 PY=/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python
 
-# 双手协同端锅 + PiP 第一人称画中画录制
+# 1. V4 /goal 长程自主规划 + 思维 HUD 画中画录制
 $PY demos/interactive_home_agent.py \
-  --camera pip \
-  --instruction "请用双手把灶台上的汤锅（Pot）稳稳端到餐桌（DiningTable）上。" \
-  --record outputs/demo_bimanual_pip.mp4
+  --mode goal --camera pip \
+  --instruction "打开主卧门并开床头灯，然后退出关门，最后把咖啡机打开。" \
+  --record outputs/demo_v4_goal_pip.mp4
 
-# 局部可观测主动开柜搜寻 + 电器开关演示
+# 2. 运行 22:30 睡前安全巡检定时日程 (/schedule)
 $PY demos/interactive_home_agent.py \
-  --partial-obs --camera pip \
-  --instruction "找找被藏起来的蜂蜜瓶（HoneyBottle）拿到餐桌上，并打开咖啡机。" \
-  --record outputs/demo_partial_obs_pip.mp4
+  --schedule bedtime_patrol --camera pip \
+  --record outputs/demo_v4_patrol_pip.mp4
 
-# 交互式 REPL (直接输入自然语言，或输入 /help、/toggle 查看调试命令)
+# 3. 交互式 REPL (支持 /goal、/schedule、/patrol、/memory、/transfer、/inspect、/list [room])
 $PY demos/interactive_home_agent.py --camera pip
 ```

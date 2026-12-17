@@ -1721,7 +1721,7 @@
       <geom pos="0.24513460 0.19480319 0.00186866" quat="1.0 0.0 0.0 0.0" size="0.01999048702418804 0.002343070227652788 0.002986062318086624" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <geom pos="0.24513460 -0.18324842 0.00186868" quat="1.0 0.0 0.0 0.0" size="0.01999048702418804 0.002343066968023777 0.002986062318086624" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
       <body name="oven_door">
-        <joint axis="1.0 0.0 0.0" pos="-0.00005300 -0.21782134 -0.29972702" limited="true" name="oven_door_joint" range="0 0.62" type="hinge" damping="1.8" frictionloss="1.2" armature=".01" stiffness="0.05" />
+        <joint axis="1.0 0.0 0.0" pos="-0.00005300 -0.21782134 -0.29972702" limited="true" name="oven_door_joint" range="0 0.62" type="hinge" damping="1.8" frictionloss="1.8" armature=".01" stiffness="5.5" />
         <geom type="mesh" mesh="oven_door_vis" material="oven_door_material" group="2" contype="0" conaffinity="0" density="0" />
         <geom pos="0.00046126 -0.21861249 -0.05492104" quat="1.0 0.0 0.0 0.0" size="0.21909628808498383 0.0013980461517348886 0.1593700349330902" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />
         <geom pos="-0.00091096 -0.21323308 0.14528914" quat="1.0 0.0 0.0 0.0" size="0.2840000092983246 0.006776219699531794 0.03355890139937401" type="box" group="3" contype="1" conaffinity="3" friction="0.8 0.01 0.002" solref="0.005 1" solimp="0.95 0.99 0.001" />

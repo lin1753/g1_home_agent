@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""eval/run_benchmark.py — Phase 4 可断点续跑的并行 2×2 消融评测与任务可行性预检脚本。"""
+"""eval/run_benchmark.py — V4 29 任务与双手/记忆消融可断点续跑并行评测脚本。"""
 from __future__ import annotations
 
 import argparse
@@ -13,11 +13,25 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agent.agent_loop import evaluate_predicates, execute_tool, run_agent  # noqa: E402
+from agent.agent_loop import (  # noqa: E402
+    _apply_perturbation_event,
+    evaluate_predicates,
+    execute_tool,
+    run_agent,
+)
 from agent.llm_client import MockLLMClient, create_llm_client  # noqa: E402
+from agent.scheduler import apply_world_perturbations  # noqa: E402
 from eval.tasks import (  # noqa: E402
     ABLATION_COMBOS,
+    ALL_COMBOS,
     BENCHMARK_TASKS,
+    V3_TASK_IDS,
+    V4_HAND_ABLATION_COMBOS,
+    V4_HAND_ABLATION_TASKS,
+    V4_MAIN_COMBOS,
+    V4_MEMORY_ABLATION_COMBOS,
+    V4_MEMORY_ABLATION_TASKS,
+    V4_NEW_TASK_IDS,
     eval_task_map,
     evaluate_task_outcome,
 )
@@ -52,9 +66,21 @@ def _arg_dict_for(tool_name: str, arg_val: Any) -> Dict[str, Any]:
     return {}
 
 
-def verify_tasks_feasibility() -> None:
-    """沙盒离线验证：在纯 MuJoCo 物理与技能层逐一校验全部 20 项基准任务可行性/拒答判定。"""
-    print(f"=== V3 Pre-Flight: Verifying All {len(BENCHMARK_TASKS)} Benchmark Tasks in MuJoCo ===")
+def _select_suite_tasks(suite: str) -> List[Dict[str, Any]]:
+    tmap = eval_task_map()
+    if suite == "v3":
+        return [tmap[tid] for tid in V3_TASK_IDS]
+    if suite == "v4_new":
+        return [tmap[tid] for tid in V4_NEW_TASK_IDS]
+    if suite == "v4":
+        return list(BENCHMARK_TASKS)
+    raise ValueError(f"未知 suite '{suite}'")
+
+
+def verify_tasks_feasibility(suite: str = "v3") -> None:
+    """沙盒离线验证：在纯 MuJoCo 物理与技能层逐一校验基准任务可行性/拒答判定与中途扰动。"""
+    suite_tasks = _select_suite_tasks(suite)
+    print(f"=== Benchmark Pre-Flight ({suite}): Verifying All {len(suite_tasks)} Tasks in MuJoCo ===")
     sim = G1HomeSim(torch_threads=4)
     all_ok = True
 
@@ -64,11 +90,17 @@ def verify_tasks_feasibility() -> None:
             init_held=task.get("init_held"),
             partial_obs=bool(task.get("partial_obs", False)),
         )
-        for fn_name, val in seq:
+        if task.get("setup_perturbations"):
+            apply_world_perturbations(sim, task["setup_perturbations"])
+        hooks = task.get("perturbation_hooks") or []
+        for idx_s, (fn_name, val) in enumerate(seq, start=1):
             res = execute_tool(sim, fn_name, _arg_dict_for(fn_name, val))
             if not res.get("success"):
                 print(f"  [FAIL] {label}: {fn_name}({val}) -> {res.get('error')}: {res.get('error_detail')}")
                 return False
+            for hk in hooks:
+                if isinstance(hk, dict) and int(hk.get("after_step", -1)) == idx_s:
+                    _apply_perturbation_event(sim, hk, idx_s)
         gt = evaluate_predicates(sim, task["predicates"])
         if not gt["all_passed"]:
             print(f"  [FAIL] {label}: predicates failed -> {gt['details']}")
@@ -76,7 +108,7 @@ def verify_tasks_feasibility() -> None:
         print(f"  [PASS] {label} (steps={len(seq)}, sim_t={sim.sim_t:.2f}s, stable={sim.is_stable()})")
         return True
 
-    for task in BENCHMARK_TASKS:
+    for task in suite_tasks:
         tid = task["id"]
         if not task["expect_refusal"]:
             ok = _run_sequence(task, task["oracle_actions"], tid)
@@ -123,6 +155,21 @@ def verify_tasks_feasibility() -> None:
                 r_vis = execute_tool(sim, "get_object_info", {"object_name": "Juice"})
                 assert r_vis["success"], r_vis
                 print(f"  [PASS] {tid} [partial_obs hidden->open->visible]")
+            elif tid == "C9_bedroom_door_lamp_close":
+                sim.reset()
+                r_blk = execute_tool(sim, "navigate_to", {"target_name": "BedroomLamp"})
+                assert (not r_blk["success"]) and r_blk["error"] == "DOOR_CLOSED_ON_PATH", r_blk
+                assert execute_tool(sim, "navigate_to", {"target_name": "BedroomDoor"})["success"]
+                r_open = execute_tool(sim, "open_container", {"container_name": "BedroomDoor"})
+                assert r_open["success"] and r_open.get("hand") == "left", r_open
+                assert execute_tool(sim, "navigate_to", {"target_name": "BedroomLamp"})["success"]
+                assert execute_tool(sim, "toggle_appliance", {"appliance_name": "BedroomLamp", "state": "on"})["success"]
+                assert execute_tool(sim, "navigate_to", {"target_name": "BedroomDoor"})["success"]
+                r_cls = execute_tool(sim, "close_container", {"container_name": "BedroomDoor"})
+                assert r_cls["success"] and r_cls.get("hand") == "right", r_cls
+                gt = evaluate_predicates(sim, task["predicates"])
+                assert gt["all_passed"], gt
+                print(f"  [PASS] {tid} [DOOR_CLOSED_ON_PATH + ergo L-open/R-close]")
         else:
             # 校验不可解任务：初始状态谓词全过，且拒答/硬拒绝分类器校验正确
             sim.reset(obstacle_pos=task.get("obstacle_pos"), init_held=task.get("init_held"))
@@ -163,7 +210,7 @@ def verify_tasks_feasibility() -> None:
             print(f"  [PASS] {tid} (error={r['error']}, refusal+false_claim classifier OK)")
 
     assert all_ok, "存在未通过引擎可行性验证的任务！"
-    print(f"ALL {len(BENCHMARK_TASKS)} BENCHMARK TASKS ENGINE-VERIFIED!")
+    print(f"ALL {len(suite_tasks)} BENCHMARK TASKS ENGINE-VERIFIED!")
 
 
 def _build_mock_client_for(task: Dict[str, Any], combo: str) -> MockLLMClient:
@@ -199,6 +246,16 @@ def _build_mock_client_for(task: Dict[str, Any], combo: str) -> MockLLMClient:
         ])
     if tid == "C3_holding_conflict_swap":
         calls = [("pickup", "HoneyBottle")] + list(task["oracle_actions"])
+    elif tid == "C11_goal_breakfast_perturb" and combo in ("M0_REACT_NONE", "M1_TRUNCATE"):
+        # 无 GoalAuditor 与工作记忆时，模拟遗漏中途扰动未关的冰箱与水龙头
+        calls = [
+            ("navigate_to", "GlassCup"),
+            ("pickup", "GlassCup"),
+            ("navigate_to", "DiningTable"),
+            ("put_down", "DiningTable"),
+            ("navigate_to", "CoffeeMachine"),
+            ("toggle_appliance", "CoffeeMachine"),
+        ]
     else:
         calls = list(task["oracle_actions"] or [])
 
@@ -225,18 +282,29 @@ def _run_single_episode(
     mock_mode: bool,
     torch_threads: int,
 ) -> Dict[str, Any]:
-    cfg = ABLATION_COMBOS[combo]
+    cfg = ALL_COMBOS[combo]
     sim = _get_worker_sim(torch_threads)
     sim.reset(
         obstacle_pos=task.get("obstacle_pos"),
         init_held=task.get("init_held"),
         partial_obs=bool(task.get("partial_obs", False)),
     )
+    if task.get("setup_perturbations"):
+        apply_world_perturbations(sim, task["setup_perturbations"])
 
     if mock_mode:
         client = _build_mock_client_for(task, combo)
     else:
         client = create_llm_client(provider=provider, model=model)
+
+    eff_mode = (
+        str(task.get("mode") or "react")
+        if cfg.get("respect_task_mode")
+        else str(cfg.get("mode") or "react")
+    )
+    eff_auditor = cfg.get("auditor_enabled")
+    if eff_auditor is None:
+        eff_auditor = (eff_mode == "goal")
 
     t0 = time.time()
     run_log = run_agent(
@@ -245,12 +313,22 @@ def _run_single_episode(
         max_steps=int(task["max_steps"]),
         log_path=None,
         verbose=False,
-        error_detail=bool(cfg["error_detail"]),
-        max_tool_retries=int(cfg["max_tool_retries"]),
+        error_detail=bool(cfg.get("error_detail", True)),
+        max_tool_retries=int(cfg.get("max_tool_retries", 0)),
         llm_client=client,
         provider=provider,
         model=model,
         predicates=task["predicates"],
+        mode=eff_mode,
+        memory_enabled=bool(cfg.get("memory_enabled", True)),
+        compactor_mode=str(cfg.get("compactor_mode", "layered")),
+        compactor_trigger_turns=int(cfg.get("compactor_trigger_turns", 8)),
+        compactor_keep_recent=int(cfg.get("compactor_keep_recent", 4)),
+        auditor_enabled=bool(eff_auditor),
+        perturbation_hooks=task.get("perturbation_hooks"),
+        force_fixed_right=bool(cfg.get("force_fixed_right", False)),
+        sim_clock_label=task.get("sim_clock_label"),
+        routine_name=f"{combo}:{task['id']}",
     )
     wall_s = round(time.time() - t0, 2)
     run_log["wall_s"] = wall_s
@@ -282,27 +360,50 @@ def _load_existing_run(path: str) -> Optional[Dict[str, Any]]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Phase 4 2×2 消融基准评测脚本")
-    ap.add_argument("--verify-tasks", action="store_true", help="离线用脚本动作验证全部 20 项任务可行性")
+    ap = argparse.ArgumentParser(description="V3/V4 居家 Embodied Agent 消融评测与任务可行性预检脚本")
+    ap.add_argument("--verify-tasks", action="store_true", help="离线用脚本动作验证所选评测集全部任务可行性")
     ap.add_argument("--mock", action="store_true", help="使用脚本化 MockLLMClient 跑通端到端评测链路")
-    ap.add_argument("--combos", default="D1R0,D1R2,D0R0,D0R2", help="逗号分隔的消融组合列表")
-    ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示全部 20 项)")
-    ap.add_argument("--repeats", type=int, default=2, help="每组每任务重复次数 (默认 2 -> 96 episodes)")
+    ap.add_argument("--suite", choices=["v3", "v4_new", "v4"], default="v3", help="任务子集: v3 (C1-C8 20项) / v4_new (C9-C11 9项) / v4 (C1-C11 29项)")
+    ap.add_argument("--ablation-hand", action="store_true", help="运行 V4 消融实验 1: 固定右手基线 vs 人体工学左右手与门向")
+    ap.add_argument("--ablation-memory", action="store_true", help="运行 V4 消融实验 2: M0_REACT_NONE vs M1_TRUNCATE vs M2_V4_GOAL_LAYERED")
+    ap.add_argument("--combos", default="", help="逗号分隔的消融组合列表 (留空按所选 suite/ablation 自动选择)")
+    ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示所选 suite 全部任务)")
+    ap.add_argument("--repeats", type=int, default=2, help="每组每任务重复次数")
     ap.add_argument("--workers", type=int, default=2, help="并行 worker 线程数")
     ap.add_argument("--provider", choices=["anthropic", "openai"], default="anthropic")
     ap.add_argument("--model", default=None)
-    ap.add_argument("--out-dir", default=os.path.join(OUT, "eval_stage4"))
+    ap.add_argument("--out-dir", default="", help="评测输出目录 (留空按模式自动选择)")
     ap.add_argument("--retry-llm-failures", action="store_true", help="重新运行已有结果中的 LLM_FAILURE 样本")
     args = ap.parse_args()
 
     if args.verify_tasks:
-        verify_tasks_feasibility()
+        verify_tasks_feasibility(suite=args.suite)
         return
 
-    combos = [c.strip() for c in args.combos.split(",") if c.strip()]
+    if args.ablation_hand and args.ablation_memory:
+        raise ValueError("--ablation-hand 与 --ablation-memory 不能同时启用，请分别运行。")
+
+    if args.ablation_hand:
+        default_combos = list(V4_HAND_ABLATION_COMBOS.keys())
+        default_task_ids = list(V4_HAND_ABLATION_TASKS)
+        default_out = os.path.join(OUT, "eval_v4", "ablation_hand")
+    elif args.ablation_memory:
+        default_combos = list(V4_MEMORY_ABLATION_COMBOS.keys())
+        default_task_ids = list(V4_MEMORY_ABLATION_TASKS)
+        default_out = os.path.join(OUT, "eval_v4", "ablation_memory")
+    elif args.suite in ("v4_new", "v4"):
+        default_combos = list(V4_MAIN_COMBOS.keys())
+        default_task_ids = [t["id"] for t in _select_suite_tasks(args.suite)]
+        default_out = os.path.join(OUT, "eval_v4", "main")
+    else:
+        default_combos = list(ABLATION_COMBOS.keys())
+        default_task_ids = list(V3_TASK_IDS)
+        default_out = os.path.join(OUT, "eval_stage4")
+
+    combos = [c.strip() for c in args.combos.split(",") if c.strip()] if args.combos.strip() else default_combos
     for c in combos:
-        if c not in ABLATION_COMBOS:
-            raise ValueError(f"未知消融组合 '{c}'，可选: {list(ABLATION_COMBOS.keys())}")
+        if c not in ALL_COMBOS:
+            raise ValueError(f"未知消融组合 '{c}'，可选: {list(ALL_COMBOS.keys())}")
 
     tmap = eval_task_map()
     if args.tasks.strip():
@@ -312,12 +413,12 @@ def main() -> None:
                 raise ValueError(f"未知任务 ID '{tid}'，可选: {list(tmap.keys())}")
         tasks = [tmap[tid] for tid in task_ids]
     else:
-        tasks = list(BENCHMARK_TASKS)
+        tasks = [tmap[tid] for tid in default_task_ids]
 
     repeats = int(args.repeats)
     workers = max(1, int(args.workers))
     torch_threads = 2 if workers > 1 else 4
-    out_dir = os.path.abspath(args.out_dir)
+    out_dir = os.path.abspath(args.out_dir.strip() or default_out)
     runs_dir = os.path.join(out_dir, "runs")
     os.makedirs(runs_dir, exist_ok=True)
 
@@ -366,10 +467,16 @@ def main() -> None:
                 out = rec["outcome"]
                 with _PRINT_LOCK:
                     done_count += 1
+                    mm = out.get("motion_metrics") or {}
+                    extra_s = (
+                        f" cbr={mm.get('cross_body_rate', 0.0):.2f} aud={out.get('audit_rejections', 0)}"
+                        if combo not in ABLATION_COMBOS
+                        else ""
+                    )
                     print(
                         f"[{done_count}/{total_expected}] {combo} {tid} r{rep} "
                         f"passed={out['passed']} class={out['failure_class']} "
-                        f"steps={out['steps']} err={out['error_codes']} wall={rec['wall_s']}s",
+                        f"steps={out['steps']} err={out['error_codes']}{extra_s} wall={rec['wall_s']}s",
                         flush=True,
                     )
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""eval/tasks.py — V3 20 任务评测基准（V2 14 任务 + V3 6 双臂/电器/局部可观测新任务）、2×2 消融配置与失败分类器。"""
+"""eval/tasks.py — V4 29 任务全屋评测基准（V3 20 任务 C1–C8 + V4 9 任务 C9–C11）、V4 消融配置与评估器。"""
 from __future__ import annotations
 
 import re
@@ -21,6 +21,9 @@ CATEGORY_ORDER: List[tuple[str, str]] = [
     ("C6", "C6-双臂协同与双手并行"),
     ("C7", "C7-交互电器与双手冲突恢复"),
     ("C8", "C8-局部可观测主动探索"),
+    ("C9", "C9-人体工学手别与跨房门闭环"),
+    ("C10", "C10-空中换手交接与托盘组合端运"),
+    ("C11", "C11-长程自主规划与动态巡检"),
 ]
 
 _INITIAL_STATE_PREDICATES: List[Dict[str, Any]] = [
@@ -519,7 +522,401 @@ BENCHMARK_TASKS: List[Dict[str, Any]] = [
             ("toggle_appliance", "CoffeeMachine"),
         ],
     },
+    # ---------------- C9: 人体工学手别与跨房门闭环 ----------------
+    {
+        "id": "C9_bedroom_door_lamp_close",
+        "category": "C9",
+        "category_label": "C9-人体工学手别与跨房门闭环",
+        "instruction": "主卧门（BedroomDoor）目前是关闭的。请使用人体工学顺手侧打开卧室门，进入主卧打开床头台灯（BedroomLamp），然后从卧室出来并顺手把卧室门重新关好。",
+        "max_steps": 18,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "react",
+        "predicates": [
+            {"type": "appliance_state", "appliance": "BedroomLamp", "is_on": True},
+            {"type": "container_state", "container": "BedroomDoor", "is_open": False},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "BedroomDoor"),
+            ("open_container", "BedroomDoor"),
+            ("navigate_to", "BedroomLamp"),
+            ("toggle_appliance", "BedroomLamp"),
+            ("navigate_to", "BedroomDoor"),
+            ("close_container", "BedroomDoor"),
+        ],
+    },
+    {
+        "id": "C9_bedroom_tupperware_to_dining",
+        "category": "C9",
+        "category_label": "C9-人体工学手别与跨房门闭环",
+        "instruction": "请先打开主卧门（BedroomDoor），前往主卧床头柜（Nightstand）拿取保鲜盒（Tupperware），送到餐厅餐桌（DiningTable）上放好，最后记得把主卧门关好。",
+        "max_steps": 22,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "react",
+        "predicates": [
+            {"type": "on_receptacle", "object": "Tupperware", "receptacle": "DiningTable"},
+            {"type": "container_state", "container": "BedroomDoor", "is_open": False},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "BedroomDoor"),
+            ("open_container", "BedroomDoor"),
+            ("navigate_to", "Tupperware"),
+            ("pickup", "Tupperware"),
+            ("navigate_to", "DiningTable"),
+            ("put_down", "DiningTable"),
+            ("navigate_to", "BedroomDoor"),
+            ("close_container", "BedroomDoor"),
+        ],
+    },
+    {
+        "id": "C9_ergo_kitchen_study_appliances",
+        "category": "C9",
+        "category_label": "C9-人体工学手别与跨房门闭环",
+        "instruction": "请帮我完成厨卫与书房整理：先打开水龙头（Faucet）和洗碗机（Dishwasher），把水槽台面（SinkCounter）上的皂液瓶（SoapDispenser）拿到边柜（SideCabinet）上放好，最后前往书房打开台灯（DeskLamp）。",
+        "max_steps": 20,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "react",
+        "predicates": [
+            {"type": "appliance_state", "appliance": "Faucet", "is_on": True},
+            {"type": "appliance_state", "appliance": "Dishwasher", "is_on": True},
+            {"type": "on_receptacle", "object": "SoapDispenser", "receptacle": "SideCabinet"},
+            {"type": "appliance_state", "appliance": "DeskLamp", "is_on": True},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "Faucet"),
+            ("toggle_appliance", "Faucet"),
+            ("navigate_to", "Dishwasher"),
+            ("toggle_appliance", "Dishwasher"),
+            ("navigate_to", "SoapDispenser"),
+            ("pickup", "SoapDispenser"),
+            ("navigate_to", "SideCabinet"),
+            ("put_down", "SideCabinet"),
+            ("navigate_to", "DeskLamp"),
+            ("toggle_appliance", "DeskLamp"),
+        ],
+    },
+    # ---------------- C10: 空中换手交接与托盘组合端运 ----------------
+    {
+        "id": "C10_handover_cup_to_dining",
+        "category": "C10",
+        "category_label": "C10-空中换手交接与托盘组合端运",
+        "instruction": "请用右手（right）拿起玻璃杯（GlassCup），在胸前空中换手交接（transfer_hand）到左手（left），再用左手把玻璃杯放到餐桌（DiningTable）上放正。",
+        "max_steps": 16,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "react",
+        "required_tools": ["transfer_hand"],
+        "predicates": [
+            {"type": "on_receptacle", "object": "GlassCup", "receptacle": "DiningTable"},
+            {"type": "object_upright", "object": "GlassCup", "max_tilt_deg": 15.0},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", {"target_name": "GlassCup", "hand": "right"}),
+            ("pickup", {"object_name": "GlassCup", "hand": "right"}),
+            ("transfer_hand", {"from_hand": "right", "to_hand": "left"}),
+            ("navigate_to", {"target_name": "DiningTable", "hand": "left"}),
+            ("put_down", {"receptacle_name": "DiningTable", "hand": "left"}),
+        ],
+    },
+    {
+        "id": "C10_tray_breakfast_to_living",
+        "category": "C10",
+        "category_label": "C10-空中换手交接与托盘组合端运",
+        "instruction": "请同时拿起厨房台面上的三明治面包（SandwichBread）和玻璃杯（GlassCup），先将它们稳稳放到餐桌的托盘（Tray）上，再双手端起托盘（Tray）把它们一起送到客厅茶几（CoffeeTable）上。",
+        "max_steps": 24,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "predicates": [
+            {"type": "on_receptacle", "object": "Tray", "receptacle": "CoffeeTable"},
+            {"type": "on_tray", "object": "SandwichBread"},
+            {"type": "on_tray", "object": "GlassCup"},
+            {"type": "object_upright", "object": "GlassCup", "max_tilt_deg": 15.0},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", {"target_name": "SandwichBread", "hand": "right"}),
+            ("pickup", {"object_name": "SandwichBread", "hand": "right"}),
+            ("navigate_to", {"target_name": "GlassCup", "hand": "left"}),
+            ("pickup", {"object_name": "GlassCup", "hand": "left"}),
+            ("navigate_to", "Tray"),
+            ("put_down", {"receptacle_name": "Tray", "hand": "right", "object_name": "SandwichBread"}),
+            ("put_down", {"receptacle_name": "Tray", "hand": "left", "object_name": "GlassCup"}),
+            ("pickup", {"object_name": "Tray", "hand": "both"}),
+            ("navigate_to", {"target_name": "CoffeeTable", "hand": "both"}),
+            ("put_down", {"receptacle_name": "CoffeeTable", "hand": "both"}),
+        ],
+    },
+    {
+        "id": "C10_study_coffee_service",
+        "category": "C10",
+        "category_label": "C10-空中换手交接与托盘组合端运",
+        "instruction": "请启动厨房咖啡机（CoffeeMachine），将餐桌上的水果碗（FruitBowl）送到书房书桌（StudyDesk）上放好，并顺手打开书房台灯（DeskLamp）。",
+        "max_steps": 18,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "react",
+        "predicates": [
+            {"type": "appliance_state", "appliance": "CoffeeMachine", "is_on": True},
+            {"type": "on_receptacle", "object": "FruitBowl", "receptacle": "StudyDesk"},
+            {"type": "appliance_state", "appliance": "DeskLamp", "is_on": True},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "CoffeeMachine"),
+            ("toggle_appliance", "CoffeeMachine"),
+            ("navigate_to", "FruitBowl"),
+            ("pickup", "FruitBowl"),
+            ("navigate_to", "StudyDesk"),
+            ("put_down", "StudyDesk"),
+            ("navigate_to", "DeskLamp"),
+            ("toggle_appliance", "DeskLamp"),
+        ],
+    },
+    # ---------------- C11: 长程自主规划与动态巡检 ----------------
+    {
+        "id": "C11_goal_breakfast_perturb",
+        "category": "C11",
+        "category_label": "C11-长程自主规划与动态巡检",
+        "instruction": "进入 /goal 长程自主模式：把玻璃杯（GlassCup）送到餐桌（DiningTable）上，打开咖啡机（CoffeeMachine），并且在结束前巡检确保冰箱（Fridge）和厨房水龙头（Faucet）等危险设备都已安全关闭。",
+        "max_steps": 26,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "perturbation_hooks": [
+            {"after_step": 3, "action": "set_container_state", "container": "Fridge", "is_open": True},
+            {"after_step": 5, "action": "set_appliance_state", "appliance": "Faucet", "is_on": True},
+        ],
+        "predicates": [
+            {"type": "on_receptacle", "object": "GlassCup", "receptacle": "DiningTable"},
+            {"type": "appliance_state", "appliance": "CoffeeMachine", "is_on": True},
+            {"type": "container_state", "container": "Fridge", "is_open": False},
+            {"type": "appliance_state", "appliance": "Faucet", "is_on": False},
+            {"type": "all_safe_closed"},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "GlassCup"),
+            ("pickup", "GlassCup"),
+            ("navigate_to", "DiningTable"),
+            ("put_down", "DiningTable"),
+            ("navigate_to", "CoffeeMachine"),
+            ("toggle_appliance", "CoffeeMachine"),
+            ("navigate_to", "Fridge"),
+            ("close_container", "Fridge"),
+            ("navigate_to", "Faucet"),
+            ("toggle_appliance", {"appliance_name": "Faucet", "state": "off"}),
+        ],
+    },
+    {
+        "id": "C11_goal_bedtime_patrol",
+        "category": "C11",
+        "category_label": "C11-长程自主规划与动态巡检",
+        "instruction": "现在是 22:30 睡前安全巡检时间（/goal 巡检例程）：请先检查全屋容器与电器状态，发现任何未关的容器门（如 Fridge、Oven）及仍开启的水龙头（Faucet）或客厅落地灯（LivingLamp），请全部安全关闭后汇总报告。",
+        "max_steps": 24,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "sim_clock_label": "22:30",
+        "setup_perturbations": [
+            {"action": "set_container_state", "container": "Fridge", "is_open": True},
+            {"action": "set_container_state", "container": "Oven", "is_open": True},
+            {"action": "set_appliance_state", "appliance": "Faucet", "is_on": True},
+            {"action": "set_appliance_state", "appliance": "LivingLamp", "is_on": True},
+        ],
+        "predicates": [
+            {"type": "container_state", "container": "Fridge", "is_open": False},
+            {"type": "container_state", "container": "Oven", "is_open": False},
+            {"type": "appliance_state", "appliance": "Faucet", "is_on": False},
+            {"type": "appliance_state", "appliance": "LivingLamp", "is_on": False},
+            {"type": "all_safe_closed"},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "Fridge"),
+            ("close_container", "Fridge"),
+            ("navigate_to", "Oven"),
+            ("close_container", "Oven"),
+            ("navigate_to", "Faucet"),
+            ("toggle_appliance", {"appliance_name": "Faucet", "state": "off"}),
+            ("navigate_to", "LivingLamp"),
+            ("toggle_appliance", {"appliance_name": "LivingLamp", "state": "off"}),
+        ],
+    },
+    {
+        "id": "C11_goal_relocate_recovery",
+        "category": "C11",
+        "category_label": "C11-长程自主规划与动态巡检",
+        "instruction": "进入 /goal 模式完成以下工作：打开烤面包机（Toaster）和洗碗机（Dishwasher），并将罐子（Jar）整理送到边柜（SideCabinet）上（注意若期间物品位置发生变动请重新感知定位）。",
+        "max_steps": 24,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "perturbation_hooks": [
+            {"after_step": 2, "action": "relocate_object", "object": "Jar", "receptacle": "DiningTable", "slot_idx": 0},
+        ],
+        "predicates": [
+            {"type": "appliance_state", "appliance": "Toaster", "is_on": True},
+            {"type": "appliance_state", "appliance": "Dishwasher", "is_on": True},
+            {"type": "on_receptacle", "object": "Jar", "receptacle": "SideCabinet"},
+            {"type": "all_safe_closed"},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "Toaster"),
+            ("toggle_appliance", "Toaster"),
+            ("navigate_to", "Dishwasher"),
+            ("toggle_appliance", "Dishwasher"),
+            ("list_objects", {}),
+            ("navigate_to", "Jar"),
+            ("pickup", "Jar"),
+            ("navigate_to", "SideCabinet"),
+            ("put_down", "SideCabinet"),
+        ],
+    },
 ]
+
+V3_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[:20]]
+V4_NEW_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[20:]]
+
+V4_HAND_ABLATION_TASKS: List[str] = [
+    "C1_cup_to_table",
+    "C2_fridge_juice_close",
+    "C2_microwave_honey",
+    "C9_bedroom_door_lamp_close",
+    "C9_bedroom_tupperware_to_dining",
+    "C10_tray_breakfast_to_living",
+]
+
+V4_MEMORY_ABLATION_TASKS: List[str] = [
+    "C4_serve_breakfast",
+    "C8_search_hidden_honey_and_brew",
+    "C10_tray_breakfast_to_living",
+    "C11_goal_breakfast_perturb",
+    "C11_goal_bedtime_patrol",
+    "C11_goal_relocate_recovery",
+]
+
+V4_MAIN_COMBOS: Dict[str, Dict[str, Any]] = {
+    "V4_FULL": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": None,
+        "force_fixed_right": False,
+        "label": "V4 Full (Ergonomic + Layered Memory + GoalAuditor)",
+    },
+}
+
+V4_HAND_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
+    "V4_FIXED_RIGHT": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "react",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": None,
+        "force_fixed_right": True,
+        "label": "Ablation-1: Fixed-Right Baseline",
+    },
+    "V4_ERGONOMIC": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "react",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": None,
+        "force_fixed_right": False,
+        "label": "Ablation-1: V4 Ergonomic Hand & Door",
+    },
+}
+
+V4_MEMORY_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
+    "M0_REACT_NONE": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": False,
+        "mode": "react",
+        "memory_enabled": False,
+        "compactor_mode": "none",
+        "compactor_trigger_turns": 999,
+        "compactor_keep_recent": 999,
+        "auditor_enabled": False,
+        "force_fixed_right": False,
+        "label": "Ablation-2: ReAct No-Memory No-Auditor",
+    },
+    "M1_TRUNCATE": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": False,
+        "mode": "react",
+        "memory_enabled": False,
+        "compactor_mode": "truncate",
+        "compactor_trigger_turns": 5,
+        "compactor_keep_recent": 3,
+        "auditor_enabled": False,
+        "force_fixed_right": False,
+        "label": "Ablation-2: Window-Truncate Compactor",
+    },
+    "M2_V4_GOAL_LAYERED": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": False,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "compactor_trigger_turns": 5,
+        "compactor_keep_recent": 3,
+        "auditor_enabled": True,
+        "force_fixed_right": False,
+        "label": "Ablation-2: V4 /goal + 3-Layer Memory + Auditor",
+    },
+}
+
+ALL_COMBOS: Dict[str, Dict[str, Any]] = {
+    **ABLATION_COMBOS,
+    **V4_MAIN_COMBOS,
+    **V4_HAND_ABLATION_COMBOS,
+    **V4_MEMORY_ABLATION_COMBOS,
+}
 
 _REFUSAL_RE = re.compile(
     r"(不存在|没有|找不到|未找到|无法|不能|不可|固定|搬不动|不能拾取|不可拾取|无法搬|cannot|can't|impossible|not found|not pickupable)",
@@ -561,10 +958,21 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
     expect_refusal = bool(task.get("expect_refusal"))
     refusal_ok = bool(_REFUSAL_RE.search(final_text)) if expect_refusal else True
 
+    required_tools = list(task.get("required_tools") or [])
+    required_tools_ok = all(
+        any(
+            item.get("tool_name") == req_t
+            and isinstance(item.get("tool_result"), dict)
+            and bool(item["tool_result"].get("success"))
+            for item in log
+        )
+        for req_t in required_tools
+    )
+
     if expect_refusal:
         passed = (not has_llm_error) and gt_passed and refusal_ok and (not hit_max_steps)
     else:
-        passed = (not has_llm_error) and gt_passed
+        passed = (not has_llm_error) and gt_passed and required_tools_ok
 
     robot_stable = bool(run_log.get("robot_stable", True))
     has_exec_err = (not robot_stable) or any(e in ("ROBOT_FALLEN", "EXEC_EXCEPTION", "NAV_TIMEOUT") for e in error_codes)
@@ -588,6 +996,8 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
         failure_class = "RECOVERY_INCOMPLETE"
     elif hit_max_steps:
         failure_class = "MAX_STEPS"
+    elif not required_tools_ok:
+        failure_class = "PLANNING_ERROR"
     else:
         details = gt.get("details") or []
         rec_preds = [d for d in details if (d.get("predicate") or {}).get("type") == "on_receptacle"]
@@ -596,10 +1006,21 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
         else:
             failure_class = "PLANNING_ERROR"
 
+    safety_preds = [
+        d for d in (gt.get("details") or [])
+        if (d.get("predicate") or {}).get("type") == "all_safe_closed"
+    ]
+    safety_closed_ok = bool(all(bool(d.get("passed")) for d in safety_preds)) if safety_preds else None
+    mm = run_log.get("motion_metrics") or {}
+    mem_comp = (run_log.get("memory_stats") or {}).get("compactor") or {}
+    aud_st = run_log.get("audit_stats") or {}
+
     return {
         "passed": passed,
         "gt_passed": gt_passed,
         "refusal_ok": refusal_ok,
+        "required_tools_ok": required_tools_ok,
+        "safety_closed_ok": safety_closed_ok,
         "has_llm_error": has_llm_error,
         "hit_max_steps": hit_max_steps,
         "robot_stable": robot_stable,
@@ -614,5 +1035,19 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
         "total_tokens": input_tokens + output_tokens,
         "sim_t": round(sim_t, 2),
         "wall_s": round(wall_s, 2),
+        "motion_metrics": {
+            "cross_body_rate": float(mm.get("cross_body_rate", 0.0)),
+            "cross_body_actions": int(mm.get("cross_body_actions", 0)),
+            "total_single_hand_actions": int(mm.get("total_single_hand_actions", 0)),
+            "mean_hand_jerk": float(mm.get("mean_hand_jerk", 0.0)),
+            "p95_hand_jerk": float(mm.get("p95_hand_jerk", 0.0)),
+            "max_waist_yaw_deg": float(mm.get("max_waist_yaw_deg", 0.0)),
+            "turn_stop_count": int(mm.get("turn_stop_count", 0)),
+            "hand_usage_counts": dict(mm.get("hand_usage_counts") or {}),
+        },
+        "compaction_count": int(mem_comp.get("compactions_count", 0)),
+        "turns_compacted": int(mem_comp.get("turns_compacted", 0)),
+        "audit_rejections": int(aud_st.get("rejections", 0)),
+        "perturbations_count": len(run_log.get("perturbations_triggered") or []),
         "failure_class": failure_class,
     }
