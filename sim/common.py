@@ -4,6 +4,7 @@ import os
 
 # 必须在 import mujoco 之前设置离屏 EGL 后端
 os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault("MESA_D3D12_DEFAULT_ADAPTER_NAME", "NVIDIA")
 
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402

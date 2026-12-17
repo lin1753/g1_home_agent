@@ -363,9 +363,57 @@ def compute_dock_pose(
             return (bdx, float(np.clip(oy + sy, yr[0], yr[1])), bdyaw)
         return (bdx, bdy, bdyaw)
 
-    # 地面物体：朝向物体且从房间空旷侧退后 0.42m，带肩偏补偿
+    # 地面物体：避开家具/墙体障碍，从房间空旷侧退后 0.34m 站位并带肩偏补偿（适配深蹲拾取）
     xmin, xmax, ymin, ymax = meta["room_bounds"]
-    cx, cy = 0.0, -0.50
+    obj_room = get_room_name(meta, ox, oy)
+    rinfo = meta.get("rooms", {}).get(obj_room)
+    if rinfo:
+        rx0, rx1, ry0, ry1 = rinfo["bounds"]
+        cx, cy = 0.5 * (rx0 + rx1), 0.5 * (ry0 + ry1)
+    else:
+        rx0, rx1, ry0, ry1 = xmin, xmax, ymin, ymax
+        cx, cy = 0.0, -0.50
+
+    cand_angs: List[float] = []
+    if robot_xy is not None and math.hypot(float(robot_xy[0]) - ox, float(robot_xy[1]) - oy) > 0.12:
+        cand_angs.append(math.atan2(float(robot_xy[1]) - oy, float(robot_xy[0]) - ox))
+    if math.hypot(cx - ox, cy - oy) > 1e-4:
+        cand_angs.append(math.atan2(cy - oy, cx - ox))
+    for k in range(8):
+        cand_angs.append(k * (math.pi / 4.0))
+
+    def _is_free_floor_dock(px_c: float, py_c: float, same_room_only: bool) -> bool:
+        if not (xmin + 0.36 <= px_c <= xmax - 0.36 and ymin + 0.36 <= py_c <= ymax - 0.36):
+            return False
+        if same_room_only and rinfo and not (rx0 - 0.10 <= px_c <= rx1 + 0.10 and ry0 - 0.10 <= py_c <= ry1 + 0.10):
+            return False
+        pad = 0.25
+        for wb in meta.get("walls", []):
+            if (wb[0] - pad) <= px_c <= (wb[1] + pad) and (wb[2] - pad) <= py_c <= (wb[3] + pad):
+                return False
+        for so in meta.get("static_obstacles", []):
+            sx0, sx1, sy0, sy1 = so["aabb"][:4]
+            if (sx0 - pad) <= px_c <= (sx1 + pad) and (sy0 - pad) <= py_c <= (sy1 + pad):
+                return False
+        for rn, r_val in recs.items():
+            if r_val.get("nested_in_parent") or r_val.get("is_room_door"):
+                continue
+            ax0, ax1, ay0, ay1 = r_val["aabb"][:4]
+            if rn == "Fridge" and ost.get("Fridge", False):
+                ay0 = 2.00
+            if (ax0 - pad) <= px_c <= (ax1 + pad) and (ay0 - pad) <= py_c <= (ay1 + pad):
+                return False
+        return True
+
+    for same_rm in (True, False):
+        for ang in cand_angs:
+            yaw = math.atan2(-math.sin(ang), -math.cos(ang))
+            rx_u, ry_u = -math.sin(yaw), math.cos(yaw)
+            dock_x = ox + 0.34 * math.cos(ang) + lat * rx_u
+            dock_y = oy + 0.34 * math.sin(ang) + lat * ry_u
+            if _is_free_floor_dock(dock_x, dock_y, same_room_only=same_rm):
+                return (float(dock_x), float(dock_y), float(yaw))
+
     vx, vy = cx - ox, cy - oy
     norm = math.hypot(vx, vy)
     if norm < 1e-4:
@@ -373,6 +421,6 @@ def compute_dock_pose(
     ux, uy = vx / norm, vy / norm
     yaw = math.atan2(-uy, -ux)
     rx, ry = -math.sin(yaw), math.cos(yaw)
-    dock_x = float(np.clip(ox + 0.42 * ux + lat * rx, xmin + 0.40, xmax - 0.40))
-    dock_y = float(np.clip(oy + 0.42 * uy + lat * ry, ymin + 0.40, ymax - 0.40))
+    dock_x = float(np.clip(ox + 0.34 * ux + lat * rx, xmin + 0.36, xmax - 0.36))
+    dock_y = float(np.clip(oy + 0.34 * uy + lat * ry, ymin + 0.36, ymax - 0.36))
     return (dock_x, dock_y, yaw)

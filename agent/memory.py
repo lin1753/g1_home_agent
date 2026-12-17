@@ -57,6 +57,8 @@ class WorkingBlackboard:
         self._lesson_keys: set = set()
         self.world_change_alerts: List[str] = []
         self._seen_alerts: set = set()
+        self.initial_receptacles: Dict[str, str] = {}
+        self.intentionally_dropped: set = set()
 
     def init_from_sim(self, sim: G1HomeSim, instruction: str):
         self.instruction = str(instruction)
@@ -71,8 +73,11 @@ class WorkingBlackboard:
             if not sim.is_object_visible(oname):
                 continue
             pos = sim.object_pos(oname)
+            loc_init = sim.infer_object_receptacle(oname)
+            if loc_init:
+                self.initial_receptacles[oname] = str(loc_init)
             self.spatial_belief["objects"][oname] = {
-                "location": sim.infer_object_receptacle(oname),
+                "location": loc_init,
                 "room": sim.current_room() if sim.is_holding(oname) else get_room_name(sim.meta, float(pos[0]), float(pos[1])),
             }
         for rname, rec in sim.meta["receptacles"].items():
@@ -92,6 +97,31 @@ class WorkingBlackboard:
     def set_plan(self, goal_summary: str, subtasks: List[Dict[str, str]]):
         self.goal_summary = str(goal_summary or "")
         self.subtasks = [dict(st) for st in subtasks]
+
+    def _clear_floor_alert(self, obj_name: str):
+        prefix = f"意外坠地告警: {obj_name} "
+        self.world_change_alerts = [a for a in self.world_change_alerts if not a.startswith(prefix)]
+        self._seen_alerts = {a for a in self._seen_alerts if not a.startswith(prefix)}
+
+    def detect_floor_anomalies(self, sim: G1HomeSim, require_same_room: bool = False) -> List[Dict[str, str]]:
+        """检测非主动放下且原属台面/容器的可见物体是否意外掉落至地面 (Floor)。"""
+        anomalies: List[Dict[str, str]] = []
+        cur_room = sim.current_room()
+        for oname in sim.meta["objects"]:
+            if oname in self.intentionally_dropped or sim.is_holding(oname) or not sim.is_object_visible(oname):
+                continue
+            orig_rec = self.initial_receptacles.get(oname)
+            if not orig_rec or orig_rec == "Floor":
+                continue
+            live_loc = sim.infer_object_receptacle(oname)
+            if live_loc != "Floor":
+                continue
+            pos = sim.object_pos(oname)
+            rm = get_room_name(sim.meta, float(pos[0]), float(pos[1]))
+            if require_same_room and rm != cur_room:
+                continue
+            anomalies.append({"object": oname, "orig_receptacle": orig_rec, "room": rm})
+        return anomalies
 
     def _add_alert(self, msg: str):
         if msg not in self._seen_alerts:
@@ -212,19 +242,26 @@ class WorkingBlackboard:
                     cat = "room_doors" if sim.meta["receptacles"].get(cn, {}).get("is_room_door") else "containers"
                     self._sync_belief_item(cat, cn, {"is_open": tool_result.get("is_open")}, detect_unexpected=False)
                 for rev in tool_result.get("revealed_objects") or []:
+                    self.initial_receptacles.setdefault(rev, str(cn or ""))
                     self._sync_belief_item("objects", rev, {"location": cn}, detect_unexpected=False)
             elif tool_name == "pickup":
                 onm = tool_result.get("object")
                 if onm:
+                    self.intentionally_dropped.discard(onm)
+                    self._clear_floor_alert(onm)
                     self._sync_belief_item("objects", onm, {"location": "HeldByRobot", "room": sim.current_room()}, detect_unexpected=False)
             elif tool_name == "put_down":
                 onm = tool_result.get("object")
                 rec = tool_result.get("receptacle")
                 if onm:
+                    self.intentionally_dropped.discard(onm)
+                    self._clear_floor_alert(onm)
                     self._sync_belief_item("objects", onm, {"location": rec, "room": sim.current_room()}, detect_unexpected=False)
             elif tool_name == "drop":
                 onm = tool_result.get("object")
                 if onm:
+                    self.intentionally_dropped.add(onm)
+                    self._clear_floor_alert(onm)
                     self._sync_belief_item("objects", onm, {"location": tool_result.get("location", "Floor")}, detect_unexpected=False)
             elif tool_name == "toggle_appliance":
                 anm = tool_result.get("appliance")
@@ -240,9 +277,21 @@ class WorkingBlackboard:
                 if len(self.failure_lessons) > 10:
                     self.failure_lessons = self.failure_lessons[-10:]
 
-        # 不引入未探索隐藏信息的情况下，同步当前托盘乘客状态
-        if detect_unexp:
-            pass
+        # 物理动作或感知后核查当前房间内是否有意外坠落至地面的物体，并同步清理已恢复告警
+        if tool_name in ("navigate_to", "pickup", "put_down", "toggle_appliance", "open_container", "close_container", "inspect_view", "list_objects", "get_object_info"):
+            same_rm = tool_name not in ("list_objects", "get_object_info", "inspect_view")
+            fallen = self.detect_floor_anomalies(sim, require_same_room=same_rm)
+            fallen_names = {f["object"] for f in fallen}
+            for oname in list(self.initial_receptacles.keys()):
+                if oname not in fallen_names and sim.infer_object_receptacle(oname) != "Floor":
+                    self._clear_floor_alert(oname)
+            for fa in fallen:
+                oname, orig_rec, rm = fa["object"], fa["orig_receptacle"], fa["room"]
+                self._sync_belief_item("objects", oname, {"location": "Floor", "room": rm}, detect_unexpected=False)
+                self._add_alert(
+                    f"意外坠地告警: {oname} 掉落在地面 Floor ({rm})，原位 {orig_rec}，"
+                    f"请 navigate_to('{oname}') -> pickup('{oname}') 蹲下捡起并放回 '{orig_rec}'"
+                )
 
     def hud_plan_summary(self) -> str:
         if not self.subtasks and not self.goal_summary:
@@ -554,6 +603,11 @@ class GoalAuditor:
         has_off = any(k in s for k in ("关", "巡检", "检查", "睡前", "off", "close", "patrol"))
         return wants_on and not has_off
 
+    @staticmethod
+    def _allows_on_floor(inst: str, obj_name: str) -> bool:
+        s = inst.lower()
+        return any(k in s for k in ("放地上", "放地面", "扔地上", "留在地上", "on floor", "on the floor"))
+
     def audit(
         self,
         sim: G1HomeSim,
@@ -567,6 +621,25 @@ class GoalAuditor:
 
         if sim.held_objects() and not self._wants_keep_holding(instruction):
             issues.append(f"手中仍拿着未放置的物体 {sim.held_objects()}，请放回指定位置后再结束")
+
+        if blackboard is not None:
+            floor_anoms = blackboard.detect_floor_anomalies(sim, require_same_room=False)
+        else:
+            floor_anoms = [
+                {"object": o, "orig_receptacle": str(meta_o.get("initial_receptacle") or "KitchenCounter")}
+                for o, meta_o in sim.meta["objects"].items()
+                if (meta_o.get("initial_receptacle") or "Floor") != "Floor"
+                and (not sim.is_holding(o))
+                and sim.is_object_visible(o)
+                and sim.infer_object_receptacle(o) == "Floor"
+            ]
+        for fa in floor_anoms:
+            onm, orig_rec = fa["object"], fa["orig_receptacle"]
+            if not self._allows_on_floor(instruction, onm):
+                issues.append(
+                    f"物品跌落审计拦截: '{onm}' 意外掉落在地面 Floor 上（原属 '{orig_rec}'），"
+                    f"请 navigate_to('{onm}') 并调用 pickup('{onm}') 蹲下拾起后放回 '{orig_rec}'"
+                )
 
         for cname in ("Fridge", "Oven", "Microwave"):
             if cname in sim.meta["receptacles"] and sim.is_container_open(cname):

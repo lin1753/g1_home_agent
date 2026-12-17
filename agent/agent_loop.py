@@ -36,7 +36,7 @@ SYSTEM_PROMPT = """\
    - 前往 Bedroom（Nightstand / NightstandDrawer / Wardrobe / BedroomLamp）若 BedroomDoor 关闭，navigate_to 会返回 DOOR_CLOSED_ON_PATH：先 navigate_to("BedroomDoor") -> open_container("BedroomDoor")，再导航进入主卧；离开卧室如任务要求可顺手 close_container("BedroomDoor")。
    - 若 partial_obs=true 且遇到 NOT_VISIBLE，对照 unexplored_closed_containers 依次打开搜寻（打开后会返回 revealed_objects）。
    - 环境可能中途变化！如怀疑目标被移动或进行长任务巡检，可调用 inspect_view() 用头部相机核查实时视场与房间遮挡情况。
-5. 【自主长任务 /goal 规则】复杂多步任务或工作记忆中含环境变化告警时，应主动使用 update_plan(goal_summary, subtasks) 维护子目标进度清单，边观察边执行并及时更新 status="done"；结束前务必确认无遗留手头物体、危险容器门（Fridge/Oven/Microwave）及水龙头（Faucet）均已安全关闭（除非指令明确要求保持开启）。
+5. 【自主长任务 /goal 规则与地面深蹲拾回】复杂多步任务或工作记忆中含环境变化告警时，应主动使用 update_plan(goal_summary, subtasks) 维护子目标进度清单，边观察边执行并及时更新 status="done"；若任何物体位于地面 (location="Floor") 或工作记忆出现“意外坠地告警”，pickup 会自动双足深蹲将其拾起并放回原台面；结束前务必确认无遗留手头物体、无意外跌落地面物体、危险容器门（Fridge/Oven/Microwave）及水龙头（Faucet）均已安全关闭（除非指令明确要求保持开启）。
 
 可用工具（12 个）:
 - list_objects(room_filter=None) / get_object_info(object_name) / inspect_view(include_image=False)
@@ -226,6 +226,13 @@ def _apply_perturbation_event(sim: G1HomeSim, hook: Any, step: int) -> Optional[
     elif act == "set_obstacle":
         sim.set_obstacle(hook.get("pos"))
         return f"set_obstacle({hook.get('pos')})"
+    elif act == "drop_to_floor":
+        if sim.drop_object_to_floor(
+            hook["object"],
+            xy_pos=hook.get("xy_pos"),
+            sideways=bool(hook.get("sideways", True)),
+        ):
+            return f"drop_to_floor({hook['object']})"
     return None
 
 

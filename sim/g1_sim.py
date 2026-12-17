@@ -27,6 +27,8 @@ from sim.ik_arm import (
     HAND_GRASP_LEFT,
     HAND_OPEN,
     HAND_OPEN_LEFT,
+    HAND_RELAXED,
+    HAND_RELAXED_LEFT,
     IK_JOINTS_RIGHT,
     LEFT_ARM_CARRY_HIGH,
     LEFT_ARM_COUNTERBALANCE,
@@ -35,6 +37,7 @@ from sim.ik_arm import (
     LEFT_ARM_STAND,
     LEFT_ARM_WITHDRAW,
     RIGHT_ARM_COUNTERBALANCE,
+    blend_hand_pose,
     counterbalance_arm_goals,
     grasp_hand_pose,
     min_jerk,
@@ -144,6 +147,17 @@ class G1HomeSim:
         self.l_hand_bid = self.m.body("L_hand_base_link").id
         self.r_grasp_sid = self.m.site("right_grasp_site").id
         self.l_grasp_sid = self.m.site("left_grasp_site").id
+        self.l_foot_bid = self.m.body("left_ankle_roll_link").id
+        self.r_foot_bid = self.m.body("right_ankle_roll_link").id
+        self.pelvis_bid = self.m.body("pelvis").id
+        self._kp_stance = np.array([220.0, 180.0, 140.0, 280.0, 100.0, 80.0, 220.0, 180.0, 140.0, 280.0, 100.0, 80.0], dtype=float)
+        self._kd_stance = np.array([15.0, 12.0, 10.0, 20.0, 9.0, 8.0, 15.0, 12.0, 10.0, 20.0, 9.0, 8.0], dtype=float)
+        self._leg_mode: str = "rl"
+        self._stance_blend: float = 0.0
+        self._squat_depth: float = 0.0
+        self._squat_pitch_target: float = 0.0
+        self._stance_com_x_bias: float = 0.032
+        self._breathing_active: bool = False
 
         self.held: Dict[str, Optional[str]] = {"right": None, "left": None}
         self.held_rel_pose: Dict[str, Optional[Tuple[np.ndarray, np.ndarray]]] = {"right": None, "left": None}
@@ -176,6 +190,9 @@ class G1HomeSim:
         self._cross_body_count: int = 0
         self._total_single_hand_count: int = 0
         self._hand_usage_counts: Dict[str, int] = {"right": 0, "left": 0, "both": 0}
+        self._squat_pickup_count: int = 0
+        self._stand_roll_samples: List[float] = []
+        self._stand_pitch_samples: List[float] = []
 
         self.sim_t: float = 0.0
         self.step_idx: int = 0
@@ -249,14 +266,14 @@ class G1HomeSim:
         return (self.held_bimanual is None) and (self.held["right"] is None) and (self.held["left"] is None)
 
     def other_arm_hold_goals(self, active_side: str) -> Dict[str, float]:
-        """返回与 active_side 对侧手臂应维持的目标（持物高位或静立配平，不含 waist_*）。"""
+        """返回与 active_side 对侧手臂应维持的目标（持物高位或静立自然放松配平，不含 waist_*）。"""
         other = "left" if active_side == "right" else "right"
         if self.held[other] is not None:
             carry = ARM_CARRY_HIGH if other == "right" else LEFT_ARM_CARRY_HIGH
             gtype = self.meta["objects"][self.held[other]].get("grasp_type", "cylindrical_side")
             return {**strip_waist(carry), **grasp_hand_pose(gtype, other)}
         cb = RIGHT_ARM_COUNTERBALANCE if other == "right" else LEFT_ARM_COUNTERBALANCE
-        return strip_waist(cb)
+        return {**strip_waist(cb), **self._hand_relaxed(other)}
 
     def is_appliance_on(self, app_name: str) -> Optional[bool]:
         if app_name not in self.meta.get("appliances", {}):
@@ -333,6 +350,10 @@ class G1HomeSim:
     def _hand_open(side: str) -> Dict[str, float]:
         return HAND_OPEN if side == "right" else HAND_OPEN_LEFT
 
+    @staticmethod
+    def _hand_relaxed(side: str) -> Dict[str, float]:
+        return HAND_RELAXED if side == "right" else HAND_RELAXED_LEFT
+
     def _set_body_collision(self, body_name: str, enabled: bool, ignore_hand: bool = False):
         for g, ct, ca in self.body_geom_orig.get(body_name, []):
             if not enabled:
@@ -392,6 +413,15 @@ class G1HomeSim:
         self._cross_body_count = 0
         self._total_single_hand_count = 0
         self._hand_usage_counts = {"right": 0, "left": 0, "both": 0}
+        self._squat_pickup_count = 0
+        self._stand_roll_samples = []
+        self._stand_pitch_samples = []
+        self._leg_mode = "rl"
+        self._stance_blend = 0.0
+        self._squat_depth = 0.0
+        self._squat_pitch_target = 0.0
+        self._breathing_active = False
+        self._set_leg_pd_scale(0.0)
 
         self.appliance_state = {}
         for aname, app in self.meta.get("appliances", {}).items():
@@ -423,7 +453,15 @@ class G1HomeSim:
         self.set_obstacle(obstacle_pos)
         mujoco.mj_forward(self.m, self.d)
         px, py, _, pyaw = self.robot_pose()
-        self.hold_station(0.6, hold_xy=(px, py), hold_yaw=pyaw)
+        self.hold_station(0.45, hold_xy=(px, py), hold_yaw=pyaw, quiet_stance=False)
+        self.hold_station(
+            0.40,
+            hold_xy=(px, py),
+            hold_yaw=pyaw,
+            act_goals={**ARM_STAND, **LEFT_ARM_STAND, **HAND_RELAXED, **HAND_RELAXED_LEFT},
+            quiet_stance=True,
+            idle_breathe=True,
+        )
 
         if init_held is not None or init_held_left is not None:
             goals: Dict[str, float] = {}
@@ -506,6 +544,8 @@ class G1HomeSim:
         w, x, y, z = self.d.qpos[3:7]
         roll = float(math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
         pitch = float(math.asin(np.clip(2.0 * (w * y - z * x), -1.0, 1.0)))
+        if self._leg_mode == "squat" or self._squat_depth > 0.05:
+            return h > 0.34 and abs(roll) < 0.45 and -0.35 < pitch < 0.72
         return h > 0.55 and abs(roll) < 0.50 and abs(pitch) < 0.50
 
     def object_pos(self, obj_name: str) -> np.ndarray:
@@ -590,6 +630,8 @@ class G1HomeSim:
         max_wy = float(np.max(self._waist_yaw_samples)) if self._waist_yaw_samples else 0.0
         max_tilt = float(np.max(self._torso_tilt_samples)) if self._torso_tilt_samples else 0.0
         cb_rate = (self._cross_body_count / float(self._total_single_hand_count)) if self._total_single_hand_count > 0 else 0.0
+        sr_std = float(np.std(self._stand_roll_samples)) if len(self._stand_roll_samples) >= 2 else 0.0
+        sp_std = float(np.std(self._stand_pitch_samples)) if len(self._stand_pitch_samples) >= 2 else 0.0
         return {
             "mean_hand_jerk": round(mean_j, 3),
             "p95_hand_jerk": round(p95_j, 3),
@@ -599,6 +641,9 @@ class G1HomeSim:
             "max_waist_yaw_deg": round(max_wy, 2),
             "max_torso_tilt_deg": round(max_tilt, 2),
             "turn_stop_count": int(self._turn_stop_count),
+            "squat_pickup_count": int(self._squat_pickup_count),
+            "stand_roll_std_deg": round(sr_std, 3),
+            "stand_pitch_std_deg": round(sp_std, 3),
             "hand_usage_counts": dict(self._hand_usage_counts),
         }
 
@@ -716,6 +761,17 @@ class G1HomeSim:
             def _min_clr(s):
                 return min((float(np.linalg.norm(np.array(s[:2], dtype=float) - oxy)) for oxy in others), default=9.9)
             free.sort(key=lambda s: (-round(_min_clr(s), 3), float(np.linalg.norm(np.array(s[:2], dtype=float) - sh_xy))))
+        elif (
+            rec_name in self.meta["receptacles"]
+            and hand in ("right", "left")
+            and self.held["right"] is not None
+            and self.held["left"] is not None
+            and len(free) >= 2
+        ):
+            rec_yaw = float(self.meta["receptacles"][rec_name]["dock_pose"][2])
+            u_right_rec = np.array([math.sin(rec_yaw), -math.cos(rec_yaw)], dtype=float)
+            sgn_r = -1.0 if hand == "right" else 1.0
+            free.sort(key=lambda s: float(sgn_r * np.dot(np.array(s[:2], dtype=float), u_right_rec)))
         else:
             free.sort(key=lambda s: float(np.linalg.norm(np.array(s[:2], dtype=float) - sh_xy)))
         return free[0]
@@ -738,18 +794,218 @@ class G1HomeSim:
             self.d.qpos[qa + 3:qa + 7] = q_out
             self.d.qvel[va:va + 6] = 0.0
 
-    # ------------------------------------------------------------------ A: 稳态步态控制
+    # ------------------------------------------------------------------ A: 稳态步态 & 双足质心平衡静止/深蹲控制
+    def _set_leg_pd_scale(self, scale_stance: float):
+        """在 RL 行走增益与高阻尼静止/深蹲平衡增益之间平滑插值。"""
+        sc = float(np.clip(scale_stance, 0.0, 1.0))
+        kp_rl = self.cfg["kps"]
+        kd_rl = self.cfg["kds"]
+        for k, n in enumerate(self.leg_names):
+            aid = self.leg_aid[n]
+            kp = (1.0 - sc) * float(kp_rl[k]) + sc * float(self._kp_stance[k])
+            kd = (1.0 - sc) * float(kd_rl[k]) + sc * float(self._kd_stance[k])
+            self.m.actuator_gainprm[aid][0] = kp
+            self.m.actuator_biasprm[aid][1] = -kp
+            self.m.actuator_biasprm[aid][2] = -kd
+
+    def _compute_stance_leg_targets(self) -> Dict[str, float]:
+        """基于双足中点实时质心投影与俯仰/横滚角速度反馈计算静止或深蹲下肢关节角。"""
+        s = float(np.clip(self._squat_depth, 0.0, 1.0))
+        kn = 0.28 + 1.77 * s
+        ap = -0.16 - 0.66 * s
+        dp = float(self._squat_pitch_target) * s
+        hp = -dp - kn - ap
+
+        _, _, _, pyaw = self.robot_pose()
+        c, sn = math.cos(pyaw), math.sin(pyaw)
+        com = self.d.subtree_com[self.pelvis_bid]
+        fmid = 0.5 * (self.d.xpos[self.l_foot_bid] + self.d.xpos[self.r_foot_bid])
+        dx_w = float(com[0] - fmid[0])
+        dy_w = float(com[1] - fmid[1])
+        com_x = c * dx_w + sn * dy_w - self._stance_com_x_bias
+        com_y = -sn * dx_w + c * dy_w
+        v_fwd = c * float(self.d.qvel[0]) + sn * float(self.d.qvel[1])
+        v_lat = -sn * float(self.d.qvel[0]) + c * float(self.d.qvel[1])
+
+        w, x, y, z = self.d.qpos[3:7]
+        roll = float(math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
+        pitch = float(math.asin(np.clip(2.0 * (w * y - z * x), -1.0, 1.0)))
+        wx, wy = float(self.d.qvel[3]), float(self.d.qvel[4])
+
+        e_pitch = pitch - dp
+        d_ap = float(np.clip((2.6 + 0.9 * s) * com_x + 0.55 * v_fwd + (0.35 + 0.25 * s) * e_pitch + (0.12 + 0.04 * s) * wy, -0.32, 0.30 + 0.14 * s))
+        d_hp = float(np.clip(-0.4 * com_x + (0.65 + 0.25 * s) * e_pitch + (0.12 + 0.04 * s) * wy, -0.35, 0.35))
+        d_ar = float(np.clip(-2.0 * com_y - 0.40 * v_lat + 0.55 * roll + 0.12 * wx, -0.22, 0.22))
+        d_hr = float(np.clip(2.4 * com_y + 0.35 * v_lat + 0.12 * roll + 0.04 * wx, -0.18, 0.18))
+
+        hr_w = 0.02 * s
+        return {
+            "left_hip_pitch_joint": float(np.clip(hp + d_hp, -2.45, 2.50)),
+            "left_hip_roll_joint": hr_w + d_hr,
+            "left_hip_yaw_joint": 0.0,
+            "left_knee_joint": kn,
+            "left_ankle_pitch_joint": float(np.clip(ap + d_ap, -0.86, 0.50)),
+            "left_ankle_roll_joint": -hr_w + d_ar,
+            "right_hip_pitch_joint": float(np.clip(hp + d_hp, -2.45, 2.50)),
+            "right_hip_roll_joint": -hr_w + d_hr,
+            "right_hip_yaw_joint": 0.0,
+            "right_knee_joint": kn,
+            "right_ankle_pitch_joint": float(np.clip(ap + d_ap, -0.86, 0.50)),
+            "right_ankle_roll_joint": hr_w + d_ar,
+        }
+
+    def enter_quiet_stance(self, settle_timeout_s: float = 0.80, blend_s: float = 0.32) -> bool:
+        """等待双足着地后平滑切换为静止踩实平衡控制，彻底消除操作期间的原地碎步抖动。"""
+        if self._leg_mode in ("stance", "squat") and self._stance_blend >= 0.999:
+            return self.is_stable()
+
+        tick_dt = float(self.dec * self.dt)
+        n_wait = max(1, int(round(settle_timeout_s / tick_dt)))
+        for _ in range(n_wait):
+            _, _, _, pyaw = self.robot_pose()
+            c, sn = math.cos(pyaw), math.sin(pyaw)
+            lf = self.d.xpos[self.l_foot_bid]
+            rf = self.d.xpos[self.r_foot_bid]
+            foot_fwd_diff = abs(c * float(lf[0] - rf[0]) + sn * float(lf[1] - rf[1]))
+            v_fwd = c * float(self.d.qvel[0]) + sn * float(self.d.qvel[1])
+            v_lat = -sn * float(self.d.qvel[0]) + c * float(self.d.qvel[1])
+            wz = float(self.d.qvel[5])
+            spd = math.hypot(v_fwd, v_lat)
+            if max(float(lf[2]), float(rf[2])) < 0.044 and spd < 0.10 and foot_fwd_diff < 0.14:
+                break
+            vx_b = float(np.clip(-1.0 * v_fwd, -0.22, 0.22))
+            vy_b = float(np.clip(-1.0 * v_lat, -0.18, 0.18))
+            vyaw_b = float(np.clip(-0.8 * wz, -0.30, 0.30))
+            self.step_tick(vx_b, vy_b, vyaw_b, smooth_alpha=0.45)
+            if not self.is_stable():
+                return False
+
+        self._leg_mode = "stance"
+        self._squat_depth = 0.0
+        self._squat_pitch_target = 0.0
+        b0 = float(self._stance_blend)
+        n_blend = max(1, int(round(blend_s / tick_dt)))
+        for k in range(n_blend):
+            u = min_jerk((k + 1) / float(n_blend))
+            b = (1.0 - u) * b0 + u
+            self._stance_blend = b
+            self._set_leg_pd_scale(b)
+            self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.38)
+            if not self.is_stable():
+                return False
+        self._stance_blend = 1.0
+        self._set_leg_pd_scale(1.0)
+        return self.is_stable()
+
+    def exit_stance_to_rl(self, warmup_s: float = 0.16) -> bool:
+        """从静止或深蹲姿态平滑起身并无缝交还 RL 步态策略控制。"""
+        if self._squat_depth > 0.01:
+            if not self._squat_to(0.0, target_pitch=0.0, duration=0.90):
+                return False
+        if self._leg_mode == "rl" and self._stance_blend <= 1e-4:
+            return self.is_stable()
+
+        with torch.no_grad():
+            if hasattr(self.policy, "hidden_state"):
+                self.policy.hidden_state.zero_()
+            if hasattr(self.policy, "cell_state"):
+                self.policy.cell_state.zero_()
+        self.action[:] = 0.0
+        self.cmd_smooth[:] = 0.0
+        for n in self.leg_names:
+            self.leg_tgt[n] = float(self.d.qpos[self.leg_jadr[n][0]])
+
+        self._leg_mode = "rl"
+        self._stance_blend = 0.0
+        self._squat_depth = 0.0
+        self._squat_pitch_target = 0.0
+        self._breathing_active = False
+        self._set_leg_pd_scale(0.0)
+
+        n_warm = max(6, int(round(warmup_s / float(self.dec * self.dt))))
+        for _ in range(n_warm):
+            self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.35)
+            if not self.is_stable():
+                return False
+        return self.is_stable()
+
+    def _squat_to(
+        self,
+        target_depth: float,
+        target_pitch: float = 0.38,
+        duration: float = 1.10,
+        act_goals: Optional[Dict[str, float]] = None,
+    ) -> bool:
+        """双足质心平衡深蹲或起身（可同步平滑插值腰/臂/指目标）。"""
+        if not self.enter_quiet_stance():
+            return False
+        self._breathing_active = False
+        tgt_d = float(np.clip(target_depth, 0.0, 1.0))
+        d0 = float(self._squat_depth)
+        p0 = float(self._squat_pitch_target)
+        tgt_p = float(target_pitch)
+        if tgt_d > 0.01 or d0 > 0.01:
+            self._leg_mode = "squat"
+
+        start_vals: Dict[int, float] = {}
+        goal_vals: Dict[int, float] = {}
+        if act_goals:
+            for aname, val in act_goals.items():
+                aid = self.act_ids[aname]
+                start_vals[aid] = float(self.ctrl_state[aid])
+                goal_vals[aid] = float(val)
+
+        n_ticks = max(1, int(round(duration / float(self.dec * self.dt))))
+        for i in range(n_ticks):
+            u = min_jerk((i + 1) / float(n_ticks))
+            self._squat_depth = (1.0 - u) * d0 + u * tgt_d
+            self._squat_pitch_target = (1.0 - u) * p0 + u * tgt_p
+            for aid, gval in goal_vals.items():
+                self.ctrl_state[aid] = (1.0 - u) * start_vals[aid] + u * gval
+            self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.35)
+            if not self.is_stable():
+                return False
+
+        self._squat_depth = tgt_d
+        self._squat_pitch_target = tgt_p
+        if tgt_d <= 0.01:
+            self._squat_depth = 0.0
+            self._squat_pitch_target = 0.0
+            self._leg_mode = "stance"
+        return self.is_stable()
+
     def step_tick(self, cmd_vx: float, cmd_vy: float, cmd_vyaw: float, smooth_alpha: float = 0.38):
-        """执行 1 个 50Hz (0.02s) 控制拍，速度指令经一阶低通滤波以抑制步态晃动。"""
+        """执行 1 个 50Hz (0.02s) 控制拍，支持 RL 步态与双足质心平衡静止/深蹲双模态平滑运行。"""
         target = np.array([cmd_vx, cmd_vy, cmd_vyaw], dtype=np.float32)
         a = float(np.clip(smooth_alpha, 0.10, 1.0))
         self.cmd_smooth = (1.0 - a) * self.cmd_smooth + a * target
 
+        b = float(np.clip(self._stance_blend, 0.0, 1.0)) if self._leg_mode in ("stance", "squat") else 0.0
+        st_tgt = self._compute_stance_leg_targets() if b > 1e-4 else None
+
+        breath_delta: Dict[int, float] = {}
+        if self._breathing_active and b >= 0.95 and self._squat_depth < 0.02:
+            br = math.sin(2.0 * math.pi * 0.28 * self.sim_t)
+            if "waist_pitch_joint" in self.act_ids:
+                breath_delta[self.act_ids["waist_pitch_joint"]] = 0.008 * br
+            if self.held_bimanual is None:
+                for s_arm in ("right", "left"):
+                    if self.held[s_arm] is None:
+                        sgn = -1.0 if s_arm == "right" else 1.0
+                        breath_delta[self.act_ids[f"{s_arm}_shoulder_roll_joint"]] = 0.010 * sgn * br
+                        breath_delta[self.act_ids[f"{s_arm}_elbow_joint"]] = 0.012 * br
+
         da12 = self.cfg["default_angles"]
         for _ in range(self.dec):
             ctrl = self.ctrl_state.copy()
+            for aid_b, dval in breath_delta.items():
+                ctrl[aid_b] += dval
             for n in self.leg_names:
-                ctrl[self.leg_aid[n]] = self.leg_tgt[n]
+                aid = self.leg_aid[n]
+                if st_tgt is not None:
+                    ctrl[aid] = (1.0 - b) * self.leg_tgt[n] + b * st_tgt[n]
+                else:
+                    ctrl[aid] = self.leg_tgt[n]
             self.d.ctrl[:] = ctrl
             mujoco.mj_step(self.m, self.d)
             self._sync_tray_passengers()
@@ -758,23 +1014,24 @@ class G1HomeSim:
             mujoco.mj_forward(self.m, self.d)
 
         self.sim_t = self.step_idx * self.dt
-        qj = np.array([self.d.qpos[self.leg_jadr[n][0]] for n in self.leg_names], dtype=np.float32)
-        dqj = np.array([self.d.qvel[self.leg_jadr[n][1]] for n in self.leg_names], dtype=np.float32)
-        obs = np.zeros(47, dtype=np.float32)
-        obs[:3] = self.d.qvel[3:6] * self.cfg["ang_vel_scale"]
-        obs[3:6] = _gravity_orientation(self.d.qpos[3:7])
-        obs[6:9] = self.cmd_smooth * self.cfg["cmd_scale"]
-        obs[9:21] = (qj - da12) * self.cfg["dof_pos_scale"]
-        obs[21:33] = dqj * self.cfg["dof_vel_scale"]
-        obs[33:45] = self.action
-        phase = (self.sim_t % 0.8) / 0.8
-        obs[45:47] = np.array([math.sin(2.0 * math.pi * phase), math.cos(2.0 * math.pi * phase)], dtype=np.float32)
+        if b < 0.999:
+            qj = np.array([self.d.qpos[self.leg_jadr[n][0]] for n in self.leg_names], dtype=np.float32)
+            dqj = np.array([self.d.qvel[self.leg_jadr[n][1]] for n in self.leg_names], dtype=np.float32)
+            obs = np.zeros(47, dtype=np.float32)
+            obs[:3] = self.d.qvel[3:6] * self.cfg["ang_vel_scale"]
+            obs[3:6] = _gravity_orientation(self.d.qpos[3:7])
+            obs[6:9] = self.cmd_smooth * self.cfg["cmd_scale"]
+            obs[9:21] = (qj - da12) * self.cfg["dof_pos_scale"]
+            obs[21:33] = dqj * self.cfg["dof_vel_scale"]
+            obs[33:45] = self.action
+            phase = (self.sim_t % 0.8) / 0.8
+            obs[45:47] = np.array([math.sin(2.0 * math.pi * phase), math.cos(2.0 * math.pi * phase)], dtype=np.float32)
 
-        with torch.no_grad():
-            a = self.policy(torch.from_numpy(obs).unsqueeze(0))
-        self.action = a.detach().numpy().squeeze()
-        for k, n in enumerate(self.leg_names):
-            self.leg_tgt[n] = float(self.action[k] * self.cfg["action_scale"] + da12[k])
+            with torch.no_grad():
+                a_pi = self.policy(torch.from_numpy(obs).unsqueeze(0))
+            self.action = a_pi.detach().numpy().squeeze()
+            for k, n in enumerate(self.leg_names):
+                self.leg_tgt[n] = float(self.action[k] * self.cfg["action_scale"] + da12[k])
 
         # 记录末端轨迹与躯干姿态遥测
         if self._tracking_motion_side in ("right", "left"):
@@ -784,9 +1041,13 @@ class G1HomeSim:
             wy_jid = int(self.m.actuator_trnid[wy_aid, 0])
             self._waist_yaw_samples.append(abs(math.degrees(float(self.d.qpos[int(self.m.jnt_qposadr[wy_jid])]))))
         w, x, y, z = self.d.qpos[3:7]
-        roll = abs(math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
-        pitch = abs(math.asin(np.clip(2.0 * (w * y - z * x), -1.0, 1.0)))
-        self._torso_tilt_samples.append(math.degrees(max(roll, pitch)))
+        roll = float(math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y)))
+        pitch = float(math.asin(np.clip(2.0 * (w * y - z * x), -1.0, 1.0)))
+        pitch_rel = pitch - float(self._squat_pitch_target) * float(self._squat_depth)
+        self._torso_tilt_samples.append(math.degrees(max(abs(roll), abs(pitch_rel))))
+        if b >= 0.95 and self._squat_depth < 0.02:
+            self._stand_roll_samples.append(math.degrees(roll))
+            self._stand_pitch_samples.append(math.degrees(pitch))
 
         if self.recorder is not None:
             self.recorder.maybe_capture(self.d, self.sim_t)
@@ -799,11 +1060,29 @@ class G1HomeSim:
         act_goals: Optional[Dict[str, float]] = None,
         precise: bool = False,
         interp_mode: str = "min_jerk",
+        quiet_stance: Optional[bool] = None,
+        idle_breathe: bool = False,
     ) -> bool:
-        """原地/协调微步保持平衡并过渡关节执行器目标；支持 min_jerk 单段或 linear 连续样条衔接。"""
+        """双足踩实静止或踏步过渡关节执行器目标；支持 min_jerk 单段或 linear 连续样条衔接。"""
         px0, py0, _, pyaw0 = self.robot_pose()
         tx, ty = (px0, py0) if hold_xy is None else hold_xy
         tyaw = pyaw0 if hold_yaw is None else float(hold_yaw)
+
+        d_xy = math.hypot(tx - px0, ty - py0)
+        d_yaw = abs(_wrap_pi(tyaw - pyaw0))
+        if self._leg_mode == "squat" or self._squat_depth > 0.01:
+            use_quiet = True
+        elif quiet_stance is not None:
+            use_quiet = bool(quiet_stance)
+        else:
+            use_quiet = bool(d_xy < 0.045 and d_yaw < 0.12 and (duration >= 0.12 or self._leg_mode == "stance"))
+
+        if use_quiet:
+            if self._leg_mode not in ("stance", "squat") and not self.enter_quiet_stance():
+                return False
+        else:
+            if not self.exit_stance_to_rl():
+                return False
 
         start_vals: Dict[int, float] = {}
         goal_vals: Dict[int, float] = {}
@@ -814,35 +1093,43 @@ class G1HomeSim:
                 goal_vals[aid] = float(val)
 
         n_ticks = max(1, int(round(duration / (self.dec * self.dt))))
-        for i in range(n_ticks):
-            u = (i + 1) / float(n_ticks)
-            alpha = u if interp_mode == "linear" else min_jerk(u)
-            for aid, gval in goal_vals.items():
-                self.ctrl_state[aid] = (1.0 - alpha) * start_vals[aid] + alpha * gval
+        prev_breathe = self._breathing_active
+        self._breathing_active = bool(idle_breathe and use_quiet and self._leg_mode == "stance" and self._squat_depth < 0.02)
+        try:
+            for i in range(n_ticks):
+                u = (i + 1) / float(n_ticks)
+                alpha = u if interp_mode == "linear" else min_jerk(u)
+                for aid, gval in goal_vals.items():
+                    self.ctrl_state[aid] = (1.0 - alpha) * start_vals[aid] + alpha * gval
 
-            px, py, _, pyaw = self.robot_pose()
-            dx_w, dy_w = tx - px, ty - py
-            c, s = math.cos(pyaw), math.sin(pyaw)
-            ex = c * dx_w + s * dy_w
-            ey = -s * dx_w + c * dy_w
-            eyaw = _wrap_pi(tyaw - pyaw)
+                if use_quiet:
+                    self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.35)
+                else:
+                    px, py, _, pyaw = self.robot_pose()
+                    dx_w, dy_w = tx - px, ty - py
+                    c, s = math.cos(pyaw), math.sin(pyaw)
+                    ex = c * dx_w + s * dy_w
+                    ey = -s * dx_w + c * dy_w
+                    eyaw = _wrap_pi(tyaw - pyaw)
 
-            if precise:
-                vx = float(np.clip(1.20 * ex, -0.30, 0.30))
-                vy = float(np.clip(1.20 * ey, -0.24, 0.24))
-                vyaw = float(np.clip(1.20 * eyaw, -0.50, 0.50))
-            else:
-                ex_eff = 0.0 if abs(ex) < 0.035 else ex
-                ey_eff = 0.0 if abs(ey) < 0.035 else ey
-                eyaw_eff = 0.0 if abs(eyaw) < 0.07 else eyaw
-                vx = float(np.clip(0.65 * ex_eff, -0.18, 0.18))
-                vy = float(np.clip(0.65 * ey_eff, -0.18, 0.18))
-                vyaw = float(np.clip(0.85 * eyaw_eff, -0.35, 0.35))
+                    if precise:
+                        vx = float(np.clip(1.20 * ex, -0.30, 0.30))
+                        vy = float(np.clip(1.20 * ey, -0.24, 0.24))
+                        vyaw = float(np.clip(1.20 * eyaw, -0.50, 0.50))
+                    else:
+                        ex_eff = 0.0 if abs(ex) < 0.035 else ex
+                        ey_eff = 0.0 if abs(ey) < 0.035 else ey
+                        eyaw_eff = 0.0 if abs(eyaw) < 0.07 else eyaw
+                        vx = float(np.clip(0.65 * ex_eff, -0.18, 0.18))
+                        vy = float(np.clip(0.65 * ey_eff, -0.18, 0.18))
+                        vyaw = float(np.clip(0.85 * eyaw_eff, -0.35, 0.35))
 
-            self.step_tick(vx, vy, vyaw, smooth_alpha=(0.70 if precise else 0.35))
-            if not self.is_stable():
-                return False
-        return True
+                    self.step_tick(vx, vy, vyaw, smooth_alpha=(0.70 if precise else 0.35))
+                if not self.is_stable():
+                    return False
+            return True
+        finally:
+            self._breathing_active = prev_breathe
 
     # ------------------------------------------------------------------ 导航控制
     def walk_to_pose(
@@ -873,6 +1160,9 @@ class G1HomeSim:
         """沿 A* 航点走至停靠位 (target_xy, target_yaw)，含退让、卡死与摔倒监测。"""
         if not waypoints:
             waypoints = [target_xy]
+
+        if not self.exit_stance_to_rl():
+            return False, "ROBOT_FALLEN", "切换行走步态时失稳"
 
         px0, py0, _, pyaw0 = self.robot_pose()
         gx_f, gy_f = waypoints[-1]
@@ -905,6 +1195,7 @@ class G1HomeSim:
         last_wp_idx = -1
         int_ex = 0.0
         int_ey = 0.0
+        int_eyaw = 0.0
         turning_stop_active = False
 
         for tick_i in range(max_ticks):
@@ -917,7 +1208,7 @@ class G1HomeSim:
             dx_w, dy_w = wx - px, wy - py
             dist = math.hypot(dx_w, dy_w)
 
-            if not is_final and dist < 0.24:
+            if not is_final and dist < 0.30:
                 wp_idx += 1
                 continue
 
@@ -929,56 +1220,66 @@ class G1HomeSim:
             ex = c * dx_w + s * dy_w
             ey = -s * dx_w + c * dy_w
 
-            if is_final and dist <= 0.65:
+            if is_final and dist <= 1.05:
                 path_yaw = math.atan2(dy_w, dx_w) if dist > 0.20 else target_yaw
-                alpha_yaw = float(np.clip((0.65 - dist) / 0.45, 0.0, 1.0))
+                alpha_yaw = min_jerk((1.05 - dist) / 0.80)
                 blended_yaw = _wrap_pi(path_yaw + alpha_yaw * _wrap_pi(target_yaw - path_yaw))
-                eyaw = _wrap_pi((target_yaw if dist <= 0.35 else blended_yaw) - pyaw)
+                eyaw = _wrap_pi((target_yaw if dist <= 0.30 else blended_yaw) - pyaw)
                 if dist < 0.055 and abs(_wrap_pi(target_yaw - pyaw)) < 0.14:
-                    arrive_goals: Dict[str, float] = {}
+                    arrive_goals: Dict[str, float] = {"waist_yaw_joint": 0.0}
                     if self.held_bimanual is None:
                         for s_arm in ("right", "left"):
                             if self.held[s_arm] is None:
-                                arrive_goals.update(self._arm_stand(s_arm))
+                                arrive_goals.update(strip_waist(self._arm_stand(s_arm)))
+                                arrive_goals.update(self._hand_relaxed(s_arm))
                     ok = self.hold_station(
-                        0.45, hold_xy=target_xy, hold_yaw=target_yaw,
-                        act_goals=(arrive_goals or None),
+                        0.36, hold_xy=target_xy, hold_yaw=target_yaw,
+                        act_goals=arrive_goals, quiet_stance=True, idle_breathe=True,
                     )
                     if not ok:
                         return False, "ROBOT_FALLEN", "停靠稳态调节时摔倒"
                     return True, None, ""
-                if dist <= 0.45 and abs(_wrap_pi(target_yaw - pyaw)) > 0.48:
+                if dist <= 0.34 and abs(_wrap_pi(target_yaw - pyaw)) > 0.92:
                     if not turning_stop_active:
                         self._turn_stop_count += 1
                         turning_stop_active = True
                     int_ex = 0.0
                     int_ey = 0.0
+                    int_eyaw = 0.0
                     vx, vy, vyaw = 0.0, 0.0, float(np.clip(1.20 * _wrap_pi(target_yaw - pyaw), -0.60, 0.60))
-                elif self.held_bimanual is not None and dist <= 0.45:
+                elif (self.held_bimanual is not None or (self.held["right"] is not None and self.held["left"] is not None)) and dist <= 0.45:
                     turning_stop_active = False
                     int_ex = float(np.clip(int_ex + ex * tick_dt, -0.35, 0.35))
                     int_ey = float(np.clip(int_ey + ey * tick_dt, -0.25, 0.25))
+                    int_eyaw = float(np.clip(int_eyaw + eyaw * tick_dt, -0.35, 0.35))
                     vx = float(np.clip(1.05 * ex + 0.85 * int_ex, -0.38, 0.30))
                     vy = float(np.clip(1.05 * ey + 0.85 * int_ey, -0.24, 0.24))
-                    vyaw = float(np.clip(1.15 * eyaw, -0.55, 0.55))
+                    vyaw = float(np.clip(1.35 * eyaw + 1.05 * int_eyaw, -0.75, 0.75))
                 else:
                     turning_stop_active = False
-                    vx = float(np.clip(0.95 * ex, -0.32, 0.24))
+                    vmax_dock = float(np.clip(0.20 + 0.16 * (dist - 0.12) / 0.85, 0.18, 0.36))
+                    vx = float(np.clip(0.95 * ex * max(0.25, math.cos(eyaw)), -0.22, vmax_dock))
                     vy = float(np.clip(1.05 * ey, -0.22, 0.22))
-                    vyaw = float(np.clip(1.15 * eyaw, -0.55, 0.55))
+                    vyaw = float(np.clip(1.18 * eyaw, -0.58, 0.58))
             else:
                 turning_stop_active = False
                 int_ex = 0.0
                 int_ey = 0.0
+                int_eyaw = 0.0
                 des_yaw = math.atan2(dy_w, dx_w) if dist > 0.25 else target_yaw
+                if (not is_final) and dist < 0.55 and (wp_idx + 1) < len(waypoints):
+                    nx_w, ny_w = waypoints[wp_idx + 1]
+                    next_yaw = math.atan2(ny_w - wy, nx_w - wx)
+                    la_alpha = min_jerk((0.55 - dist) / 0.25)
+                    des_yaw = _wrap_pi(des_yaw + la_alpha * _wrap_pi(next_yaw - des_yaw))
                 eyaw = _wrap_pi(des_yaw - pyaw)
-                if abs(eyaw) > 1.05:
+                if abs(eyaw) > 1.08:
                     self._turn_stop_count += 1 if tick_i == 0 else 0
                     vx = -0.10
                     vy = 0.0
                     vyaw = float(np.clip(1.25 * eyaw, -0.75, 0.75))
                 else:
-                    vmax_f = float(np.clip(0.22 + 0.18 * (dist - 0.65) / 0.50, 0.22, 0.40)) if (is_final and dist <= 1.15) else 0.40
+                    vmax_f = float(np.clip(0.26 + 0.14 * (dist - 0.65) / 0.50, 0.26, 0.40)) if (is_final and dist <= 1.15) else 0.40
                     vx = float(np.clip(0.85 * ex * max(0.0, math.cos(eyaw)), -0.18, vmax_f))
                     vy = float(np.clip(0.45 * ey, -0.18, 0.18))
                     vyaw = float(np.clip(1.05 * eyaw, -0.60, 0.60))
@@ -1001,15 +1302,21 @@ class G1HomeSim:
                         return False, "NAV_STUCK_HOLDING", f"手持 {self.held_object} 行走受阻卡死"
                     return False, "BLOCKED", "行走路径受阻卡死"
 
-            # 行走期间对空闲手臂施加与步频同相的自然摆臂
+            # 行走期间对空闲手臂施加与步频同相的自然扭腰、屈肘摆臂与微弯五指
             if self.held_bimanual is None:
                 spd = min(1.0, math.hypot(float(self.cmd_smooth[0]), float(self.cmd_smooth[1])) / 0.35)
                 phi = 2.0 * math.pi * ((self.sim_t % 0.8) / 0.8)
+                self.ctrl_state[self.act_ids["waist_yaw_joint"]] = 0.055 * spd * math.sin(phi)
                 for s_arm in ("right", "left"):
                     if self.held[s_arm] is None:
                         sgn = 1.0 if s_arm == "right" else -1.0
-                        self.ctrl_state[self.act_ids[f"{s_arm}_shoulder_pitch_joint"]] = 0.20 + 0.24 * spd * math.sin(phi) * sgn
-                        self.ctrl_state[self.act_ids[f"{s_arm}_elbow_joint"]] = 1.28 - 0.12 * spd * max(0.0, -math.sin(phi) * sgn)
+                        self.ctrl_state[self.act_ids[f"{s_arm}_shoulder_pitch_joint"]] = 0.14 + 0.28 * spd * math.sin(phi) * sgn
+                        self.ctrl_state[self.act_ids[f"{s_arm}_shoulder_roll_joint"]] = -0.16 * sgn
+                        self.ctrl_state[self.act_ids[f"{s_arm}_shoulder_yaw_joint"]] = 0.06 * sgn
+                        self.ctrl_state[self.act_ids[f"{s_arm}_elbow_joint"]] = 1.04 - 0.22 * spd * max(0.0, -math.sin(phi) * sgn)
+                        self.ctrl_state[self.act_ids[f"{s_arm}_wrist_roll_joint"]] = -0.12 * sgn
+                        for jh, vh in self._hand_relaxed(s_arm).items():
+                            self.ctrl_state[self.act_ids[jh]] = vh
 
             self.step_tick(vx, vy, vyaw, smooth_alpha=0.38)
 
@@ -1053,8 +1360,11 @@ class G1HomeSim:
         extra_goals: Optional[Dict[str, float]] = None,
         continuous: bool = True,
         coarticulate_goals: Optional[Dict[str, float]] = None,
+        progressive_hand: Optional[Tuple[Dict[str, float], Dict[str, float], np.ndarray]] = None,
+        gaze_anticipate: bool = True,
+        quiet_stance: Optional[bool] = None,
     ) -> Tuple[bool, Optional[Dict], Optional[str], str]:
-        """在实时物理状态上生成 Catmull-Rom 连续样条 + 全局 min_jerk 速度曲线与协同配平。"""
+        """在实时物理状态上生成 Catmull-Rom 连续样条 + 全局 min_jerk 速度曲线与先看后伸/渐进指型协同。"""
         if not waypoints:
             return True, None, None, ""
         cur_p = self.d.site_xpos[self._grasp_site_id(side)].copy() if p_local is None else (
@@ -1065,14 +1375,41 @@ class G1HomeSim:
         self._tracking_motion_side = side
 
         other = "left" if side == "right" else "right"
-        dynamic_cb = self.held[other] is None and self.held_bimanual is None
+        dynamic_cb = (
+            self.held[other] is None
+            and self.held_bimanual is None
+            and self._squat_depth < 0.05
+            and self._leg_mode != "squat"
+        )
         rx0, ry0, _, ryaw0 = self.robot_pose()
+
+        def _prog_hand_for_pt(pt: np.ndarray) -> Optional[Dict[str, float]]:
+            if progressive_hand is None:
+                return None
+            h_open, h_grasp, tgt_pt = progressive_hand
+            d_obj = float(np.linalg.norm(np.asarray(pt, dtype=float) - tgt_pt))
+            if d_obj >= 0.26:
+                return h_open
+            frac = min_jerk((0.26 - d_obj) / 0.20) * 0.42
+            return blend_hand_pose(h_open, h_grasp, frac)
 
         q_seed = None
         last_ik = None
         try:
             if continuous and len(waypoints) >= 2:
                 pts = [np.asarray(w, dtype=float) for w in waypoints]
+                if gaze_anticipate and self._squat_depth < 0.05 and self._leg_mode != "squat":
+                    aim_pt = pts[-1]
+                    ang_aim = math.atan2(float(aim_pt[1]) - ry0, float(aim_pt[0]) - rx0)
+                    bearing = _wrap_pi(ang_aim - ryaw0)
+                    lead_yaw = float(np.clip(0.45 * bearing, -0.26, 0.26))
+                    lead_pitch = 0.05 if float(aim_pt[2]) < 0.85 else 0.015
+                    if abs(lead_yaw) > 0.04:
+                        self.hold_station(
+                            0.14, hold_xy=hold_xy, hold_yaw=hold_yaw,
+                            act_goals={"waist_yaw_joint": lead_yaw, "waist_pitch_joint": lead_pitch},
+                            precise=True, quiet_stance=(False if quiet_stance is False else True),
+                        )
                 # 1) 先用实时状态求解首点（避免 ARM_STAND 胯部姿态强行约束在直线插值中），平滑抬臂至首点
                 ik0 = solve_arm_ik(
                     self.m, self.d, pts[0], side=side,
@@ -1088,9 +1425,12 @@ class G1HomeSim:
                 if dynamic_cb:
                     dx, dy = float(pts[0][0]) - rx0, float(pts[0][1]) - ry0
                     g0.update(counterbalance_arm_goals(other, math.cos(ryaw0) * dx + math.sin(ryaw0) * dy, -math.sin(ryaw0) * dx + math.cos(ryaw0) * dy))
-                if coarticulate_goals:
+                ph0 = _prog_hand_for_pt(pts[0])
+                if ph0:
+                    g0.update(ph0)
+                elif coarticulate_goals:
                     g0.update(coarticulate_goals)
-                if not self.hold_station(max(0.42, float(step_dur)), hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=g0, precise=True):
+                if not self.hold_station(max(0.42, float(step_dur)), hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=g0, precise=True, quiet_stance=quiet_stance):
                     return False, ik0, "ROBOT_FALLEN", "抬臂至轨迹起点时失稳"
 
                 # 2) 再以 Catmull-Rom 连续样条 + 全局 min_jerk 平滑贯穿后续所有关键点（段间不停顿）
@@ -1126,9 +1466,12 @@ class G1HomeSim:
                         r_fwd = math.cos(ryaw0) * dx + math.sin(ryaw0) * dy
                         r_lat = -math.sin(ryaw0) * dx + math.cos(ryaw0) * dy
                         goals.update(counterbalance_arm_goals(other, r_fwd, r_lat))
-                    if coarticulate_goals:
+                    ph_k = _prog_hand_for_pt(wp)
+                    if ph_k:
+                        goals.update(ph_k)
+                    elif coarticulate_goals:
                         goals.update(coarticulate_goals)
-                    if not self.hold_station(knot_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(knot_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=quiet_stance):
                         return False, ik, "ROBOT_FALLEN", "执行机械臂连续样条轨迹时失稳"
                 return True, last_ik, None, ""
 
@@ -1153,7 +1496,7 @@ class G1HomeSim:
                     goals.update(extra_goals)
                 if idx_w == 0 and coarticulate_goals:
                     goals.update(coarticulate_goals)
-                if not self.hold_station(max(float(step_dur), 0.56 if len(waypoints) == 1 else float(step_dur)), hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True):
+                if not self.hold_station(max(float(step_dur), 0.56 if len(waypoints) == 1 else float(step_dur)), hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, quiet_stance=quiet_stance):
                     return False, ik, "ROBOT_FALLEN", "执行机械臂笛卡尔轨迹时失稳"
             return True, last_ik, None, ""
         finally:
@@ -1172,6 +1515,7 @@ class G1HomeSim:
         hold_yaw: Optional[float] = None,
         extra_goals: Optional[Dict[str, float]] = None,
         continuous: bool = True,
+        quiet_stance: Optional[bool] = None,
     ) -> Tuple[bool, Optional[Dict], Optional[str], str]:
         """在实时物理状态上生成双臂 16-DoF 连续样条轨迹并以全局 min_jerk 平滑执行。"""
         if not waypoints_rl:
@@ -1212,7 +1556,7 @@ class G1HomeSim:
                     goals = dict(ik["q_targets"])
                     if extra_goals:
                         goals.update(extra_goals)
-                    if not self.hold_station(knot_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(knot_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=quiet_stance):
                         return False, ik, "ROBOT_FALLEN", "执行双臂连续协同轨迹时失稳"
                 return True, last_ik, None, ""
 
@@ -1229,7 +1573,7 @@ class G1HomeSim:
                 goals = dict(ik["q_targets"])
                 if extra_goals:
                     goals.update(extra_goals)
-                if not self.hold_station(step_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True):
+                if not self.hold_station(step_dur, hold_xy=hold_xy, hold_yaw=hold_yaw, act_goals=goals, precise=True, quiet_stance=quiet_stance):
                     return False, ik, "ROBOT_FALLEN", "执行双臂协同轨迹时失稳"
             return True, last_ik, None, ""
         finally:
@@ -1237,16 +1581,16 @@ class G1HomeSim:
 
     def _safe_retract_to_stand(self, px: float, py: float, pyaw: float, side: str = "right"):
         if side == "both":
-            goals_w = {**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW), **HAND_OPEN, **HAND_OPEN_LEFT}
-            goals_s = {**ARM_STAND, **LEFT_ARM_STAND}
+            goals_w = {**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW), **HAND_RELAXED, **HAND_RELAXED_LEFT}
+            goals_s = {**ARM_STAND, **LEFT_ARM_STAND, **HAND_RELAXED, **HAND_RELAXED_LEFT}
         else:
             other = self.other_arm_hold_goals(side)
-            goals_w = {**other, **strip_waist(self._arm_withdraw(side)), **self._hand_open(side),
+            goals_w = {**other, **strip_waist(self._arm_withdraw(side)), **self._hand_relaxed(side),
                        "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0}
-            goals_s = {**other, **strip_waist(self._arm_stand(side)),
+            goals_s = {**other, **strip_waist(self._arm_stand(side)), **self._hand_relaxed(side),
                        "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0}
-        self.hold_station(0.35, hold_xy=(px, py), hold_yaw=pyaw, act_goals=goals_w)
-        self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, act_goals=goals_s)
+        self.hold_station(0.35, hold_xy=(px, py), hold_yaw=pyaw, act_goals=goals_w, quiet_stance=True)
+        self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, act_goals=goals_s, quiet_stance=True, idle_breathe=True)
 
     def _detach_object_weld(self, obj_name: str, side: Optional[str] = None):
         """解焊并恢复物体与手掌之间的全部物理碰撞。"""
@@ -1297,6 +1641,9 @@ class G1HomeSim:
 
         px, py, _, pyaw = self.robot_pose()
         obj_pos = self.object_pos(obj_name)
+        if rec_name == "Floor" or float(obj_pos[2]) < 0.26:
+            return self._execute_squat_pickup(obj_name, use_side, both_were_free)
+
         bottom_off = float(ometa["bottom_offset"])
         gtype = ometa.get("grasp_type", "cylindrical_side")
 
@@ -1312,21 +1659,27 @@ class G1HomeSim:
         other_goals = self.other_arm_hold_goals(use_side)
         des_z = np.array([0.0, 0.0, -1.0 if use_side == "right" else 1.0], dtype=float)
 
-        # 1. Microwave 深腔对齐；其余场景通过样条运动协同张指 (Co-articulation) 消除停顿机械感
+        # 1. Microwave 深腔对齐；其余场景通过样条运动协同渐进预成形张指 (Co-articulation) 消除停顿机械感
         in_cavity = rec_name in ("Microwave", "Fridge", "Oven")
         if rec_name == "Microwave":
-            px, py, pyaw = 1.04, 1.63, math.pi / 2.0
+            px, py, pyaw = 0.93, 1.62, math.pi / 2.0
             if not self.hold_station(
                 0.65, hold_xy=(px, py), hold_yaw=pyaw,
                 act_goals={**hand_open, **other_goals},
-                precise=True,
+                precise=True, quiet_stance=False,
             ):
                 return False, "ROBOT_FALLEN", "抓取准备张指时失稳"
+            if not self.hold_station(
+                0.35, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**hand_open, **other_goals},
+                precise=True, quiet_stance=True,
+            ):
+                return False, "ROBOT_FALLEN", "微波炉取物切入静止站姿时失稳"
 
         if rec_name == "Microwave":
-            pre_entry = grasp_pos + np.array([0.0, -0.40, 0.14], dtype=float)
-            entry_pos = grasp_pos + np.array([0.0, -0.24, 0.055], dtype=float)
-            grasp_mw = grasp_pos + np.array([0.0, 0.0, 0.025], dtype=float)
+            pre_entry = grasp_pos + np.array([0.0, -0.38, 0.08], dtype=float)
+            entry_pos = grasp_pos + np.array([0.0, -0.22, 0.045], dtype=float)
+            grasp_mw = grasp_pos + np.array([0.0, 0.0, 0.03], dtype=float)
             traj = [pre_entry, entry_pos, grasp_mw]
         elif rec_name in ("Fridge", "Oven"):
             entry_pos = grasp_pos + np.array([0.0, -0.24, 0.025], dtype=float)
@@ -1340,69 +1693,261 @@ class G1HomeSim:
             pre_grasp = grasp_pos + 0.12 * u_rob + np.array([0.0, 0.0, 0.015], dtype=float)
             traj = [pre_over, approach_high, pre_grasp, grasp_pos]
 
-        # 抓取包络阶段屏蔽 Inspire 刚性手指碰撞，防 0.25kg 物体被指尖弹飞（保留物体-台面重力及手臂-家具碰撞）
-        self._set_obj_collision(obj_name, enabled=True, ignore_hand=True)
-        ok, _, err_c, det = self._move_arm_cartesian(
-            traj, step_dur=0.32, side=use_side,
-            upright_weight=0.35, target_z_axis=des_z,
-            hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-            continuous=True, coarticulate_goals=hand_open,
-        )
-        if not ok:
-            self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            self._safe_retract_to_stand(px, py, pyaw, side=use_side)
-            return False, err_c, det
+        # 抓取接近阶段屏蔽所有未持握物体与手掌间的误碰（防扫落紧邻台面物品，保留物体重力与手臂-家具碰撞）
+        held_now = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        shield_objs = [oname for oname in self.meta["objects"] if oname not in held_now]
+        for nm in shield_objs:
+            self._set_obj_collision(nm, enabled=True, ignore_hand=True)
+        try:
+            ok, _, err_c, det = self._move_arm_cartesian(
+                traj, step_dur=0.32, side=use_side,
+                upright_weight=0.35, target_z_axis=des_z,
+                hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                continuous=True, coarticulate_goals=hand_open,
+                progressive_hand=(hand_open, hand_grasp, grasp_pos),
+                quiet_stance=(True if rec_name == "Microwave" else None),
+            )
+            if not ok:
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, err_c, det
 
-        # 2. 真实物理距离核验：按物体当前实时位姿核对，手掌未真实接近物体则拒绝
-        live_pos = self.object_pos(obj_name).copy()
-        if bottom_off < 0.02:
-            live_pos[2] += 0.09
-        dist_real = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - live_pos))
-        if dist_real > 0.155:
-            self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            self._safe_retract_to_stand(px, py, pyaw, side=use_side)
-            return False, "OUT_OF_REACH", f"物理手臂受阻未到达 {obj_name} (dist={dist_real:.3f}m > 0.155m)"
+            # 2. 真实物理距离核验：按物体当前实时位姿核对，手掌未真实接近物体则拒绝
+            live_pos = self.object_pos(obj_name).copy()
+            if bottom_off < 0.02:
+                live_pos[2] += 0.09
+            dist_real = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - live_pos))
+            if dist_real > 0.155:
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, "OUT_OF_REACH", f"物理手臂受阻未到达 {obj_name} (dist={dist_real:.3f}m > 0.155m)"
 
-        # 3. 按物体类别五指包络并激活 <weld> (零瞬移)
-        if not self.hold_station(0.42, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_grasp}, precise=True):
-            self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            self._safe_retract_to_stand(px, py, pyaw, side=use_side)
-            return False, "ROBOT_FALLEN", "五指合拢时失稳"
+            # 3. 按物体类别五指包络并激活 <weld> (零瞬移)
+            if not self.hold_station(0.42, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_grasp}, precise=True, quiet_stance=True):
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, "ROBOT_FALLEN", "五指合拢时失稳"
 
-        self._attach_object_weld(obj_name, side=use_side)
-        p_rel, q_rel = self.held_rel_pose[use_side]
+            self._attach_object_weld(obj_name, side=use_side)
+            p_rel, q_rel = self.held_rel_pose[use_side]
 
-        # 4. 逆序高位安全撤出后再收至 ARM_CARRY_HIGH / LEFT_ARM_CARRY_HIGH
-        ret_xy = (1.08, 1.45) if rec_name == "Microwave" else (px, py)
-        if in_cavity:
-            pull_out = [
-                grasp_pos + np.array([0.0, -0.14, 0.02], dtype=float),
-                grasp_pos + np.array([0.0, -0.25, 0.04], dtype=float),
+            # 4. 逆序高位安全撤出后再收至 ARM_CARRY_HIGH / LEFT_ARM_CARRY_HIGH
+            pull_xy = (1.08, 1.45) if rec_name == "Microwave" else (px, py)
+            carry_xy = (1.08, 1.45) if rec_name == "Microwave" else ((2.28, 1.38) if rec_name == "Fridge" else (px, py))
+            if in_cavity:
+                pull_out = [
+                    grasp_pos + np.array([0.0, -0.14, 0.02], dtype=float),
+                    grasp_pos + np.array([0.0, -0.25, 0.04], dtype=float),
+                ]
+            else:
+                pull_out = [grasp_pos + np.array([0.0, 0.0, 0.16], dtype=float)]
+            ok, _, err_c, det = self._move_arm_cartesian(
+                pull_out, step_dur=0.30, side=use_side,
+                p_local=p_rel, q_local=q_rel, upright_weight=0.35,
+                hold_xy=pull_xy, hold_yaw=pyaw, extra_goals=other_goals,
+                gaze_anticipate=False,
+                quiet_stance=(True if rec_name == "Microwave" else None),
+            )
+            if not ok:
+                self._detach_object_weld(obj_name, side=use_side)
+                self._safe_retract_to_stand(pull_xy[0], pull_xy[1], pyaw, side=use_side)
+                return False, err_c, det
+
+            wp_carry = -0.06 if (self.held["right"] is not None and self.held["left"] is not None) else 0.0
+            carry_goals = {**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": wp_carry}
+            carry_dur = 0.65 if rec_name == "Fridge" else (0.55 if rec_name == "Microwave" else 0.48)
+            if not self.hold_station(
+                carry_dur,
+                hold_xy=carry_xy, hold_yaw=pyaw,
+                act_goals=carry_goals,
+                precise=True, quiet_stance=(rec_name not in ("Microwave", "Fridge")),
+            ):
+                self._detach_object_weld(obj_name, side=use_side)
+                self._safe_retract_to_stand(carry_xy[0], carry_xy[1], pyaw, side=use_side)
+                return False, "ROBOT_FALLEN", "收回高位携带姿态时失稳"
+            if rec_name == "Fridge":
+                self.hold_station(0.22, hold_xy=carry_xy, hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
+            return True, None, ""
+        finally:
+            for nm in shield_objs:
+                if not self.is_holding(nm):
+                    self._set_obj_collision(nm, enabled=True, ignore_hand=False)
+
+    def _execute_squat_pickup(self, obj_name: str, use_side: str, both_were_free: bool) -> Tuple[bool, Optional[str], str]:
+        """双足质心平衡深蹲拾取地面物体（squat -> reach & 5-finger grasp -> lift & stand up）。"""
+        ometa = self.meta["objects"][obj_name]
+        bottom_off = float(ometa["bottom_offset"])
+        gtype = ometa.get("grasp_type", "cylindrical_side")
+
+        px, py, _, pyaw = self.robot_pose()
+        obj_pos = self.object_pos(obj_name).copy()
+        ego = self.egocentric_point_info(obj_pos)
+        dx_fwd, dy_left = float(ego["dx_fwd_m"]), float(ego["dy_left_m"])
+        dy_tgt = 0.11 if use_side == "left" else -0.11
+        if dx_fwd < 0.18 or dx_fwd > 0.42 or abs(dy_left - dy_tgt) > 0.20:
+            from sim.nav_planner import compute_dock_pose
+            ax, ay, ayaw = compute_dock_pose(
+                self.meta, obj_name,
+                live_obj_pos=obj_pos, live_obj_receptacle="Floor",
+                robot_xy=(px, py), hand=use_side,
+            )
+            if abs(_wrap_pi(ayaw - pyaw)) > 0.65 or math.hypot(ax - px, ay - py) > 0.22:
+                ok_w, err_w, det_w = self.walk_to_pose((ax, ay), ayaw, [(ax, ay)], timeout_s=10.0)
+                if not ok_w:
+                    return False, err_w or "ROBOT_FALLEN", det_w or "深蹲拾取前对齐地面物体站位时失稳"
+            else:
+                if not self.hold_station(0.75, hold_xy=(ax, ay), hold_yaw=ayaw, precise=True, quiet_stance=False):
+                    return False, "ROBOT_FALLEN", "深蹲拾取前对齐地面物体站位时失稳"
+
+        px, py, _, pyaw = self.robot_pose()
+        obj_pos = self.object_pos(obj_name).copy()
+        grasp_pos = obj_pos.copy()
+        grasp_pos[2] = max(0.055, float(obj_pos[2]) + (0.04 if bottom_off < 0.02 else 0.02))
+
+        self._record_hand_choice(use_side, grasp_pos, both_were_free=both_were_free)
+        self.last_used_hand = use_side
+
+        hand_open = self._hand_open(use_side)
+        hand_grasp = grasp_hand_pose(gtype, use_side)
+        other_goals = self.other_arm_hold_goals(use_side)
+        other_side = "left" if use_side == "right" else "right"
+        squat_other_goals = dict(other_goals)
+        squat_other_goals[f"{other_side}_shoulder_pitch_joint"] = 0.12
+        squat_other_goals[f"{other_side}_shoulder_roll_joint"] = -0.22 if other_side == "right" else 0.22
+        squat_other_goals[f"{other_side}_elbow_joint"] = 1.18
+
+        held_now = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        shield_objs = [oname for oname in self.meta["objects"] if oname not in held_now]
+        for nm in shield_objs:
+            self._set_obj_collision(nm, enabled=True, ignore_hand=True)
+
+        try:
+            # 1. 双足质心平衡下蹲，同时拾取臂抬至高位外侧避让膝盖 (ARM_HIGH_READY / LEFT_ARM_HIGH_READY)
+            hi_squat = ARM_HIGH_READY if use_side == "right" else LEFT_ARM_HIGH_READY
+            if not self._squat_to(
+                1.0,
+                target_pitch=0.38,
+                duration=1.15,
+                act_goals={
+                    **squat_other_goals,
+                    **strip_waist(hi_squat),
+                    **hand_open,
+                    "waist_pitch_joint": 0.42,
+                    "waist_yaw_joint": 0.0,
+                    "waist_roll_joint": 0.0,
+                },
+            ):
+                self._squat_to(0.0, target_pitch=0.0, duration=0.95)
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, "ROBOT_FALLEN", "深蹲下探准备时失稳"
+
+            live_pos = self.object_pos(obj_name).copy()
+            grasp_pos = live_pos.copy()
+            grasp_pos[2] = max(0.055, float(live_pos[2]) + (0.04 if bottom_off < 0.02 else 0.02))
+            vec_rob = np.array([px - float(grasp_pos[0]), py - float(grasp_pos[1]), 0.0], dtype=float)
+            nv = float(np.linalg.norm(vec_rob[:2]))
+            u_rob = vec_rob / nv if nv > 1e-4 else np.array([-math.cos(pyaw), -math.sin(pyaw), 0.0], dtype=float)
+            u_side_out = np.array([math.sin(pyaw), -math.cos(pyaw), 0.0], dtype=float) * (1.0 if use_side == "right" else -1.0)
+
+            traj = [
+                grasp_pos + 0.12 * u_rob + 0.14 * u_side_out + np.array([0.0, 0.0, 0.24], dtype=float),
+                grasp_pos + 0.05 * u_rob + 0.06 * u_side_out + np.array([0.0, 0.0, 0.11], dtype=float),
+                grasp_pos,
             ]
-        else:
-            pull_out = [grasp_pos + np.array([0.0, 0.0, 0.16], dtype=float)]
-        ok, _, err_c, det = self._move_arm_cartesian(
-            pull_out, step_dur=0.30, side=use_side,
-            p_local=p_rel, q_local=q_rel, upright_weight=0.35,
-            hold_xy=ret_xy, hold_yaw=pyaw, extra_goals=other_goals,
-        )
-        if not ok:
-            self._detach_object_weld(obj_name, side=use_side)
-            self._safe_retract_to_stand(ret_xy[0], ret_xy[1], pyaw, side=use_side)
-            return False, err_c, det
+            ok, _, err_c, det = self._move_arm_cartesian(
+                traj,
+                step_dur=0.30,
+                side=use_side,
+                upright_weight=0.0,
+                hold_xy=(px, py),
+                hold_yaw=pyaw,
+                extra_goals=squat_other_goals,
+                continuous=True,
+                progressive_hand=(hand_open, hand_grasp, grasp_pos),
+                gaze_anticipate=False,
+            )
+            if not ok:
+                self._squat_to(0.0, target_pitch=0.0, duration=1.05, act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+                return False, err_c, det
 
-        wp_carry = -0.06 if (self.held["right"] is not None and self.held["left"] is not None) else 0.0
-        carry_goals = {**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": wp_carry}
-        if not self.hold_station(
-            0.55 if rec_name == "Microwave" else 0.50,
-            hold_xy=ret_xy, hold_yaw=pyaw,
-            act_goals=carry_goals,
-            precise=True,
-        ):
-            self._detach_object_weld(obj_name, side=use_side)
-            self._safe_retract_to_stand(ret_xy[0], ret_xy[1], pyaw, side=use_side)
-            return False, "ROBOT_FALLEN", "收回高位携带姿态时失稳"
-        return True, None, ""
+            live_pos = self.object_pos(obj_name).copy()
+            live_tgt = live_pos.copy()
+            live_tgt[2] = max(0.055, float(live_pos[2]) + (0.04 if bottom_off < 0.02 else 0.02))
+            dist_real = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - live_tgt))
+            if dist_real > 0.165:
+                self._squat_to(0.0, target_pitch=0.0, duration=1.05, act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+                return False, "OUT_OF_REACH", f"深蹲后手臂仍未触及地面物体 {obj_name} (dist={dist_real:.3f}m > 0.165m)"
+
+            # 2. 五指包络抓牢并激活 <weld>
+            if not self.hold_station(0.38, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**squat_other_goals, **hand_grasp}, precise=True):
+                self._squat_to(0.0, target_pitch=0.0, duration=1.05, act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+                return False, "ROBOT_FALLEN", "蹲姿五指合拢握持时失稳"
+
+            self._attach_object_weld(obj_name, side=use_side)
+            p_rel, q_rel = self.held_rel_pose[use_side]
+
+            # 3. 轻抬离地并绕开膝盖外侧，伴随双腿平稳蹬直起身至胸前携带位
+            self._move_arm_cartesian(
+                [grasp_pos + 0.09 * u_rob + 0.05 * u_side_out + np.array([0.0, 0.0, 0.12], dtype=float)],
+                step_dur=0.26,
+                side=use_side,
+                p_local=p_rel,
+                q_local=q_rel,
+                upright_weight=0.20,
+                hold_xy=(px, py),
+                hold_yaw=pyaw,
+                extra_goals=squat_other_goals,
+                gaze_anticipate=False,
+            )
+            wp_carry = -0.06 if (self.held["right"] is not None and self.held["left"] is not None) else 0.0
+            carry_goals = {
+                **strip_waist(self._arm_carry(use_side)),
+                **other_goals,
+                **hand_grasp,
+                "waist_yaw_joint": 0.0,
+                "waist_roll_joint": 0.0,
+                "waist_pitch_joint": wp_carry,
+            }
+            if not self._squat_to(0.0, target_pitch=0.0, duration=1.20, act_goals=carry_goals):
+                self._detach_object_weld(obj_name, side=use_side)
+                self._squat_to(0.0, target_pitch=0.0, duration=0.80)
+                return False, "ROBOT_FALLEN", "拾起地面物体站起时失稳"
+
+            # 4. 站稳后在 0.42s 内通过五指微调将侧倒拾起的物体平滑扶正（零瞬间跳变，确保后续台面直立轻放 IK 满行程可达）
+            weld_key = "weld_R" if use_side == "right" else "weld_L"
+            eq_id = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, ometa[weld_key])
+            if eq_id >= 0 and self.d.eq_active[eq_id]:
+                hbid = self._hand_body_id(use_side)
+                _, _, _, pyaw_now = self.robot_pose()
+                q_obj_des = np.array([math.cos(0.5 * pyaw_now), 0.0, 0.0, math.sin(0.5 * pyaw_now)], dtype=float)
+                q_h_neg = np.zeros(4, dtype=float)
+                q_rel_tgt = np.zeros(4, dtype=float)
+                mujoco.mju_negQuat(q_h_neg, self.d.xquat[hbid])
+                mujoco.mju_mulQuat(q_rel_tgt, q_h_neg, q_obj_des)
+                p_rel_0 = np.array(self.m.eq_data[eq_id, 3:6], dtype=float)
+                q_rel_0 = np.array(self.m.eq_data[eq_id, 6:10], dtype=float)
+                if float(np.dot(q_rel_0, q_rel_tgt)) < 0.0:
+                    q_rel_tgt = -q_rel_tgt
+                p_rel_tgt = self._hand_anchor_local(use_side).copy()
+                n_right = max(1, int(round(0.42 / float(self.dec * self.dt))))
+                for kr in range(1, n_right + 1):
+                    u_r = min_jerk(kr / float(n_right))
+                    p_cur = (1.0 - u_r) * p_rel_0 + u_r * p_rel_tgt
+                    q_cur = (1.0 - u_r) * q_rel_0 + u_r * q_rel_tgt
+                    qn = float(np.linalg.norm(q_cur))
+                    if qn > 1e-8:
+                        q_cur = q_cur / qn
+                    self.m.eq_data[eq_id, 3:6] = p_cur
+                    self.m.eq_data[eq_id, 6:10] = q_cur
+                    self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.35)
+                    if not self.is_stable():
+                        self._detach_object_weld(obj_name, side=use_side)
+                        return False, "ROBOT_FALLEN", "站起扶正地面物体时失稳"
+                self.held_rel_pose[use_side] = (p_rel_tgt.copy(), q_rel_tgt.copy())
+
+            self._squat_pickup_count += 1
+            return True, None, ""
+        finally:
+            for nm in shield_objs:
+                if not self.is_holding(nm):
+                    self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
     def _safe_forward_step(
         self,
@@ -1444,6 +1989,7 @@ class G1HomeSim:
 
         px, py, _, pyaw = self.robot_pose()
         host_rec = self.infer_object_receptacle(obj_name)
+        is_floor = (host_rec == "Floor") or (float(obj_pos[2]) < 0.26)
         if host_rec in self.meta["receptacles"]:
             rec_yaw = float(self.meta["receptacles"][host_rec]["dock_pose"][2])
             if abs(_wrap_pi(rec_yaw - pyaw)) < 0.65:
@@ -1453,35 +1999,51 @@ class G1HomeSim:
         u_rob = -u_fwd
 
         fwd_dist = float(np.dot(obj_pos[:2] - np.array([px, py]), u_fwd[:2]))
-        step_f = self._safe_forward_step(
-            px, py, pyaw,
-            desired_step=fwd_dist - 0.52,
-            host_rec=host_rec,
-            max_step=0.14,
-            min_margin=0.19,
-        )
-        lat_err = float(np.dot(obj_pos[:2] - np.array([px, py]), u_right[:2]))
-        step_r = float(np.clip(lat_err, -0.15, 0.15))
-        rx = px + step_f * u_fwd[0] + step_r * u_right[0]
-        ry = py + step_f * u_fwd[1] + step_r * u_right[1]
+        if is_floor:
+            step_f = 0.0
+            rx, ry = px, py
+            if not self._squat_to(
+                0.92,
+                target_pitch=0.34,
+                duration=1.10,
+                act_goals={**HAND_OPEN, **HAND_OPEN_LEFT, "waist_pitch_joint": 0.40, "waist_yaw_joint": 0.0},
+            ):
+                self._squat_to(0.0, target_pitch=0.0, duration=0.90)
+                return False, "ROBOT_FALLEN", "双手深蹲拾取准备时失稳"
+            p_c = self.object_pos(obj_name) + np.array([0.0, 0.0, max(0.04, dz)], dtype=float)
+            gR = p_c + hw * u_right
+            gL = p_c - hw * u_right
+        else:
+            step_f = self._safe_forward_step(
+                px, py, pyaw,
+                desired_step=fwd_dist - 0.52,
+                host_rec=host_rec,
+                max_step=0.14,
+                min_margin=0.19,
+            )
+            lat_err = float(np.dot(obj_pos[:2] - np.array([px, py]), u_right[:2]))
+            step_r = float(np.clip(lat_err, -0.15, 0.15))
+            rx = px + step_f * u_fwd[0] + step_r * u_right[0]
+            ry = py + step_f * u_fwd[1] + step_r * u_right[1]
 
-        p_c = obj_pos + np.array([0.0, 0.0, dz], dtype=float)
-        gR = p_c + hw * u_right
-        gL = p_c - hw * u_right
+            p_c = obj_pos + np.array([0.0, 0.0, dz], dtype=float)
+            gR = p_c + hw * u_right
+            gL = p_c - hw * u_right
 
-        lift_dur = 0.55 if (abs(step_f) > 0.04 or abs(step_r) > 0.04) else 0.35
-        if not self.hold_station(
-            lift_dur, hold_xy=(rx, ry), hold_yaw=pyaw,
-            act_goals={**ARM_SIDE_LIFT, **strip_waist(LEFT_ARM_SIDE_LIFT), **HAND_OPEN, **HAND_OPEN_LEFT},
-            precise=True,
-        ):
-            return False, "ROBOT_FALLEN", "双手侧举准备时失稳"
-        if not self.hold_station(
-            0.35, hold_xy=(rx, ry), hold_yaw=pyaw,
-            act_goals={**ARM_HIGH_READY, **strip_waist(LEFT_ARM_HIGH_READY)},
-            precise=True,
-        ):
-            return False, "ROBOT_FALLEN", "双手高位越台预备时失稳"
+            need_step = (abs(step_f) > 0.025 or abs(step_r) > 0.025)
+            lift_dur = 0.55 if (abs(step_f) > 0.04 or abs(step_r) > 0.04) else 0.35
+            if not self.hold_station(
+                lift_dur, hold_xy=(rx, ry), hold_yaw=pyaw,
+                act_goals={**ARM_SIDE_LIFT, **strip_waist(LEFT_ARM_SIDE_LIFT), **HAND_OPEN, **HAND_OPEN_LEFT},
+                precise=True, quiet_stance=(not need_step),
+            ):
+                return False, "ROBOT_FALLEN", "双手侧举准备时失稳"
+            if not self.hold_station(
+                0.35, hold_xy=(rx, ry), hold_yaw=pyaw,
+                act_goals={**ARM_HIGH_READY, **strip_waist(LEFT_ARM_HIGH_READY)},
+                precise=True, quiet_stance=True,
+            ):
+                return False, "ROBOT_FALLEN", "双手高位越台预备时失稳"
 
         traj_rl = [
             (gR + 0.06 * u_rob + np.array([0.0, 0.0, 0.08]), gL + 0.06 * u_rob + np.array([0.0, 0.0, 0.08])),
@@ -1496,20 +2058,26 @@ class G1HomeSim:
         )
         if not ok:
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+            if is_floor:
+                self._squat_to(0.0, target_pitch=0.0, duration=0.95)
             self._safe_retract_to_stand(px, py, pyaw, side="both")
             return False, err_c, det
 
-        live_c = self.object_pos(obj_name) + np.array([0.0, 0.0, dz], dtype=float)
+        live_c = self.object_pos(obj_name) + np.array([0.0, 0.0, max(0.04, dz) if is_floor else dz], dtype=float)
         dR = float(np.linalg.norm(self.d.site_xpos[self.r_grasp_sid] - (live_c + hw * u_right)))
         dL = float(np.linalg.norm(self.d.site_xpos[self.l_grasp_sid] - (live_c - hw * u_right)))
         if dR > 0.175 or dL > 0.175:
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+            if is_floor:
+                self._squat_to(0.0, target_pitch=0.0, duration=0.95)
             self._safe_retract_to_stand(px, py, pyaw, side="both")
             return False, "OUT_OF_REACH", f"双手未能同时触及 {obj_name} 两侧把手 (dR={dR:.3f}m, dL={dL:.3f}m)"
 
         bi_grasp = {**grasp_hand_pose("bimanual_handles", "right"), **grasp_hand_pose("bimanual_handles", "left")}
         if not self.hold_station(0.42, hold_xy=(rx, ry), hold_yaw=pyaw, act_goals=bi_grasp, precise=True):
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+            if is_floor:
+                self._squat_to(0.0, target_pitch=0.0, duration=0.95)
             self._safe_retract_to_stand(px, py, pyaw, side="both")
             return False, "ROBOT_FALLEN", "双手同步包络握持时失稳"
 
@@ -1585,7 +2153,16 @@ class G1HomeSim:
             return False, err_c, det
 
         self.bimanual_carry_goals = dict(BI_CARRY_HIGH)
-        if not self.hold_station(0.50, hold_xy=(px, py), hold_yaw=pyaw, act_goals=BI_CARRY_HIGH, precise=True):
+        if is_floor:
+            if not self._squat_to(0.0, target_pitch=0.0, duration=1.10, act_goals=BI_CARRY_HIGH):
+                for pname, _, _ in self.tray_passengers:
+                    self._set_obj_collision(pname, enabled=True, ignore_hand=False)
+                self.tray_passengers = []
+                self._detach_object_weld(obj_name, side="both")
+                self._squat_to(0.0, target_pitch=0.0, duration=0.80)
+                return False, "ROBOT_FALLEN", "双手蹲起恢复端持时失稳"
+            self._squat_pickup_count += 1
+        elif not self.hold_station(0.50, hold_xy=(px, py), hold_yaw=pyaw, act_goals=BI_CARRY_HIGH, precise=True, quiet_stance=True):
             for pname, _, _ in self.tray_passengers:
                 self._set_obj_collision(pname, enabled=True, ignore_hand=False)
             self.tray_passengers = []
@@ -1647,14 +2224,14 @@ class G1HomeSim:
                 if step_f > 0.015:
                     px += step_f * float(u_fwd_xy[0])
                     py += step_f * float(u_fwd_xy[1])
-                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True):
+                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=False):
                         return False, "ROBOT_FALLEN", "靠近托盘前移时失稳"
             elif fwd_dist < 0.48:
                 step_f = max(-0.08, fwd_dist - 0.52)
                 if step_f < -0.015:
                     px += step_f * float(u_fwd_xy[0])
                     py += step_f * float(u_fwd_xy[1])
-                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True):
+                    if not self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=False):
                         return False, "ROBOT_FALLEN", "调整托盘站位后退时失稳"
 
         in_cavity = rec_name in ("Microwave", "Fridge", "Oven")
@@ -1693,11 +2270,8 @@ class G1HomeSim:
             retract_wp = [place_pos + 0.15 * u_rob + np.array([0.0, 0.0, 0.07], dtype=float)]
             upright_w = 0.55
 
-        tray_shield_objs = (
-            ["Tray"] + [n for n in self.objects_on_tray() if n != obj_name]
-            if rec_name == "Tray"
-            else []
-        )
+        held_now = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        tray_shield_objs = [oname for oname in self.meta["objects"] if oname not in held_now]
         for nm in tray_shield_objs:
             self._set_obj_collision(nm, enabled=True, ignore_hand=True)
 
@@ -1712,11 +2286,12 @@ class G1HomeSim:
                 self.hold_station(
                     0.40, hold_xy=(px, py), hold_yaw=pyaw,
                     act_goals={**strip_waist(self._arm_carry(use_side)), **other_goals, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
+                    quiet_stance=True,
                 )
                 return False, err_c, det
 
             # 释放前短暂停稳消除横向残余惯性，再核验离地净空 (>= 6mm)
-            self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, precise=True)
+            self.hold_station(0.20, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=True)
             obj_bid = self.m.body(ometa["body"]).id
             cur_p = self.d.xpos[obj_bid].copy()
             clr = float(cur_p[2] - bottom_off - surface_z)
@@ -1728,9 +2303,12 @@ class G1HomeSim:
                     [fix_pos], step_dur=0.28, side=use_side,
                     p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
                     hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                    gaze_anticipate=False,
                 )
 
-            # 3. 彻底零瞬移释放：严禁写 d.qpos，仅解焊并清零残余约束数值速度，完全靠重力自然落地
+            # 3. 彻底零瞬移解焊并渐进柔顺张指，靠重力自然落地
+            hand_grasp = grasp_hand_pose(ometa.get("grasp_type", "cylindrical_side"), use_side)
+            hand_mid = blend_hand_pose(hand_grasp, hand_open, 0.55)
             weld_key = "weld_R" if use_side == "right" else "weld_L"
             eq_id = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, ometa[weld_key])
             j = self.m.joint(ometa["joint"])
@@ -1745,33 +2323,40 @@ class G1HomeSim:
             self.held_rel_pose[use_side] = None
             self._sync_hud()
 
-            if not self.hold_station(0.45, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_open}, precise=True):
+            if not self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_mid}, precise=True, quiet_stance=True):
+                self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
+                return False, "ROBOT_FALLEN", "渐进松手时失稳"
+            if not self.hold_station(0.24, hold_xy=(px, py), hold_yaw=pyaw, act_goals={**other_goals, **hand_open}, precise=True, quiet_stance=True):
                 self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
                 return False, "ROBOT_FALLEN", "松手张指时失稳"
 
-            # 4. 安全撤回并折叠离台，恢复默认姿态后再恢复手-物全碰撞（保留对侧已持物体）
+            # 4. 安全撤回并折叠离台，恢复自然放松站姿后再恢复手-物全碰撞
             self._move_arm_cartesian(
                 retract_wp, step_dur=0.35, side=use_side,
                 hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                gaze_anticipate=False,
             )
             if not self.hold_station(
                 0.35, hold_xy=(px, py), hold_yaw=pyaw,
-                act_goals={**other_goals, **strip_waist(self._arm_withdraw(use_side)), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
+                act_goals={**other_goals, **strip_waist(self._arm_withdraw(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0},
+                quiet_stance=True,
             ):
                 self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
                 return False, "ROBOT_FALLEN", "撤臂离台折叠时失稳"
             if not self.hold_station(
-                0.40, hold_xy=(px, py), hold_yaw=pyaw,
-                act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+                0.38, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+                quiet_stance=True, idle_breathe=True,
             ):
                 self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
                 return False, "ROBOT_FALLEN", "收回默认站姿时失稳"
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            self.hold_station(0.25, hold_xy=(px, py), hold_yaw=pyaw)
+            self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
             return True, None, ""
         finally:
             for nm in tray_shield_objs:
-                self._set_obj_collision(nm, enabled=True, ignore_hand=False)
+                if not self.is_holding(nm):
+                    self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
     def execute_transfer_hand(self, from_side: str, to_side: str) -> Tuple[bool, Optional[str], str]:
         """身前双手空中交接：利用 16-DoF 共享腰部耦合 IK 在胸前安全区从一只手物理换握至另一只手。"""
@@ -1785,6 +2370,8 @@ class G1HomeSim:
         if self.held.get(to_side) is not None:
             return False, "HANDS_BUSY", f"目标手 {to_side} 已持有 '{self.held[to_side]}'"
 
+        if not self.exit_stance_to_rl():
+            return False, "ROBOT_FALLEN", "交接前切换步态时失稳"
         for _ in range(30):
             if not self.is_stable():
                 return False, "ROBOT_FALLEN", "交接退离台面时失稳"
@@ -1893,13 +2480,14 @@ class G1HomeSim:
         if not self.hold_station(0.30, hold_xy=(px, py), hold_yaw=pyaw, act_goals=self._hand_open(from_side), precise=True):
             return False, "ROBOT_FALLEN", "交接原手松开时失稳"
 
-        # 4. 接物手升至高位携带姿，原手平滑收回默认站姿
+        # 4. 接物手升至高位携带姿，原手平滑收回自然放松站姿
         final_goals = {
             **strip_waist(self._arm_carry(to_side)),
             **strip_waist(self._arm_stand(from_side)),
+            **self._hand_relaxed(from_side),
             "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0,
         }
-        if not self.hold_station(0.50, hold_xy=(px, py), hold_yaw=pyaw, act_goals=final_goals, precise=True):
+        if not self.hold_station(0.50, hold_xy=(px, py), hold_yaw=pyaw, act_goals=final_goals, precise=True, quiet_stance=True, idle_breathe=True):
             return False, "ROBOT_FALLEN", "交接完成收臂时失稳"
         return True, None, ""
 
@@ -1934,14 +2522,30 @@ class G1HomeSim:
         u_right = np.array([math.sin(pyaw), -math.cos(pyaw), 0.0], dtype=float)
         u_rob = -u_fwd
 
-        # 保持躯干距放置中心约 0.48m，在安全边沿内协调前后与横向对正后再下放
+        # 若停靠刹车惯性导致躯干距放置中心过近 (<0.39m)，先纯退步拉开至 >=0.48m 安全作业距，防止双臂托盘回缩卡死
         fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
+        if fwd_dist < 0.39:
+            if not self.exit_stance_to_rl():
+                return False, "ROBOT_FALLEN", "双手放置前退步切回步态时失稳"
+            for _ in range(45):
+                if not self.is_stable():
+                    return False, "ROBOT_FALLEN", "双手放置前退步拉开距离时失稳"
+                self.step_tick(-0.30, 0.0, 0.0, smooth_alpha=0.55)
+                px, py, _, _ = self.robot_pose()
+                fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
+                if fwd_dist >= 0.48:
+                    break
+            px, py, _, _ = self.robot_pose()
+            fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
+
+        is_tray = bool(ometa.get("is_tray", False))
+        # 保持躯干距放置中心约 0.48m，在安全边沿内协调前后与横向对正后再下放
         step_f = self._safe_forward_step(
             px, py, pyaw,
             desired_step=fwd_dist - 0.48,
             host_rec=rec_name,
             max_step=0.16,
-            min_margin=0.22,
+            min_margin=0.22 if is_tray else 0.25,
         )
         lat_err = float(np.dot(place_center[:2] - np.array([px, py]), u_right[:2]))
         step_r = float(np.clip(lat_err, -0.15, 0.15))
@@ -1950,7 +2554,7 @@ class G1HomeSim:
         if abs(step_f) > 0.02 or abs(step_r) > 0.02:
             if not self.hold_station(
                 0.65, hold_xy=(rx, ry), hold_yaw=pyaw,
-                act_goals={"waist_pitch_joint": 0.0}, precise=True,
+                act_goals={"waist_pitch_joint": 0.0 if is_tray else -0.12}, precise=True, quiet_stance=False,
             ):
                 if self.bimanual_carry_goals:
                     self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, act_goals=self.bimanual_carry_goals)
@@ -1961,30 +2565,35 @@ class G1HomeSim:
             l_pt = c_pt + np.array([0.0, 0.0, dz], dtype=float) - hw * u_right
             return c_pt, l_pt
 
-        traj_rl = [_pair(0.16), _pair(0.06), _pair(0.018)]
+        uw_bi = 0.40 if ometa.get("is_tray") else 0.45
+        traj_rl = [_pair(0.16), _pair(0.06), _pair(0.016)]
+        if not self.enter_quiet_stance():
+            if self.bimanual_carry_goals:
+                self.hold_station(0.40, hold_xy=(px, py), hold_yaw=pyaw, act_goals=self.bimanual_carry_goals, quiet_stance=True)
+            return False, "ROBOT_FALLEN", "双手放置切入静止站姿时失稳"
         ok, _, err_c, det = self._move_bimanual_cartesian(
             traj_rl, step_dur=0.45,
-            p_local_R=p_rel_R, q_local_R=q_rel_R, upright_weight=0.45,
+            p_local_R=p_rel_R, q_local_R=q_rel_R, upright_weight=uw_bi,
             target_z_R=np.array([0.0, 0.0, 1.0]), target_z_L=np.array([0.0, 0.0, 1.0]),
-            hold_xy=(rx, ry), hold_yaw=pyaw,
+            hold_xy=(rx, ry), hold_yaw=pyaw, quiet_stance=True,
         )
         if not ok:
             if self.bimanual_carry_goals:
                 self.hold_station(0.40, hold_xy=(rx, ry), hold_yaw=pyaw, act_goals=self.bimanual_carry_goals)
             return False, err_c, det
 
-        self.hold_station(0.22, hold_xy=(rx, ry), hold_yaw=pyaw, precise=True)
+        self.hold_station(0.20, hold_xy=(rx, ry), hold_yaw=pyaw, precise=True, quiet_stance=True)
         obj_bid = self.m.body(ometa["body"]).id
         cur_p = self.d.xpos[obj_bid].copy()
         clr = float(cur_p[2] - bottom_off - surface_z)
-        if clr < 0.006:
+        if clr < 0.006 or clr > 0.040:
             fix_c = np.array([cur_p[0], cur_p[1], surface_z + bottom_off + 0.018], dtype=float)
             fix_l = fix_c + np.array([0.0, 0.0, dz], dtype=float) - hw * u_right
             self._move_bimanual_cartesian(
-                [(fix_c, fix_l)], step_dur=0.28,
-                p_local_R=p_rel_R, q_local_R=q_rel_R, upright_weight=0.45,
+                [(fix_c, fix_l)], step_dur=0.32,
+                p_local_R=p_rel_R, q_local_R=q_rel_R, upright_weight=0.25,
                 target_z_R=np.array([0.0, 0.0, 1.0]), target_z_L=np.array([0.0, 0.0, 1.0]),
-                hold_xy=(rx, ry), hold_yaw=pyaw,
+                hold_xy=(rx, ry), hold_yaw=pyaw, quiet_stance=True,
             )
 
         # 彻底零瞬移解开双侧约束，靠重力自然落台（若有 Tray 乘客一并恢复物理重力沉降）
@@ -2016,7 +2625,7 @@ class G1HomeSim:
         self.held_rel_pose = {"right": None, "left": None}
         self._sync_hud()
 
-        if not self.hold_station(0.45, hold_xy=(rx, ry), hold_yaw=pyaw, act_goals={**HAND_OPEN, **HAND_OPEN_LEFT}, precise=True):
+        if not self.hold_station(0.45, hold_xy=(rx, ry), hold_yaw=pyaw, act_goals={**HAND_OPEN, **HAND_OPEN_LEFT}, precise=True, quiet_stance=True):
             _restore_released_collisions()
             return False, "ROBOT_FALLEN", "双手松开大件时失稳"
 
@@ -2027,35 +2636,54 @@ class G1HomeSim:
         out_l = live_c - (hw + 0.13) * u_right + np.array([0.0, 0.0, retract_dz], dtype=float)
         self._move_bimanual_cartesian(
             [(out_r, out_l)], step_dur=0.32,
-            upright_weight=0.0, hold_xy=(rx, ry), hold_yaw=pyaw,
+            upright_weight=0.0, hold_xy=(rx, ry), hold_yaw=pyaw, quiet_stance=True,
         )
-        for _ in range(32):
+        if not self.exit_stance_to_rl():
+            _restore_released_collisions()
+            return False, "ROBOT_FALLEN", "双手放稳后切回步态时失稳"
+        rec_aabb = (
+            self.meta["receptacles"][rec_name]["aabb"]
+            if (rec_name and rec_name in self.meta["receptacles"])
+            else None
+        )
+        for k_bk in range(75):
             if not self.is_stable():
                 _restore_released_collisions()
                 return False, "ROBOT_FALLEN", "双手放稳后退离台面时失稳"
-            self.step_tick(-0.28, 0.0, 0.0, smooth_alpha=0.55)
+            cur_x, cur_y, _, _ = self.robot_pose()
+            bk_dist = float((rx - cur_x) * u_fwd[0] + (ry - cur_y) * u_fwd[1])
+            clear_rec = True
+            if rec_aabb is not None:
+                clear_rec = not (
+                    rec_aabb[0] - 0.27 <= cur_x <= rec_aabb[1] + 0.27
+                    and rec_aabb[2] - 0.27 <= cur_y <= rec_aabb[3] + 0.27
+                )
+            if k_bk >= 28 and bk_dist >= 0.22 and clear_rec:
+                break
+            self.step_tick(-0.30, 0.0, 0.0, smooth_alpha=0.55)
         bx, by, _, _ = self.robot_pose()
         back_xy = (bx, by)
         if not self.hold_station(
             0.35, hold_xy=back_xy, hold_yaw=pyaw,
-            act_goals={**ARM_HIGH_READY, **strip_waist(LEFT_ARM_HIGH_READY)},
+            act_goals={**ARM_HIGH_READY, **strip_waist(LEFT_ARM_HIGH_READY)}, quiet_stance=True,
         ):
             _restore_released_collisions()
             return False, "ROBOT_FALLEN", "双手高位收臂时失稳"
         if not self.hold_station(
             0.35, hold_xy=back_xy, hold_yaw=pyaw,
-            act_goals={**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW)},
+            act_goals={**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW)}, quiet_stance=True,
         ):
             _restore_released_collisions()
             return False, "ROBOT_FALLEN", "双手撤臂时失稳"
         if not self.hold_station(
             0.40, hold_xy=back_xy, hold_yaw=pyaw,
-            act_goals={**ARM_STAND, **LEFT_ARM_STAND},
+            act_goals={**ARM_STAND, **LEFT_ARM_STAND, **HAND_RELAXED, **HAND_RELAXED_LEFT},
+            quiet_stance=True, idle_breathe=True,
         ):
             _restore_released_collisions()
             return False, "ROBOT_FALLEN", "双手回站姿时失稳"
         _restore_released_collisions()
-        self.hold_station(0.25, hold_xy=back_xy, hold_yaw=pyaw)
+        self.hold_station(0.22, hold_xy=back_xy, hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
         return True, None, ""
 
     def execute_drop(self, side: str = "auto") -> Tuple[bool, Optional[str], str]:
@@ -2063,10 +2691,23 @@ class G1HomeSim:
         if self.held_bimanual is not None:
             obj_name = self.held_bimanual
             ometa = self.meta["objects"][obj_name]
-            for _ in range(45):
+            if not self.exit_stance_to_rl():
+                return False, "ROBOT_FALLEN", "双手放下前切回步态时失稳"
+            px0_d, py0_d, _, _ = self.robot_pose()
+            for _ in range(95):
                 if not self.is_stable():
                     return False, "ROBOT_FALLEN", "双手放下前退离台面时失稳"
-                self.step_tick(-0.28, 0.0, 0.0, smooth_alpha=0.55)
+                self.step_tick(-0.30, 0.0, 0.0, smooth_alpha=0.55)
+                px_c, py_c, _, _ = self.robot_pose()
+                oxy = self.object_pos(obj_name)
+                over_rec = any(
+                    r["aabb"][0] - 0.04 <= float(oxy[0]) <= r["aabb"][1] + 0.04
+                    and r["aabb"][2] - 0.04 <= float(oxy[1]) <= r["aabb"][3] + 0.04
+                    for r in self.meta["receptacles"].values()
+                    if not r.get("is_room_door")
+                )
+                if math.hypot(px_c - px0_d, py_c - py0_d) >= 0.22 and (not over_rec):
+                    break
             px, py, _, pyaw = self.robot_pose()
             fx, fy = math.cos(pyaw), math.sin(pyaw)
             u_right = np.array([math.sin(pyaw), -math.cos(pyaw), 0.0], dtype=float)
@@ -2111,10 +2752,23 @@ class G1HomeSim:
         use_side = side if side in ("right", "left") else ("right" if self.held["right"] else "left")
         obj_name = self.held.get(use_side)
         assert obj_name is not None, f"{use_side} 手未持物"
-        for _ in range(45):
+        if not self.exit_stance_to_rl():
+            return False, "ROBOT_FALLEN", "原地放下前切回步态时失稳"
+        px0_d, py0_d, _, _ = self.robot_pose()
+        for _ in range(95):
             if not self.is_stable():
                 return False, "ROBOT_FALLEN", "原地放下前退离台面时失稳"
-            self.step_tick(-0.28, 0.0, 0.0, smooth_alpha=0.55)
+            self.step_tick(-0.30, 0.0, 0.0, smooth_alpha=0.55)
+            px_c, py_c, _, _ = self.robot_pose()
+            oxy = self.object_pos(obj_name)
+            over_rec = any(
+                r["aabb"][0] - 0.04 <= float(oxy[0]) <= r["aabb"][1] + 0.04
+                and r["aabb"][2] - 0.04 <= float(oxy[1]) <= r["aabb"][3] + 0.04
+                for r in self.meta["receptacles"].values()
+                if not r.get("is_room_door")
+            )
+            if math.hypot(px_c - px0_d, py_c - py0_d) >= 0.22 and (not over_rec):
+                break
 
         px, py, _, pyaw = self.robot_pose()
         p_rel, q_rel = self.held_rel_pose[use_side] or (np.array([-0.045, -0.125, 0.0]), np.array([1.0, 0.0, 0.0, 0.0]))
@@ -2153,7 +2807,8 @@ class G1HomeSim:
             return False, "ROBOT_FALLEN", "原地放下撤臂时失稳"
         if not self.hold_station(
             0.40, hold_xy=(px, py), hold_yaw=pyaw,
-            act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+            act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+            quiet_stance=True, idle_breathe=True,
         ):
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
             return False, "ROBOT_FALLEN", "原地放下收臂时失稳"
@@ -2186,13 +2841,13 @@ class G1HomeSim:
             self._set_body_collision(door_body, enabled=True, ignore_hand=False)
             return
         if rec_name == "Drawer":
-            for gname in ("drw_front_col", "drw_handle_col"):
+            for gname in ("drw_front_col", "drw_handle_col", "drw_l_col", "drw_r_col"):
                 gid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, gname)
                 if gid >= 0:
                     self.m.geom_contype[gid] = 0
                     self.m.geom_conaffinity[gid] = 0
         elif rec_name == "NightstandDrawer":
-            for gname in ("nsd_front_col", "nsd_handle_col"):
+            for gname in ("nsd_front_col", "nsd_handle_col", "nsd_l_col", "nsd_r_col"):
                 gid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, gname)
                 if gid >= 0:
                     self.m.geom_contype[gid] = 0
@@ -2216,6 +2871,19 @@ class G1HomeSim:
         return self.free_hand(prefer=ergo)
 
     def execute_container(self, rec_name: str, open_it: bool = True, side: str = "auto") -> Tuple[bool, Optional[str], str]:
+        """用物理五指按人体工学选抓住被动门/抽屉/房门把手，操作期间屏蔽未持握物体防手指/腕部误碰扫落。"""
+        held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        shield_objs = [oname for oname in self.meta["objects"] if oname not in held_all]
+        for oname in shield_objs:
+            self._set_obj_collision(oname, enabled=True, ignore_hand=True)
+        try:
+            return self._execute_container_impl(rec_name, open_it=open_it, side=side)
+        finally:
+            for oname in shield_objs:
+                if not self.is_holding(oname):
+                    self._set_obj_collision(oname, enabled=True, ignore_hand=False)
+
+    def _execute_container_impl(self, rec_name: str, open_it: bool = True, side: str = "auto") -> Tuple[bool, Optional[str], str]:
         """用物理五指按人体工学选抓住被动门/抽屉/房门把手，全身协同拉动开启或推回闭合（无门电机）。"""
         rec = self.meta["receptacles"][rec_name]
         j_id = self.m.joint(rec["container_joint"]).id
@@ -2262,7 +2930,7 @@ class G1HomeSim:
             dist_pre = math.hypot(cx0 - dx0, cy0 - dy0)
             if dist_pre > 0.06 or abs(_wrap_pi(cyaw0 - dyaw0)) > 0.10:
                 if rec_name == "Drawer" and (not open_it) and dist_pre <= 0.38:
-                    if not self.hold_station(0.80, hold_xy=(dx0, dy0), hold_yaw=dyaw0, precise=True):
+                    if not self.hold_station(0.80, hold_xy=(dx0, dy0), hold_yaw=dyaw0, precise=True, quiet_stance=False):
                         return False, "ROBOT_FALLEN", "抽屉近距精对位时失稳"
                 else:
                     ok_pre, err_c, det = self.walk_to_pose((dx0, dy0), dyaw0, [(dx0, dy0)], timeout_s=6.0)
@@ -2279,7 +2947,7 @@ class G1HomeSim:
                 ok_pre, err_c, det = self.walk_to_pose((dx0, dy0), dyaw0, [(dx0, dy0)], timeout_s=6.0)
                 if not ok_pre:
                     return False, err_c, det
-            self.hold_station(0.45, hold_xy=(-0.42, 1.48), hold_yaw=math.pi / 2.0, precise=True)
+            self.hold_station(0.45, hold_xy=(-0.42, 1.48), hold_yaw=math.pi / 2.0, precise=True, quiet_stance=False)
         elif rec_name == "Wardrobe" and not open_it and q_now < -0.5:
             cx0, cy0, _, cyaw0 = self.robot_pose()
             dx0, dy0, dyaw0 = float(rec["open_dock_pose"][0]), float(rec["open_dock_pose"][1]), float(rec["open_dock_pose"][2])
@@ -2342,33 +3010,38 @@ class G1HomeSim:
             hold_c_xy = (px, py)
             hold_c_yaw = pyaw
         self._set_door_pull_collision(rec_name, door_body, restore=False)
+        use_q_reach = rec_name not in ("Drawer", "NightstandDrawer")
         if rec_name in ("Fridge", "Microwave", "BedroomDoor", "Wardrobe") or (
             rec_name == "Drawer" and open_it and use_side == "left" and not both_were_free
         ):
             hi_c = ARM_HIGH_READY if use_side == "right" else LEFT_ARM_HIGH_READY
             self.hold_station(
                 0.32, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw,
-                act_goals={**other_arm, **strip_waist(hi_c), **hand_open}, precise=True,
+                act_goals={**other_arm, **strip_waist(hi_c), **hand_open}, precise=True, quiet_stance=use_q_reach,
             )
         ok, _, err_c, det = self._move_arm_cartesian(
             reach_traj, step_dur=(0.34 if rec_name == "Oven" else 0.40), side=use_side,
             hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, extra_goals={**other_arm, **hand_open},
-            continuous=True, coarticulate_goals=hand_open,
+            continuous=True, coarticulate_goals=hand_open, quiet_stance=use_q_reach,
         )
         if not ok:
             self._set_door_pull_collision(rec_name, door_body, restore=True)
-            self.hold_station(0.35, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **arm_stand, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+            self.hold_station(0.35, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **arm_stand, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}, quiet_stance=use_q_reach)
             return False, err_c, det
 
         dist_h = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - h_pos))
         if dist_h > 0.16:
             self._set_door_pull_collision(rec_name, door_body, restore=True)
-            self.hold_station(0.35, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **arm_stand, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+            self.hold_station(0.35, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **arm_stand, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}, quiet_stance=use_q_reach)
             return False, "OUT_OF_REACH", f"物理手臂未触及 {rec_name} 把手 (dist={dist_h:.3f}m)"
 
-        if not self.hold_station(0.26, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **hand_grasp}, precise=True):
+        if not self.hold_station(0.26, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **hand_grasp}, precise=True, quiet_stance=use_q_reach):
             self._set_door_pull_collision(rec_name, door_body, restore=True)
             return False, "ROBOT_FALLEN", "握住容器把手时失稳"
+
+        if use_q_reach and not self.exit_stance_to_rl():
+            self._set_door_pull_collision(rec_name, door_body, restore=True)
+            return False, "ROBOT_FALLEN", "拉推容器门切换步态时失稳"
 
         # 2. 激活把手局部 <connect> 并沿纯被动铰链/滑轨轨迹全身协调拉动
         cid = self._attach_handle_connect(conn_name, door_body, use_side)
@@ -2392,7 +3065,7 @@ class G1HomeSim:
                     ik_k = solve_arm_ik(self.m, self.d, tgt, side=use_side, q_seed=q_seed)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.22, hold_xy=(bx, py), hold_yaw=0.0, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.22, hold_xy=(bx, py), hold_yaw=0.0, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", f"拉推 {rec_name} 时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2419,7 +3092,7 @@ class G1HomeSim:
                         ik_k = solve_arm_ik(self.m, self.d, np.array([gs0[0], hy, hz]), side=use_side, q_seed=None)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.24, hold_xy=(-0.42, by), hold_yaw=math.pi / 2.0, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.24, hold_xy=(-0.42, by), hold_yaw=math.pi / 2.0, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "拉推烤箱门时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2451,7 +3124,7 @@ class G1HomeSim:
                     ik_k = solve_arm_ik(self.m, self.d, np.array([hx, hy, gs0[2]]), side=use_side, q_seed=q_seed)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "拉推微波炉门时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2483,7 +3156,7 @@ class G1HomeSim:
                     ik_k = solve_arm_ik(self.m, self.d, np.array([hx, hy, gs0[2]]), side=use_side, q_seed=q_seed)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "拉推衣柜门时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2522,7 +3195,7 @@ class G1HomeSim:
                         ik_k = solve_arm_ik(self.m, self.d, np.array([hx, hy, gs0[2]]), side=use_side, q_seed=None)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.24, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "开关卧室门时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2554,7 +3227,7 @@ class G1HomeSim:
                     ik_k = solve_arm_ik(self.m, self.d, np.array([hx, hy, gs0[2]]), side=use_side, q_seed=q_seed)
                     q_seed = ik_k["q_targets"]
                     goals = {**other_arm, **ik_k["q_targets"]}
-                    if not self.hold_station(0.26, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear"):
+                    if not self.hold_station(0.26, hold_xy=(bx, by), hold_yaw=byaw, act_goals=goals, precise=True, interp_mode="linear", quiet_stance=False):
                         self._set_door_pull_collision(rec_name, door_body, restore=True)
                         return False, "ROBOT_FALLEN", "拉推冰箱门时失稳"
                     q_live = float(self.d.qpos[q_adr])
@@ -2563,11 +3236,16 @@ class G1HomeSim:
         finally:
             self.d.eq_active[cid] = 0
 
-        # 3. 松开把手后直接收回站姿 (不外展撞门), 再恢复门碰撞并 A* 避门归位
+        # 3. 松开把手后保持步态直接收回站姿 (不外展撞门), 再恢复门碰撞并 A* 避门归位
         cx, cy, _, cyaw = self.robot_pose()
-        self.hold_station(0.28, hold_xy=(cx, cy), hold_yaw=cyaw, act_goals={**other_arm, **hand_open}, precise=True)
-        retract_final = {**other_arm, **strip_waist(arm_stand), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}
-        self.hold_station(0.38, hold_xy=(cx, cy), hold_yaw=cyaw, act_goals=retract_final)
+        rel_xy = (
+            (min(cx - 0.08, float(rec["open_dock_pose"][0]) - 0.06), cy)
+            if (rec_name in ("Drawer", "NightstandDrawer") and open_it)
+            else (cx, cy)
+        )
+        self.hold_station(0.28, hold_xy=rel_xy, hold_yaw=cyaw, act_goals={**other_arm, **hand_open}, precise=True, quiet_stance=False)
+        retract_final = {**other_arm, **strip_waist(arm_stand), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}
+        self.hold_station(0.38, hold_xy=rel_xy, hold_yaw=cyaw, act_goals=retract_final, quiet_stance=False)
         if rec_name == "BedroomDoor" and open_it:
             cx, cy, _, cyaw = self.robot_pose()
             if cy < -1.55 or cx < 3.95:
@@ -2575,6 +3253,9 @@ class G1HomeSim:
                 self.walk_to_pose((4.08, -1.38), tgt_yaw_bd, [(4.08, -1.38)], timeout_s=6.0)
                 cx, cy, _, cyaw = self.robot_pose()
         if rec_name == "Oven" and open_it:
+            if not self.exit_stance_to_rl():
+                self._set_door_pull_collision(rec_name, door_body, restore=True)
+                return False, "ROBOT_FALLEN", "打开烤箱后切回步态时失稳"
             for _ in range(70):
                 if not self.is_stable():
                     self._set_door_pull_collision(rec_name, door_body, restore=True)
@@ -2583,23 +3264,34 @@ class G1HomeSim:
                     break
                 self.step_tick(-0.28, 0.0, 0.0, smooth_alpha=0.55)
             cx, cy, _, cyaw = self.robot_pose()
-            self.hold_station(0.25, hold_xy=(cx, cy), hold_yaw=math.pi / 2.0)
-        self._set_door_pull_collision(rec_name, door_body, restore=True)
-        if rec_name == "Oven" and (not open_it):
-            self.hold_station(0.35, hold_xy=(cx, cy), hold_yaw=cyaw)
-
-        if rec_name not in ("BedroomDoor", "Oven") and (open_it or self.held_object is None):
-            target_dock = rec["open_dock_pose"] if open_it else rec["dock_pose"]
+            self.hold_station(0.25, hold_xy=(cx, cy), hold_yaw=math.pi / 2.0, quiet_stance=True)
+        if rec_name in ("Drawer", "NightstandDrawer") and open_it:
+            cx, cy, _, cyaw = self.robot_pose()
+            target_dock = rec["open_dock_pose"]
             dx_d, dy_d, dyaw_d = float(target_dock[0]), float(target_dock[1]), float(target_dock[2])
-            if math.hypot(cx - dx_d, cy - dy_d) > 0.12 or abs(_wrap_pi(cyaw - dyaw_d)) > 0.25:
-                wps = self.planner.plan(
-                    (cx, cy), (dx_d, dy_d),
-                    obstacle_pos=self.obstacle_pos(),
-                    open_states=self.open_states(),
-                ) or [(dx_d, dy_d)]
-                ok_back, err_c, det = self.walk_to_pose((dx_d, dy_d), dyaw_d, wps, timeout_s=10.0)
-                if not ok_back:
-                    return False, err_c, det
+            tgt_x = min(cx, dx_d - (0.08 if self.held_object is not None else 0.02))
+            if not self.hold_station(0.60, hold_xy=(tgt_x, dy_d), hold_yaw=dyaw_d, precise=True, quiet_stance=False):
+                self._set_door_pull_collision(rec_name, door_body, restore=True)
+                return False, "ROBOT_FALLEN", f"打开 {rec_name} 后直退归位时失稳"
+            self._set_door_pull_collision(rec_name, door_body, restore=True)
+            self.hold_station(0.25, hold_xy=(tgt_x, dy_d), hold_yaw=dyaw_d, quiet_stance=True, idle_breathe=True)
+        else:
+            self._set_door_pull_collision(rec_name, door_body, restore=True)
+            if rec_name == "Oven" and (not open_it):
+                self.hold_station(0.35, hold_xy=(cx, cy), hold_yaw=cyaw, quiet_stance=False)
+
+            if rec_name not in ("BedroomDoor", "Oven") and (open_it or self.held_object is None):
+                target_dock = rec["open_dock_pose"] if open_it else rec["dock_pose"]
+                dx_d, dy_d, dyaw_d = float(target_dock[0]), float(target_dock[1]), float(target_dock[2])
+                if math.hypot(cx - dx_d, cy - dy_d) > 0.12 or abs(_wrap_pi(cyaw - dyaw_d)) > 0.25:
+                    wps = self.planner.plan(
+                        (cx, cy), (dx_d, dy_d),
+                        obstacle_pos=self.obstacle_pos(),
+                        open_states=self.open_states(),
+                    ) or [(dx_d, dy_d)]
+                    ok_back, err_c, det = self.walk_to_pose((dx_d, dy_d), dyaw_d, wps, timeout_s=10.0)
+                    if not ok_back:
+                        return False, err_c, det
 
         if self.is_container_open(rec_name) != open_it or (
             rec_name == "Oven" and (not open_it) and float(self.d.qpos[q_adr]) > 0.28
@@ -2643,72 +3335,84 @@ class G1HomeSim:
         pre_sw = sw + 0.09 * u_rob + np.array([0.0, 0.0, 0.08], dtype=float)
 
         self._sync_hud()
-        hi_app = ARM_HIGH_READY if use_side == "right" else LEFT_ARM_HIGH_READY
-        if not self.hold_station(
-            0.32, hold_xy=(px, py), hold_yaw=pyaw,
-            act_goals={**other_goals, **strip_waist(hi_app), **press_pose}, precise=True,
-        ):
-            return False, "ROBOT_FALLEN", "准备按压电器开关时失稳"
-        uw_app = 0.0 if app_name == "Faucet" else 0.05
-        ok, _, err_c, det = self._move_arm_cartesian(
-            [pre_over, pre_sw, sw], step_dur=0.34, side=use_side,
-            upright_weight=uw_app, target_z_axis=des_z,
-            hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-            continuous=True, coarticulate_goals=press_pose,
-        )
-        if not ok:
-            self._safe_retract_to_stand(px, py, pyaw, side=use_side)
-            return False, err_c, det
+        held_now = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
+        shield_objs = [oname for oname in self.meta["objects"] if oname not in held_now]
+        for nm in shield_objs:
+            self._set_obj_collision(nm, enabled=True, ignore_hand=True)
+        try:
+            hi_app = ARM_HIGH_READY if use_side == "right" else LEFT_ARM_HIGH_READY
+            if not self.hold_station(
+                0.32, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**other_goals, **strip_waist(hi_app), **press_pose}, precise=True, quiet_stance=True,
+            ):
+                return False, "ROBOT_FALLEN", "准备按压电器开关时失稳"
+            uw_app = 0.0 if app_name == "Faucet" else 0.05
+            ok, _, err_c, det = self._move_arm_cartesian(
+                [pre_over, pre_sw, sw], step_dur=0.34, side=use_side,
+                upright_weight=uw_app, target_z_axis=des_z,
+                hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                continuous=True, coarticulate_goals=press_pose,
+            )
+            if not ok:
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, err_c, det
 
-        dist_sw = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - sw))
-        if dist_sw > 0.18:
-            self._safe_retract_to_stand(px, py, pyaw, side=use_side)
-            return False, "OUT_OF_REACH", f"机械手未触及 {app_name} 开关 (dist={dist_sw:.3f}m > 0.18m)"
+            dist_sw = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - sw))
+            if dist_sw > 0.18:
+                self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                return False, "OUT_OF_REACH", f"机械手未触及 {app_name} 开关 (dist={dist_sw:.3f}m > 0.18m)"
 
-        # 物理接触下平滑拨动开关关节并同步切换灯效/指示灯
-        if app.get("joint"):
-            j = self.m.joint(app["joint"])
-            qa, va = int(j.qposadr[0]), int(j.dofadr[0])
-            q0 = float(self.d.qpos[qa])
-            q1 = float(app["on_val"] if turn_on else app["off_val"])
-            for k in range(1, 11):
-                frac = min_jerk(k / 10.0)
-                self.d.qpos[qa] = (1.0 - frac) * q0 + frac * q1
-                self.d.qvel[va] = 0.0
-                self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.5)
-        else:
-            self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, precise=True)
+            # 物理接触下平滑拨动开关关节并同步切换灯效/指示灯
+            if app.get("joint"):
+                j = self.m.joint(app["joint"])
+                qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+                q0 = float(self.d.qpos[qa])
+                q1 = float(app["on_val"] if turn_on else app["off_val"])
+                for k in range(1, 11):
+                    frac = min_jerk(k / 10.0)
+                    self.d.qpos[qa] = (1.0 - frac) * q0 + frac * q1
+                    self.d.qvel[va] = 0.0
+                    self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.5)
+            else:
+                self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=True)
 
-        gid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, app["indicator_geom"])
-        if gid >= 0:
-            self.m.geom_rgba[gid] = np.array(app["on_rgba"] if turn_on else app["off_rgba"], dtype=float)
-        if app.get("light_name"):
-            lid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_LIGHT, app["light_name"])
-            if lid >= 0:
-                self.m.light_diffuse[lid] = np.array(app["on_diffuse"] if turn_on else app["off_diffuse"], dtype=float)
-        mujoco.mj_forward(self.m, self.d)
-        self.appliance_state[app_name] = bool(turn_on)
-        self._sync_hud()
+            gid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_GEOM, app["indicator_geom"])
+            if gid >= 0:
+                self.m.geom_rgba[gid] = np.array(app["on_rgba"] if turn_on else app["off_rgba"], dtype=float)
+            if app.get("light_name"):
+                lid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_LIGHT, app["light_name"])
+                if lid >= 0:
+                    self.m.light_diffuse[lid] = np.array(app["on_diffuse"] if turn_on else app["off_diffuse"], dtype=float)
+            mujoco.mj_forward(self.m, self.d)
+            self.appliance_state[app_name] = bool(turn_on)
+            self._sync_hud()
 
-        self._move_arm_cartesian(
-            [pre_sw, pre_over], step_dur=0.24, side=use_side,
-            upright_weight=0.35, target_z_axis=des_z,
-            hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-            continuous=True,
-        )
-        # 维持高位手臂后退 25 拍远离相邻台面物体，再直接收回站姿（避免 ARM_WITHDRAW 横向刮倒相邻物品）
-        for _ in range(25):
-            if not self.is_stable():
-                return False, "ROBOT_FALLEN", "电器开关后退时失稳"
-            self.step_tick(-0.26, 0.0, 0.0, smooth_alpha=0.50)
-        cx, cy, _, cyaw = self.robot_pose()
-        st_arm = self._arm_stand(use_side)
-        self.hold_station(
-            0.45, hold_xy=(cx, cy), hold_yaw=cyaw,
-            act_goals={**other_goals, **strip_waist(st_arm), **self._hand_open(use_side),
-                       "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
-        )
-        return True, None, ""
+            self._move_arm_cartesian(
+                [pre_sw, pre_over], step_dur=0.24, side=use_side,
+                upright_weight=0.35, target_z_axis=des_z,
+                hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                continuous=True, gaze_anticipate=False,
+            )
+            # 维持高位手臂后退 25 拍远离相邻台面物体，再直接收回自然放松站姿
+            if not self.exit_stance_to_rl():
+                return False, "ROBOT_FALLEN", "电器开关后退切回步态时失稳"
+            for _ in range(25):
+                if not self.is_stable():
+                    return False, "ROBOT_FALLEN", "电器开关后退时失稳"
+                self.step_tick(-0.26, 0.0, 0.0, smooth_alpha=0.50)
+            cx, cy, _, cyaw = self.robot_pose()
+            st_arm = self._arm_stand(use_side)
+            self.hold_station(
+                0.42, hold_xy=(cx, cy), hold_yaw=cyaw,
+                act_goals={**other_goals, **strip_waist(st_arm), **self._hand_relaxed(use_side),
+                           "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+                quiet_stance=True, idle_breathe=True,
+            )
+            return True, None, ""
+        finally:
+            for nm in shield_objs:
+                if not self.is_holding(nm):
+                    self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
     # ------------------------------------------------------------------ V4 第一人称视野感知 & 动态世界扰动接口
     def get_head_cam_fov_items(self, max_dist_m: float = 5.5) -> Dict[str, Any]:
@@ -2872,4 +3576,40 @@ class G1HomeSim:
                 self.m.light_diffuse[lid] = np.array(app["on_diffuse"] if is_on else app["off_diffuse"], dtype=float)
         mujoco.mj_forward(self.m, self.d)
         self._sync_hud()
+        return True
+
+    def drop_object_to_floor(
+        self,
+        obj_name: str,
+        xy_pos: Optional[List[float]] = None,
+        sideways: bool = True,
+    ) -> bool:
+        """动态环境扰动接口：模拟物体意外滑落/碰落至地板（可选侧翻），供自主巡检与深蹲拾回评测。"""
+        if obj_name not in self.meta["objects"] or self.is_holding(obj_name):
+            return False
+        ometa = self.meta["objects"][obj_name]
+        if xy_pos is not None:
+            fx, fy = float(xy_pos[0]), float(xy_pos[1])
+        else:
+            rec = self.infer_object_receptacle(obj_name)
+            if rec in self.meta["receptacles"] and "dock_pose" in self.meta["receptacles"][rec]:
+                dp = self.meta["receptacles"][rec]["dock_pose"]
+                p_cur = self.object_pos(obj_name)
+                dx_w, dy_w = float(dp[0]) - float(p_cur[0]), float(dp[1]) - float(p_cur[1])
+                nrm = math.hypot(dx_w, dy_w)
+                if nrm > 1e-4:
+                    fx = float(dp[0]) - 0.15 * (dx_w / nrm)
+                    fy = float(dp[1]) - 0.15 * (dy_w / nrm)
+                else:
+                    fx, fy = float(dp[0]), float(dp[1])
+            else:
+                fx, fy = -0.85, 1.50
+        fz = 0.08 if sideways else max(0.05, float(ometa["bottom_offset"]) + 0.02)
+        quat = [0.707, 0.707, 0.0, 0.0] if sideways else [1.0, 0.0, 0.0, 0.0]
+        j = self.m.joint(ometa["joint"])
+        qa, va = int(j.qposadr[0]), int(j.dofadr[0])
+        self.d.qpos[qa:qa + 3] = np.array([fx, fy, fz], dtype=float)
+        self.d.qpos[qa + 3:qa + 7] = np.array(quat, dtype=float)
+        self.d.qvel[va:va + 6] = 0.0
+        mujoco.mj_forward(self.m, self.d)
         return True

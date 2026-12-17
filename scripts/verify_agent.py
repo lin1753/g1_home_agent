@@ -193,6 +193,39 @@ def run_mock_suite():
     assert r_s2["passed"], r_s2
     assert "[PERSISTENT HOME MEMORY" in patrol_mock.call_history[0]["first_user_text"]
     print(f"  [Mock 4] Layered Memory, Compaction, GoalAuditor, Perturbation & HomeScheduler OK -> {mem_path}")
+
+    # 6. 测试意外跌落地面告警 + GoalAuditor 拦截 + 真物理深蹲拾回
+    sim.reset()
+    floor_mock = MockLLMClient([
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "CoffeeMachine"}}]},
+        {"tool_calls": [{"name": "toggle_appliance", "input": {"appliance_name": "CoffeeMachine", "state": "on"}}]},
+        {"text": "咖啡机已开，尝试提前结束"},  # 第 1 步后 Kettle 跌落，GoalAuditor 应拦截并提示去捡起
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "Kettle"}}]},
+        {"tool_calls": [{"name": "pickup", "input": {"object_name": "Kettle"}}]},
+        {"tool_calls": [{"name": "navigate_to", "input": {"target_name": "KitchenCounter"}}]},
+        {"tool_calls": [{"name": "put_down", "input": {"receptacle_name": "KitchenCounter"}}]},
+        {"text": "已蹲下拾回掉落的 Kettle 放回操作台并确认全屋正常。"},
+    ])
+    res_floor = run_agent(
+        sim,
+        "打开咖啡机即可，顺便留意厨房整洁。",
+        max_steps=12,
+        llm_client=floor_mock,
+        mode="goal",
+        auditor_enabled=True,
+        perturbation_hooks=[{"after_step": 1, "action": "drop_to_floor", "object": "Kettle", "xy_pos": [-0.85, 1.48], "sideways": True}],
+        predicates=[
+            {"type": "appliance_state", "appliance": "CoffeeMachine", "is_on": True},
+            {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        verbose=True,
+    )
+    assert res_floor["ground_truth"]["all_passed"], f"Mock 5 floor recovery failed: {res_floor['ground_truth']}"
+    assert res_floor["audit_stats"]["rejections"] == 1, res_floor["audit_stats"]
+    assert res_floor["motion_metrics"]["squat_pickup_count"] >= 1, res_floor["motion_metrics"]
+    print("  [Mock 5] Floor-drop anomaly alert + GoalAuditor block + physical squat recovery OK")
     print("MOCK SUITE ALL PASSED")
 
 
@@ -407,6 +440,26 @@ def run_live_suite(
             ],
             "mp4": "v4_4_goal_autonomy_perturb.mp4",
             "png": "v4_4_final.png",
+        },
+        {
+            "id": "v4_5_floor_squat_recovery",
+            "instruction": "自主长任务：把台面上的玻璃杯(GlassCup)送到餐桌(DiningTable)，再打开咖啡机(CoffeeMachine)；若过程中有水壶或物品掉落地面，请主动蹲下捡起放回原台面后再结束。",
+            "obstacle": None,
+            "mode": "goal",
+            "cam_mode": "pip",
+            "max_steps": 24,
+            "perturbation_hooks": [
+                {"after_step": 2, "action": "drop_to_floor", "object": "Kettle", "xy_pos": [-0.85, 1.48], "sideways": True},
+            ],
+            "predicates": [
+                {"type": "on_receptacle", "object": "GlassCup", "receptacle": "DiningTable"},
+                {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
+                {"type": "appliance_state", "appliance": "CoffeeMachine", "is_on": True},
+                {"type": "not_holding"},
+                {"type": "robot_stable"},
+            ],
+            "mp4": "v4_5_floor_squat_recovery.mp4",
+            "png": "v4_5_final.png",
         },
     ]
 

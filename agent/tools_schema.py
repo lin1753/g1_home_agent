@@ -131,7 +131,8 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "pickup",
         "description": (
-            "用 Inspire 五指灵巧手抓起物体。支持：hand='auto' 按左/右相对站位距离自动选最近最顺手手臂（避免跨体），"
+            "用 Inspire 五指灵巧手抓起物体（支持台面/容器内抓取，也支持对掉落在地面 Floor 的物体自动物理双腿深蹲拾起）。"
+            "支持：hand='auto' 按左/右相对站位距离自动选最近最顺手手臂（避免跨体），"
             "或显式指定 left/right；支持左右手各拿一件不同轻小物并行搬运；Pot/Basket/Tray 自动双手端持（端起 Tray 时上面放置的小件同步稳定随行）。"
         ),
         "parameters": {

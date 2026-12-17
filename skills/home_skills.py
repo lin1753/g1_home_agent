@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from sim.g1_sim import G1HomeSim
+from sim.g1_sim import G1HomeSim, _wrap_pi
 from sim.nav_planner import compute_dock_pose, get_room_name
 
 
@@ -360,6 +360,9 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto") -> Dict[st
         if sim.held_bimanual is not None:
             ref_obj: Optional[str] = sim.held_bimanual
             dock_hand = "both"
+        elif hand == "both" and sim.held["right"] is not None and sim.held["left"] is not None:
+            ref_obj = None
+            dock_hand = "both"
         elif hand in ("right", "left") and sim.held[hand] is not None:
             ref_obj = sim.held[hand]
             dock_hand = hand
@@ -626,7 +629,8 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, An
         robot_xy=(px, py),
     )
     dist_dock = math.hypot(px - dx, py - dy)
-    if dist_dock > 0.50:
+    dist_obj = math.hypot(px - float(obj_pos[0]), py - float(obj_pos[1]))
+    if dist_dock > 0.50 and not (rec_name == "Floor" and dist_obj <= 0.78):
         return _err(
             "TOO_FAR",
             f"距 '{canon}' 停靠位 {dist_dock:.2f}m (>0.50m)，请先 navigate_to('{canon}')",
@@ -645,7 +649,7 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, An
                     if not ok_w:
                         return _err(err_w, det_w, object=canon, hand=use_side)
             else:
-                if not sim.hold_station(0.65, hold_xy=(dx, dy), hold_yaw=dyaw, precise=True):
+                if not sim.hold_station(0.65, hold_xy=(dx, dy), hold_yaw=dyaw, precise=True, quiet_stance=False):
                     return _err("ROBOT_FALLEN", "双手抓取对正时失稳", object=canon, hand=use_side)
 
     sim._sync_hud(hand_note=f"{use_side}: {hand_reason}")
@@ -653,7 +657,7 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, An
     if not ok:
         return _err(err_code, detail, object=canon, hand=use_side)
 
-    extra: Dict[str, Any] = {}
+    extra: Dict[str, Any] = {"squat_pickup": bool(rec_name == "Floor" or float(obj_pos[2]) < 0.26)}
     if ometa.get("is_tray"):
         extra["tray_passengers"] = sim.objects_on_tray()
     return _ok(
@@ -799,6 +803,18 @@ def put_down(
         ok_w, err_w, det_w = sim.walk_to_pose((dx_rec, dy_rec), dyaw_rec, wps)
         if not ok_w:
             return _err(err_w, det_w, object=placed_obj, receptacle=canon)
+    elif (not is_tray_target) and (not sim.meta["receptacles"][canon]["openable"]):
+        px_c, py_c, _, pyaw_c = sim.robot_pose()
+        if abs(_wrap_pi(sdyaw - pyaw_c)) > 0.65 or math.hypot(px_c - sdx, py_c - sdy) > 0.42:
+            wps = sim.planner.plan(
+                (px_c, py_c),
+                (sdx, sdy),
+                obstacle_pos=sim.obstacle_pos(),
+                open_states=ost,
+            ) or [(sdx, sdy)]
+            ok_w, err_w, det_w = sim.walk_to_pose((sdx, sdy), sdyaw, wps)
+            if not ok_w:
+                return _err(err_w, det_w, object=placed_obj, receptacle=canon)
 
     sim._sync_hud(hand_note=f"put {placed_obj} -> {canon} ({use_side})")
     ok, err_code, detail = sim.execute_put_down(slot, placed_obj, rec_name=canon, side=use_side)

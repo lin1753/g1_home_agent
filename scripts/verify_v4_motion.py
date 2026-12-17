@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sim.common import OUT, render_offscreen, save_png  # noqa: E402
 from sim.g1_sim import G1HomeSim  # noqa: E402
 from sim.nav_planner import compute_dock_pose  # noqa: E402
+from sim.video_recorder import VideoRecorder  # noqa: E402
 
 import numpy as np  # noqa: E402
 
@@ -299,14 +300,104 @@ def run_check5(sim: G1HomeSim):
     return out
 
 
+def run_check6(sim: G1HomeSim, record_v41: bool = False):
+    """Check 6 (V4.1): 静止去碎步踩实、自然放松姿态、以及水壶掉落地面真物理深蹲拾回全闭环。"""
+    sim.reset()
+    rec = VideoRecorder(sim.m, fps=20, width=640, height=480, cam_mode="pip") if record_v41 else None
+    if rec is not None:
+        sim.attach_recorder(rec)
+    try:
+        # 1. 验证自然放松站姿与双足踩实静止平衡
+        assert sim.hold_station(1.2, idle_breathe=True, quiet_stance=True)
+        lz = float(sim.d.xpos[sim.l_foot_bid][2])
+        rz = float(sim.d.xpos[sim.r_foot_bid][2])
+        assert max(lz, rz) < 0.045, f"静止时双足应踏实地面: lz={lz:.3f}, rz={rz:.3f}"
+        _snap(sim, "v4_1_relaxed_stand.png", [sim.robot_pose()[0], sim.robot_pose()[1], 0.80], 2.1, 130, -16)
+
+        # 2. 模拟红色 Kettle 意外跌落并侧倒在厨房地面
+        assert sim.drop_object_to_floor("Kettle", xy_pos=[-0.85, 1.48], sideways=True)
+        assert sim.infer_object_receptacle("Kettle") == "Floor"
+        _nav(sim, "Kettle", hand="auto")
+
+        # 记录蹲下抓握瞬间的最低骨盆高度与高清特写截图
+        min_pz = [9.9]
+        orig_attach = sim._attach_object_weld
+        snap_taken = [False]
+
+        def _hook_attach(obj_name: str, side: str = "right"):
+            min_pz[0] = min(min_pz[0], float(sim.d.qpos[2]))
+            if not snap_taken[0]:
+                px, py, pz_now, pyaw = sim.robot_pose()
+                _snap(
+                    sim,
+                    "v4_1_deep_squat_grasp.png",
+                    [0.5 * (px + sim.object_pos("Kettle")[0]), 0.5 * (py + sim.object_pos("Kettle")[1]), 0.34],
+                    1.75,
+                    math.degrees(pyaw) - 68.0,
+                    -18.0,
+                )
+                snap_taken[0] = True
+            return orig_attach(obj_name, side=side)
+
+        sim._attach_object_weld = _hook_attach
+        try:
+            ok, err_c, det = sim.execute_pickup("Kettle", side="auto")
+        finally:
+            sim._attach_object_weld = orig_attach
+        assert ok, f"地面 Kettle 深蹲拾取失败: {err_c} / {det}"
+        assert min_pz[0] < 0.52, f"深蹲最低骨盆高度未达标 (<0.52m): {min_pz[0]:.3f}m"
+        assert sim.is_holding("Kettle") and sim.is_stable()
+
+        # 3. 端起水壶走回 KitchenCounter 并直立轻放归位
+        _nav(sim, "KitchenCounter", hand=sim.last_used_hand or "right")
+        slot_kc = sim.find_free_slot("KitchenCounter", hand=sim.last_used_hand or "right")
+        assert slot_kc is not None
+        ok, err_c, det = sim.execute_put_down(slot_kc, "Kettle", "KitchenCounter", side=sim.last_used_hand)
+        assert ok, f"放回 Kettle 失败: {err_c} / {det}"
+        rec_after = sim.infer_object_receptacle("Kettle")
+        tilt_after = _obj_tilt_deg(sim, "Kettle")
+        assert rec_after == "KitchenCounter", f"Kettle 应回到 KitchenCounter, 实际 {rec_after}"
+        assert tilt_after < 12.0 and sim.is_stable(), f"Kettle 应直立稳定, tilt={tilt_after:.2f}"
+        _snap(sim, "v4_1_kettle_recovered.png", [-0.25, 1.95, 0.85], 2.25, 58, -20)
+
+        mm = sim.get_motion_metrics()
+        assert mm["stand_roll_std_deg"] < 0.8 and mm["stand_pitch_std_deg"] < 1.5, mm
+        assert mm["squat_pickup_count"] >= 1, mm
+
+        mp4_out = rec.save(os.path.join(V4_OUT, "v4_1_squat_and_natural_motion.mp4")) if rec is not None else None
+        out = {
+            "min_squat_pelvis_z": round(min_pz[0], 3),
+            "kettle_recovered_rec": rec_after,
+            "kettle_tilt_deg": round(tilt_after, 2),
+            "stand_roll_std_deg": mm["stand_roll_std_deg"],
+            "stand_pitch_std_deg": mm["stand_pitch_std_deg"],
+            "squat_pickup_count": mm["squat_pickup_count"],
+            "mp4": mp4_out,
+        }
+        print("[Check 6 PASS]", out)
+        return out
+    finally:
+        if rec is not None:
+            sim.attach_recorder(None)
+            rec.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", type=int, default=0, help="仅运行指定 Check (1..5), 默认 0 全跑")
+    ap.add_argument("--check", type=int, default=0, help="仅运行指定 Check (1..6), 默认 0 全跑")
+    ap.add_argument("--record-v41", action="store_true", help="为 Check 6 录制 V4.1 自然动作与深蹲捡水壶高清对比视频")
     args = ap.parse_args()
 
     os.makedirs(V4_OUT, exist_ok=True)
     sim = G1HomeSim()
-    runners = {1: run_check1, 2: run_check2, 3: run_check3, 4: run_check4, 5: run_check5}
+    runners = {
+        1: lambda s: run_check1(s),
+        2: lambda s: run_check2(s),
+        3: lambda s: run_check3(s),
+        4: lambda s: run_check4(s),
+        5: lambda s: run_check5(s),
+        6: lambda s: run_check6(s, record_v41=args.record_v41),
+    }
     results = {}
     for cid, fn in runners.items():
         if args.check and args.check != cid:

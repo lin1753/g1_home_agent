@@ -84,21 +84,25 @@ def sample_catmull_rom_spline(waypoints: List[np.ndarray], samples_per_seg: int 
 
 
 def counterbalance_arm_goals(free_side: str, reach_fwd: float = 0.45, reach_lat: float = 0.0) -> Dict[str, float]:
-    """根据伸手方向生成对侧空闲臂的温和重心平衡姿态（防止过度后摆引起腰部偏航力矩）。"""
+    """根据伸手方向生成对侧空闲臂的自然放松重心平衡姿态（含微弯五指）。"""
     f_fac = float(np.clip(reach_fwd / 0.65, 0.0, 1.0))
     l_fac = float(np.clip(abs(reach_lat) / 0.35, 0.0, 1.0))
     sgn = -1.0 if free_side == "right" else 1.0
-    roll = sgn * (0.22 + 0.05 * l_fac)
-    pitch = 0.04 + 0.08 * f_fac
-    elbow = 1.24 - 0.04 * f_fac
+    roll = sgn * (0.18 + 0.06 * l_fac)
+    pitch = 0.08 + 0.14 * f_fac
+    yaw = -sgn * 0.05
+    elbow = 1.04 - 0.08 * f_fac
+    wrist_roll = sgn * 0.10
+    relaxed_hand = HAND_RELAXED if free_side == "right" else HAND_RELAXED_LEFT
     return {
         f"{free_side}_shoulder_pitch_joint": float(pitch),
         f"{free_side}_shoulder_roll_joint": float(roll),
-        f"{free_side}_shoulder_yaw_joint": 0.0,
+        f"{free_side}_shoulder_yaw_joint": float(yaw),
         f"{free_side}_elbow_joint": float(elbow),
-        f"{free_side}_wrist_roll_joint": 0.0,
+        f"{free_side}_wrist_roll_joint": float(wrist_roll),
         f"{free_side}_wrist_pitch_joint": 0.0,
         f"{free_side}_wrist_yaw_joint": 0.0,
+        **relaxed_hand,
     }
 
 
@@ -116,11 +120,11 @@ ARM_STAND: Dict[str, float] = {
     "waist_yaw_joint": 0.0,
     "waist_roll_joint": 0.0,
     "waist_pitch_joint": 0.0,
-    "right_shoulder_pitch_joint": 0.2,
-    "right_shoulder_roll_joint": -0.2,
-    "right_shoulder_yaw_joint": 0.0,
-    "right_elbow_joint": 1.28,
-    "right_wrist_roll_joint": 0.0,
+    "right_shoulder_pitch_joint": 0.15,
+    "right_shoulder_roll_joint": -0.16,
+    "right_shoulder_yaw_joint": 0.06,
+    "right_elbow_joint": 1.05,
+    "right_wrist_roll_joint": -0.12,
     "right_wrist_pitch_joint": 0.0,
     "right_wrist_yaw_joint": 0.0,
 }
@@ -184,21 +188,21 @@ ARM_WITHDRAW: Dict[str, float] = {
 }
 
 LEFT_ARM_STAND: Dict[str, float] = {
-    "left_shoulder_pitch_joint": 0.2,
-    "left_shoulder_roll_joint": 0.2,
-    "left_shoulder_yaw_joint": 0.0,
-    "left_elbow_joint": 1.28,
-    "left_wrist_roll_joint": 0.0,
+    "left_shoulder_pitch_joint": 0.15,
+    "left_shoulder_roll_joint": 0.16,
+    "left_shoulder_yaw_joint": -0.06,
+    "left_elbow_joint": 1.05,
+    "left_wrist_roll_joint": 0.12,
     "left_wrist_pitch_joint": 0.0,
     "left_wrist_yaw_joint": 0.0,
 }
 
 LEFT_ARM_COUNTERBALANCE: Dict[str, float] = {
-    "left_shoulder_pitch_joint": 0.05,
-    "left_shoulder_roll_joint": 0.24,
-    "left_shoulder_yaw_joint": 0.0,
-    "left_elbow_joint": 1.22,
-    "left_wrist_roll_joint": 0.0,
+    "left_shoulder_pitch_joint": 0.08,
+    "left_shoulder_roll_joint": 0.18,
+    "left_shoulder_yaw_joint": -0.05,
+    "left_elbow_joint": 1.04,
+    "left_wrist_roll_joint": 0.10,
     "left_wrist_pitch_joint": 0.0,
     "left_wrist_yaw_joint": 0.0,
 }
@@ -250,11 +254,11 @@ LEFT_ARM_WITHDRAW: Dict[str, float] = {
 }
 
 RIGHT_ARM_COUNTERBALANCE: Dict[str, float] = {
-    "right_shoulder_pitch_joint": 0.05,
-    "right_shoulder_roll_joint": -0.24,
-    "right_shoulder_yaw_joint": 0.0,
-    "right_elbow_joint": 1.22,
-    "right_wrist_roll_joint": 0.0,
+    "right_shoulder_pitch_joint": 0.08,
+    "right_shoulder_roll_joint": -0.18,
+    "right_shoulder_yaw_joint": 0.05,
+    "right_elbow_joint": 1.04,
+    "right_wrist_roll_joint": -0.10,
     "right_wrist_pitch_joint": 0.0,
     "right_wrist_yaw_joint": 0.0,
 }
@@ -367,6 +371,34 @@ HAND_OPEN_LEFT: Dict[str, float] = {
     "L_ring_proximal_joint": 0.0,
     "L_pinky_proximal_joint": 0.0,
 }
+
+HAND_RELAXED: Dict[str, float] = {
+    "R_thumb_proximal_yaw_joint": 0.45,
+    "R_thumb_proximal_pitch_joint": 0.18,
+    "R_index_proximal_joint": 0.32,
+    "R_middle_proximal_joint": 0.38,
+    "R_ring_proximal_joint": 0.46,
+    "R_pinky_proximal_joint": 0.55,
+}
+
+HAND_RELAXED_LEFT: Dict[str, float] = {
+    "L_thumb_proximal_yaw_joint": 0.45,
+    "L_thumb_proximal_pitch_joint": 0.18,
+    "L_index_proximal_joint": 0.32,
+    "L_middle_proximal_joint": 0.38,
+    "L_ring_proximal_joint": 0.46,
+    "L_pinky_proximal_joint": 0.55,
+}
+
+
+def blend_hand_pose(pose_a: Dict[str, float], pose_b: Dict[str, float], alpha: float) -> Dict[str, float]:
+    """在两种五指关节目标之间线性插值，用于距物体渐进预成形抓放。"""
+    t = float(np.clip(alpha, 0.0, 1.0))
+    keys = set(pose_a.keys()) | set(pose_b.keys())
+    return {
+        k: (1.0 - t) * float(pose_a.get(k, 0.0)) + t * float(pose_b.get(k, 0.0))
+        for k in keys
+    }
 
 HAND_GRASP_LEFT: Dict[str, float] = {
     "L_thumb_proximal_yaw_joint": 1.0,
