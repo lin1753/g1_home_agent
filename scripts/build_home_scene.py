@@ -45,6 +45,60 @@ def yaw_to_quat_str(yaw: float) -> str:
     return f"{math.cos(yaw / 2.0):.8f} 0 0 {math.sin(yaw / 2.0):.8f}"
 
 
+def _ensure_procedural_textures() -> None:
+    """在 assets/textures/ 下确定性生成可无缝平铺的布艺、地毯与哑光烤漆程序化纹理。"""
+    from PIL import Image
+
+    tex_dir = os.path.join(ASSETS, "textures")
+    os.makedirs(tex_dir, exist_ok=True)
+    n = 512
+    rng = np.random.default_rng(42)
+    yy, xx = np.mgrid[0:n, 0:n]
+
+    def _save_tile(fname: str, arr: np.ndarray) -> None:
+        path = os.path.join(tex_dir, fname)
+        if os.path.exists(path):
+            return
+        img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
+        img.save(path, optimize=True)
+
+    # 1) 蓝灰亚麻织物 (Sofa / Bed duvet / StudyChair)
+    weave_b = (
+        6.5 * np.sin(2.0 * math.pi * xx / 4.0)
+        + 6.5 * np.sin(2.0 * math.pi * yy / 4.0)
+        + 3.5 * np.sin(2.0 * math.pi * (xx + yy) / 8.0)
+        + rng.normal(0.0, 4.0, (n, n))
+    )
+    base_b = np.array([92.0, 114.0, 134.0], dtype=np.float32)[None, None, :]
+    _save_tile("fabric_linen_blue.png", base_b + weave_b[:, :, None])
+
+    # 2) 暖米白粗亚麻布 (Cushions / Bed sheet / Curtains)
+    weave_c = (
+        4.5 * np.sin(2.0 * math.pi * xx / 4.0)
+        + 4.5 * np.sin(2.0 * math.pi * yy / 4.0)
+        + rng.normal(0.0, 3.0, (n, n))
+    )
+    base_c = np.array([224.0, 212.0, 194.0], dtype=np.float32)[None, None, :]
+    _save_tile("fabric_cream_weave.png", base_c + weave_c[:, :, None])
+
+    # 3) 暖调圈绒编织地毯 (Living/Bedroom/Study rugs)
+    knot = (
+        7.5 * np.cos(2.0 * math.pi * xx / 6.0) * np.cos(2.0 * math.pi * yy / 6.0)
+        + 4.0 * np.sin(2.0 * math.pi * yy / 12.0)
+        + rng.normal(0.0, 5.5, (n, n))
+    )
+    base_r = np.array([205.0, 196.0, 181.0], dtype=np.float32)[None, None, :]
+    _save_tile("rug_woven.png", base_r + knot[:, :, None])
+
+    # 4) 哑光深岩灰烤漆橱柜门纹 (KitchenCounter / SideCabinet / EntryConsole)
+    grain_m = (
+        2.2 * np.sin(2.0 * math.pi * xx / 16.0)
+        + rng.normal(0.0, 2.2, (n, n))
+    )
+    base_m = np.array([68.0, 81.0, 94.0], dtype=np.float32)[None, None, :]
+    _save_tile("cabinet_matte_slate.png", base_m + grain_m[:, :, None])
+
+
 def _rewrite_asset_file(rel_dir: str, file_path: str) -> str:
     return f"{rel_dir}/{file_path}".replace("\\", "/")
 
@@ -166,10 +220,11 @@ def merge_submodel(
                     if "mesh" in ch.attrib and ch.attrib["mesh"] in mesh_map:
                         keep["mesh"] = mesh_map[ch.attrib["mesh"]]
                     keep["group"] = "3"
-                    keep["contype"] = "1"
-                    keep["conaffinity"] = "3"
-                    keep["friction"] = "0.8 0.01 0.002"
-                    keep["solref"] = "0.005 1"
+                    keep["contype"] = "4" if is_pickupable else "1"
+                    keep["conaffinity"] = "15"
+                    keep["condim"] = "4"
+                    keep["friction"] = "1.80 0.040 0.010" if top_name == "obj_Tray" else "0.90 0.015 0.003"
+                    keep["solref"] = "0.010 1.2" if top_name == "obj_Tray" else "0.006 1"
                     keep["solimp"] = "0.95 0.99 0.001"
                     ch.attrib.clear()
                     ch.attrib.update(keep)
@@ -193,6 +248,33 @@ def merge_submodel(
                 _walk(ch)
 
     _walk(root_body)
+
+    if top_name == "obj_Tray":
+        rim_specs = [
+            ("tray_rim_y_pos", "0.0 0.105 0.034", "0.194 0.005 0.014"),
+            ("tray_rim_y_neg", "0.0 -0.105 0.034", "0.194 0.005 0.014"),
+            ("tray_rim_x_pos", "0.194 0.0 0.034", "0.005 0.105 0.014"),
+            ("tray_rim_x_neg", "-0.194 0.0 0.034", "0.005 0.105 0.014"),
+        ]
+        for rname, rpos, rsize in rim_specs:
+            rgeom = ET.Element(
+                "geom",
+                {
+                    "name": rname,
+                    "type": "box",
+                    "pos": rpos,
+                    "size": rsize,
+                    "group": "3",
+                    "contype": "4",
+                    "conaffinity": "15",
+                    "condim": "4",
+                    "friction": "1.80 0.040 0.010",
+                    "solref": "0.010 1.2",
+                    "solimp": "0.95 0.99 0.001",
+                },
+            )
+            root_body.append(rgeom)
+            col_geoms.append(rgeom)
 
     if is_pickupable:
         assert len(col_geoms) > 0, f"{top_name} 缺少碰撞 geom"
@@ -232,7 +314,11 @@ def add_box_geom(parent, name, pos, size, material=None, rgba=None, is_visual=Tr
             "size": size_s,
             "group": "3",
             "contype": "1",
-            "conaffinity": "3",
+            "conaffinity": "15",
+            "condim": "4",
+            "friction": "0.90 0.015 0.003",
+            "solref": "0.006 1",
+            "solimp": "0.95 0.99 0.001",
         })
 
 
@@ -259,6 +345,12 @@ def _add_window_with_curtains(parent, name, x_wall, y_mid, z_mid, face_dir_x, ma
 
 def build_furniture(worldbody, asset_el):
     """构建 V4 12.60m×8.00m 写实两室一厅六区公寓建筑、固定家具与纯被动门/抽屉。"""
+    _ensure_procedural_textures()
+    ET.SubElement(asset_el, "texture", {
+        "name": "tex_skybox", "type": "skybox", "builtin": "gradient",
+        "rgb1": "0.86 0.89 0.92", "rgb2": "0.64 0.69 0.74",
+        "width": "256", "height": "256",
+    })
     tex_defs = [
         ("tex_floor", "textures/light_wood_parquet.png"),
         ("tex_wood_table", "textures/light_wood_planks.png"),
@@ -273,6 +365,10 @@ def build_furniture(worldbody, asset_el):
         ("tex_window_1", "textures/window_bkg1.png"),
         ("tex_window_2", "textures/window_bkg2.png"),
         ("tex_window_3", "textures/window_bkg3.png"),
+        ("tex_fabric_blue", "textures/fabric_linen_blue.png"),
+        ("tex_fabric_cream", "textures/fabric_cream_weave.png"),
+        ("tex_rug_woven", "textures/rug_woven.png"),
+        ("tex_cabinet_slate", "textures/cabinet_matte_slate.png"),
     ]
     for tname, tfile in tex_defs:
         ET.SubElement(asset_el, "texture", {"name": tname, "type": "2d", "file": tfile})
@@ -291,21 +387,21 @@ def build_furniture(worldbody, asset_el):
         {"name": "mat_window_1", "texture": "tex_window_1", "texrepeat": "1 1", "emission": "0.35", "specular": "0.10"},
         {"name": "mat_window_2", "texture": "tex_window_2", "texrepeat": "1 1", "emission": "0.35", "specular": "0.10"},
         {"name": "mat_window_3", "texture": "tex_window_3", "texrepeat": "1 1", "emission": "0.35", "specular": "0.10"},
-        {"name": "mat_counter_base", "rgba": "0.25 0.30 0.35 1", "specular": "0.22"},
-        {"name": "mat_counter_door", "rgba": "0.30 0.36 0.42 1", "specular": "0.25"},
-        {"name": "mat_dark_metal", "rgba": "0.18 0.19 0.21 1", "specular": "0.50"},
-        {"name": "mat_drawer_wood", "rgba": "0.68 0.52 0.36 1", "specular": "0.20"},
-        {"name": "mat_sofa_fabric", "rgba": "0.33 0.42 0.50 1", "specular": "0.08"},
-        {"name": "mat_bed_sheet", "rgba": "0.90 0.89 0.86 1", "specular": "0.05"},
-        {"name": "mat_bed_duvet", "rgba": "0.38 0.48 0.56 1", "specular": "0.06"},
-        {"name": "mat_cushion", "rgba": "0.84 0.75 0.62 1", "specular": "0.06"},
-        {"name": "mat_curtain", "rgba": "0.68 0.64 0.58 1", "specular": "0.04"},
-        {"name": "mat_rug", "rgba": "0.80 0.76 0.70 1", "specular": "0.04"},
-        {"name": "mat_rug_border", "rgba": "0.58 0.52 0.45 1", "specular": "0.04"},
-        {"name": "mat_rug_bed", "rgba": "0.74 0.71 0.66 1", "specular": "0.04"},
-        {"name": "mat_mat_entry", "rgba": "0.42 0.36 0.31 1", "specular": "0.03"},
-        {"name": "mat_door_wood", "rgba": "0.76 0.64 0.50 1", "specular": "0.18"},
-        {"name": "mat_wardrobe", "rgba": "0.86 0.84 0.80 1", "specular": "0.16"},
+        {"name": "mat_counter_base", "texture": "tex_cabinet_slate", "texrepeat": "2 2", "rgba": "0.86 0.90 0.94 1", "specular": "0.22", "shininess": "0.22"},
+        {"name": "mat_counter_door", "texture": "tex_cabinet_slate", "texrepeat": "1 1", "rgba": "0.96 0.98 1.0 1", "specular": "0.26", "shininess": "0.28"},
+        {"name": "mat_dark_metal", "rgba": "0.18 0.19 0.21 1", "specular": "0.52", "shininess": "0.45"},
+        {"name": "mat_drawer_wood", "texture": "tex_walnut", "texrepeat": "1 1", "rgba": "0.95 0.85 0.72 1", "specular": "0.20"},
+        {"name": "mat_sofa_fabric", "texture": "tex_fabric_blue", "texrepeat": "3 2", "rgba": "0.92 0.96 1.0 1", "specular": "0.06"},
+        {"name": "mat_bed_sheet", "texture": "tex_fabric_cream", "texrepeat": "3 3", "rgba": "0.98 0.97 0.95 1", "specular": "0.04"},
+        {"name": "mat_bed_duvet", "texture": "tex_fabric_blue", "texrepeat": "2 2", "rgba": "0.96 0.98 1.0 1", "specular": "0.05"},
+        {"name": "mat_cushion", "texture": "tex_fabric_cream", "texrepeat": "1 1", "rgba": "0.96 0.88 0.76 1", "specular": "0.05"},
+        {"name": "mat_curtain", "texture": "tex_fabric_cream", "texrepeat": "2 4", "rgba": "0.82 0.78 0.72 1", "specular": "0.04"},
+        {"name": "mat_rug", "texture": "tex_rug_woven", "texrepeat": "4 4", "rgba": "0.98 0.95 0.90 1", "specular": "0.03"},
+        {"name": "mat_rug_border", "texture": "tex_rug_woven", "texrepeat": "4 4", "rgba": "0.72 0.66 0.58 1", "specular": "0.03"},
+        {"name": "mat_rug_bed", "texture": "tex_rug_woven", "texrepeat": "4 4", "rgba": "0.90 0.87 0.82 1", "specular": "0.03"},
+        {"name": "mat_mat_entry", "texture": "tex_rug_woven", "texrepeat": "3 2", "rgba": "0.52 0.45 0.39 1", "specular": "0.03"},
+        {"name": "mat_door_wood", "texture": "tex_wood_table", "texrepeat": "1 2", "rgba": "0.90 0.78 0.66 1", "specular": "0.18"},
+        {"name": "mat_wardrobe", "texture": "tex_fabric_cream", "texrepeat": "2 3", "rgba": "0.96 0.95 0.92 1", "specular": "0.16"},
         {"name": "mat_brass", "rgba": "0.78 0.66 0.36 1", "specular": "0.70", "shininess": "0.60"},
         {"name": "mat_steel", "rgba": "0.75 0.77 0.79 1", "specular": "0.65", "shininess": "0.50"},
         {"name": "mat_monitor_screen", "rgba": "0.12 0.17 0.24 1", "specular": "0.45", "emission": "0.08"},
@@ -323,7 +419,8 @@ def build_furniture(worldbody, asset_el):
     })
     ET.SubElement(worldbody, "geom", {
         "name": "floor_col", "type": "plane", "pos": "-0.10 -1.20 0", "size": "8.0 6.5 0.05",
-        "group": "3", "contype": "1", "conaffinity": "3", "friction": "0.8 0.01 0.002",
+        "group": "3", "contype": "1", "conaffinity": "15", "condim": "4",
+        "friction": "0.90 0.015 0.003", "solref": "0.006 1", "solimp": "0.95 0.99 0.001",
     })
 
     # 各功能区地面拼花/地毯叠层 (纯视觉 group=2)
@@ -365,12 +462,16 @@ def build_furniture(worldbody, asset_el):
     add_box_geom(room_body, "bdoor_jamb_n", [3.55, -0.955, 1.05], [0.065, 0.02, 1.05], material="mat_walnut", is_collision=False)
     add_box_geom(room_body, "bdoor_jamb_s", [3.55, -2.095, 1.05], [0.065, 0.02, 1.05], material="mat_walnut", is_collision=False)
 
-    # 踢脚线 (纯视觉)
+    # 踢脚线 (纯视觉: 四周外墙 + 室内隔断墙)
     baseboards = [
         ([0.0, 2.796, 0.045], [6.20, 0.004, 0.045]),
         ([0.0, -5.196, 0.045], [6.20, 0.004, 0.045]),
         ([-6.396, -1.20, 0.045], [0.004, 3.98, 0.045]),
         ([6.196, -1.20, 0.045], [0.004, 3.98, 0.045]),
+        ([3.496, 0.92, 0.045], [0.004, 1.85, 0.045]),
+        ([3.604, 0.92, 0.045], [0.004, 1.85, 0.045]),
+        ([-3.696, 1.90, 0.045], [0.004, 0.88, 0.045]),
+        ([-4.95, -2.546, 0.045], [1.42, 0.004, 0.045]),
     ]
     for idx, (bp, bs) in enumerate(baseboards):
         add_box_geom(room_body, f"baseboard_{idx}", bp, bs, material="mat_walnut", is_collision=False)
@@ -429,6 +530,8 @@ def build_furniture(worldbody, asset_el):
     # =========================================================================
     table = ET.SubElement(worldbody, "body", {"name": "DiningTable"})
     add_box_geom(table, "table_top", [0.10, -1.575, 0.730], [0.75, 0.425, 0.020], material="mat_wood_table")
+    add_box_geom(table, "table_apron_n", [0.10, -1.22, 0.685], [0.68, 0.014, 0.028], material="mat_walnut", is_collision=False)
+    add_box_geom(table, "table_apron_s", [0.10, -1.93, 0.685], [0.68, 0.014, 0.028], material="mat_walnut", is_collision=False)
     for idx, (lx, ly) in enumerate([(-0.57, -1.92), (0.77, -1.92), (-0.57, -1.23), (0.77, -1.23)]):
         add_box_geom(table, f"table_leg_{idx}", [lx, ly, 0.355], [0.03, 0.03, 0.355], material="mat_dark_metal")
 
@@ -479,11 +582,14 @@ def build_furniture(worldbody, asset_el):
     # =========================================================================
     ctable = ET.SubElement(worldbody, "body", {"name": "CoffeeTable"})
     add_box_geom(ctable, "ctable_top", [-4.85, -0.65, 0.660], [0.45, 0.50, 0.020], material="mat_wood_table")
+    add_box_geom(ctable, "ctable_apron", [-4.85, -0.65, 0.625], [0.40, 0.45, 0.018], material="mat_walnut", is_collision=False)
     for idx, (lx, ly) in enumerate([(-5.23, -1.08), (-4.47, -1.08), (-5.23, -0.22), (-4.47, -0.22)]):
         add_box_geom(ctable, f"ctable_leg_{idx}", [lx, ly, 0.320], [0.03, 0.03, 0.320], material="mat_dark_metal")
 
     sofa = ET.SubElement(worldbody, "body", {"name": "Sofa"})
     add_box_geom(sofa, "sofa_seat", [-5.93, -0.65, 0.22], [0.35, 0.88, 0.22], material="mat_sofa_fabric")
+    add_box_geom(sofa, "sofa_pad_n", [-5.88, -0.23, 0.445], [0.28, 0.36, 0.022], material="mat_sofa_fabric", is_collision=False)
+    add_box_geom(sofa, "sofa_pad_s", [-5.88, -1.07, 0.445], [0.28, 0.36, 0.022], material="mat_sofa_fabric", is_collision=False)
     add_box_geom(sofa, "sofa_back", [-6.19, -0.65, 0.56], [0.10, 0.88, 0.34], material="mat_sofa_fabric")
     add_box_geom(sofa, "sofa_arm_s", [-5.93, -1.45, 0.42], [0.35, 0.08, 0.20], material="mat_sofa_fabric")
     add_box_geom(sofa, "sofa_arm_n", [-5.93, 0.15, 0.42], [0.35, 0.08, 0.20], material="mat_sofa_fabric")
@@ -677,6 +783,8 @@ def build_scene():
         root.insert(1, opt)
     opt.set("integrator", "implicitfast")
     opt.set("timestep", "0.002")
+    opt.set("iterations", "80")
+    opt.set("noslip_iterations", "3")
 
     vis_el = root.find("visual")
     if vis_el is None:
@@ -687,6 +795,17 @@ def build_scene():
         glob_el = ET.SubElement(vis_el, "global")
     glob_el.set("offwidth", "1280")
     glob_el.set("offheight", "960")
+    qual_el = vis_el.find("quality")
+    if qual_el is None:
+        qual_el = ET.SubElement(vis_el, "quality")
+    qual_el.set("shadowsize", "8192")
+    qual_el.set("offsamples", "4")
+    hl_el = vis_el.find("headlight")
+    if hl_el is None:
+        hl_el = ET.SubElement(vis_el, "headlight")
+    hl_el.set("ambient", "0.22 0.22 0.21")
+    hl_el.set("diffuse", "0.32 0.31 0.29")
+    hl_el.set("specular", "0.12 0.12 0.12")
 
     asset_el = root.find("asset")
     assert asset_el is not None
@@ -698,16 +817,26 @@ def build_scene():
     for l in list(worldbody.findall("light")):
         worldbody.remove(l)
     ET.SubElement(worldbody, "light", {
-        "name": "light_main", "pos": "-0.20 -1.00 4.5", "dir": "0 0 -1",
-        "directional": "true", "diffuse": "0.86 0.85 0.82", "specular": "0.26 0.26 0.26",
+        "name": "light_main", "pos": "-0.20 -1.00 4.6", "dir": "0 0 -1",
+        "directional": "true", "diffuse": "0.84 0.82 0.78", "specular": "0.24 0.24 0.24",
     })
     ET.SubElement(worldbody, "light", {
-        "name": "light_north_fill", "pos": "-0.50 -2.0 2.8", "dir": "0 0.80 -0.60",
-        "directional": "true", "diffuse": "0.48 0.48 0.48", "castshadow": "false",
+        "name": "light_north_fill", "pos": "-0.50 -2.0 2.9", "dir": "0 0.80 -0.60",
+        "directional": "true", "diffuse": "0.42 0.41 0.40", "castshadow": "false",
     })
     ET.SubElement(worldbody, "light", {
-        "name": "light_south_fill", "pos": "0.50 1.0 2.8", "dir": "0 -0.80 -0.60",
-        "directional": "true", "diffuse": "0.34 0.34 0.34", "castshadow": "false",
+        "name": "light_south_fill", "pos": "0.50 1.0 2.9", "dir": "0 -0.80 -0.60",
+        "directional": "true", "diffuse": "0.32 0.32 0.31", "castshadow": "false",
+    })
+    ET.SubElement(worldbody, "light", {
+        "name": "light_living_fill", "pos": "-4.80 -0.60 2.6", "directional": "false",
+        "diffuse": "0.30 0.29 0.27", "specular": "0.08 0.08 0.08",
+        "attenuation": "1.0 0.10 0.02", "castshadow": "false",
+    })
+    ET.SubElement(worldbody, "light", {
+        "name": "light_bedroom_fill", "pos": "4.90 0.20 2.6", "directional": "false",
+        "diffuse": "0.28 0.27 0.25", "specular": "0.08 0.08 0.08",
+        "attenuation": "1.0 0.12 0.02", "castshadow": "false",
     })
 
     pelvis = worldbody.find("body[@name='pelvis']")

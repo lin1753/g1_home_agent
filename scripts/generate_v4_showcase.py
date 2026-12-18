@@ -32,8 +32,8 @@ PANELS: List[Tuple[str, str]] = [
         "4. Room Door Recovery (DOOR_CLOSED -> BedroomLamp -> Close Door)",
     ),
     (
-        os.path.join(OUT, "agent_verify", "v4_3_final.png"),
-        "5. Bimanual Tray Delivery (Bread + GlassCup -> CoffeeTable)",
+        os.path.join(OUT, "v4_verify", "v4_2_tray_level_carry.png"),
+        "5. V4.2 Level Bimanual Tray Carry (SO(3) IK + 50Hz Stabilization)",
     ),
     (
         os.path.join(OUT, "v4_verify", "v4_1_deep_squat_grasp.png"),
@@ -60,7 +60,7 @@ def main() -> None:
     canvas = Image.new("RGB", (W, H), (18, 22, 30))
     draw = ImageDraw.Draw(canvas)
 
-    title = "Unitree G1 + Inspire DFQ 5-Finger Home Agent (V4.1 Architecture Showcase)"
+    title = "Unitree G1 + Inspire DFQ 5-Finger Home Agent (V4.2 Architecture Showcase)"
     tbox = draw.textbbox((0, 0), title, font=f_title)
     draw.text(((W - (tbox[2] - tbox[0])) / 2.0, 20), title, font=f_title, fill=(238, 242, 248))
 

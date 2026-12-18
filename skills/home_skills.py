@@ -648,7 +648,7 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, An
                     ok_w, err_w, det_w = sim.walk_to_pose((dx, dy), dyaw, wps)
                     if not ok_w:
                         return _err(err_w, det_w, object=canon, hand=use_side)
-            else:
+            elif not ometa.get("is_tray"):
                 if not sim.hold_station(0.65, hold_xy=(dx, dy), hold_yaw=dyaw, precise=True, quiet_stance=False):
                     return _err("ROBOT_FALLEN", "双手抓取对正时失稳", object=canon, hand=use_side)
 

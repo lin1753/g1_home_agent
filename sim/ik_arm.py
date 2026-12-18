@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import mujoco
 import numpy as np
@@ -45,6 +45,12 @@ Q_NATURAL = np.array([0.0, 0.06, -0.45, -0.18, 0.0, 0.85, 0.0, 0.0, 0.0], dtype=
 Q_NATURAL_LEFT = np.array([0.0, 0.06, -0.45, 0.18, 0.0, 0.85, 0.0, 0.0, 0.0], dtype=float)
 Q_NATURAL_BIMANUAL = np.array(
     [0.0, 0.06, -0.45, -0.20, 0.0, 0.85, 0.0, 0.0, 0.0, -0.45, 0.20, 0.0, 0.85, 0.0, 0.0, 0.0],
+    dtype=float,
+)
+Q_NATURAL_SINGLE_CARRY_RIGHT = np.array([0.0, 0.0, -0.26, -0.22, 0.06, 0.08, 0.0, 0.0, 0.0], dtype=float)
+Q_NATURAL_SINGLE_CARRY_LEFT = np.array([0.0, 0.0, -0.26, 0.22, -0.06, 0.08, 0.0, 0.0, 0.0], dtype=float)
+Q_NATURAL_BIMANUAL_CARRY = np.array(
+    [0.0, -0.06, -0.26, -0.20, 0.06, 0.08, 0.0, 0.0, 0.0, -0.26, 0.20, -0.06, 0.08, 0.0, 0.0, 0.0],
     dtype=float,
 )
 
@@ -157,15 +163,29 @@ ARM_HIGH_READY: Dict[str, float] = {
     "right_wrist_yaw_joint": 0.0,
 }
 
-# 自然水平胸前携带位：保持所携物体直立且高于 0.75m 台面
+# 自然屈肘胸前携带位：几何肘弯 ~69° (elbow=0.08 rad, z≈0.93m)，降低前倾力矩并保持物体直立高于 0.75-0.85m 台面
 ARM_CARRY_HIGH: Dict[str, float] = {
     "waist_yaw_joint": 0.0,
     "waist_roll_joint": 0.0,
     "waist_pitch_joint": 0.0,
-    "right_shoulder_pitch_joint": -0.30,
-    "right_shoulder_roll_joint": -0.22,
-    "right_shoulder_yaw_joint": 0.0,
-    "right_elbow_joint": 0.12,
+    "right_shoulder_pitch_joint": -0.26,
+    "right_shoulder_roll_joint": -0.20,
+    "right_shoulder_yaw_joint": 0.06,
+    "right_elbow_joint": 0.08,
+    "right_wrist_roll_joint": 0.0,
+    "right_wrist_pitch_joint": 0.0,
+    "right_wrist_yaw_joint": 0.0,
+}
+
+# 收肘贴身抬高预备位：B 方案高净空收臂，全程前探 <= 0.24m、末端全包络 Z>=0.99m，绝不擦挂桌沿
+ARM_TUCK_RAISE: Dict[str, float] = {
+    "waist_yaw_joint": 0.0,
+    "waist_roll_joint": 0.0,
+    "waist_pitch_joint": 0.0,
+    "right_shoulder_pitch_joint": 0.60,
+    "right_shoulder_roll_joint": -0.75,
+    "right_shoulder_yaw_joint": -0.45,
+    "right_elbow_joint": -0.65,
     "right_wrist_roll_joint": 0.0,
     "right_wrist_pitch_joint": 0.0,
     "right_wrist_yaw_joint": 0.0,
@@ -231,10 +251,23 @@ LEFT_ARM_CARRY_HIGH: Dict[str, float] = {
     "waist_yaw_joint": 0.0,
     "waist_roll_joint": 0.0,
     "waist_pitch_joint": 0.0,
-    "left_shoulder_pitch_joint": -0.30,
-    "left_shoulder_roll_joint": 0.22,
-    "left_shoulder_yaw_joint": 0.0,
-    "left_elbow_joint": 0.12,
+    "left_shoulder_pitch_joint": -0.26,
+    "left_shoulder_roll_joint": 0.20,
+    "left_shoulder_yaw_joint": -0.06,
+    "left_elbow_joint": 0.08,
+    "left_wrist_roll_joint": 0.0,
+    "left_wrist_pitch_joint": 0.0,
+    "left_wrist_yaw_joint": 0.0,
+}
+
+LEFT_ARM_TUCK_RAISE: Dict[str, float] = {
+    "waist_yaw_joint": 0.0,
+    "waist_roll_joint": 0.0,
+    "waist_pitch_joint": 0.0,
+    "left_shoulder_pitch_joint": 0.60,
+    "left_shoulder_roll_joint": 0.75,
+    "left_shoulder_yaw_joint": 0.45,
+    "left_elbow_joint": -0.65,
     "left_wrist_roll_joint": 0.0,
     "left_wrist_pitch_joint": 0.0,
     "left_wrist_yaw_joint": 0.0,
@@ -320,6 +353,10 @@ _GRASP_TAXONOMY: Dict[str, Dict[str, float]] = {
     "bimanual_handles": {
         "thumb_yaw": 0.65, "thumb_pitch": 0.35,
         "index": 1.10, "middle": 1.10, "ring": 1.10, "pinky": 1.10,
+    },
+    "tray_rim": {
+        "thumb_yaw": 0.60, "thumb_pitch": 0.28,
+        "index": 0.68, "middle": 0.68, "ring": 0.68, "pinky": 0.68,
     },
     "bimanual_or_rim": {
         "thumb_yaw": 0.65, "thumb_pitch": 0.35,
@@ -410,6 +447,58 @@ HAND_GRASP_LEFT: Dict[str, float] = {
 }
 
 
+def _so3_rot_error(R_cur: np.ndarray, R_des: np.ndarray) -> np.ndarray:
+    """计算将当前世界姿态 R_cur 旋至 R_des 的三维世界系轴角误差向量。"""
+    R_err = R_des @ R_cur.T
+    cos_th = float(np.clip(0.5 * (float(np.trace(R_err)) - 1.0), -1.0, 1.0))
+    th = math.acos(cos_th)
+    skew = np.array([
+        R_err[2, 1] - R_err[1, 2],
+        R_err[0, 2] - R_err[2, 0],
+        R_err[1, 0] - R_err[0, 1],
+    ], dtype=float)
+    sn = float(np.linalg.norm(skew))
+    if sn > 1e-6:
+        return (th / sn) * skew
+    if cos_th < 0.0:
+        diag = np.diag(R_err)
+        idx = int(np.argmax(diag))
+        v = np.zeros(3, dtype=float)
+        v[idx] = 1.0
+        axis = R_err[:, idx] + v
+        an = float(np.linalg.norm(axis))
+        if an > 1e-6:
+            return math.pi * (axis / an)
+        return np.array([math.pi, 0.0, 0.0], dtype=float)
+    return 0.5 * skew
+
+
+def bimanual_grasp_frames(
+    u_fwd: np.ndarray,
+    u_right: np.ndarray,
+    cradle_rad: float = 0.22,
+):
+    """生成左右手对称夹持托盘/锅耳的 SO(3) 世界旋转矩阵 (-X 掌心朝内, -Y 指尖朝前, 拇指朝上微内托)。"""
+    uf = np.asarray(u_fwd[:3], dtype=float)
+    uf = uf / max(float(np.linalg.norm(uf)), 1e-9)
+    ur = np.asarray(u_right[:3], dtype=float)
+    ur = ur / max(float(np.linalg.norm(ur)), 1e-9)
+    uu = np.cross(uf, -ur)
+    uu = uu / max(float(np.linalg.norm(uu)), 1e-9)
+    c, sn = math.cos(float(cradle_rad)), math.sin(float(cradle_rad))
+
+    x_R = c * ur - sn * uu
+    y_R = -uf
+    z_R = -sn * ur - c * uu
+    R_R = np.column_stack([x_R, y_R, z_R])
+
+    x_L = -c * ur - sn * uu
+    y_L = -uf
+    z_L = -sn * ur + c * uu
+    R_L = np.column_stack([x_L, y_L, z_L])
+    return R_R, R_L
+
+
 def _tangent_rot_error(z_cur: np.ndarray, des_z: np.ndarray):
     """计算将当前 Z 轴转向目标 des_z 的轴角误差，并投影至正交于 z_cur 的 2D 切平面。"""
     cos_th = float(np.clip(float(np.dot(z_cur, des_z)), -1.0, 1.0))
@@ -446,13 +535,17 @@ def solve_arm_ik(
     tol: float = 0.012,
     damping: float = 0.08,
     null_weight: float = 0.12,
+    target_R: Optional[np.ndarray] = None,
+    ori_weight: float = 0.0,
+    q_nat_override: Optional[np.ndarray] = None,
+    lock_waist: bool = False,
 ) -> Dict:
-    """求解左/右臂+腰部 9-DoF 位置(+可选物体+Z轴直立约束)逆运动学，零 mutation。"""
+    """求解左/右臂+腰部 9-DoF 位置(+可选 Z轴直立或全 3-DoF SO(3) 姿态)逆运动学，零 mutation。"""
     if side not in ("right", "left"):
         raise ValueError(f"side 必须为 'right' 或 'left', 实际: {side}")
 
     ik_joints = IK_JOINTS_RIGHT if side == "right" else IK_JOINTS_LEFT
-    q_nat = Q_NATURAL if side == "right" else Q_NATURAL_LEFT
+    q_nat = np.asarray(q_nat_override, dtype=float) if q_nat_override is not None else (Q_NATURAL if side == "right" else Q_NATURAL_LEFT)
     hand_body_name = "R_hand_base_link" if side == "right" else "L_hand_base_link"
     site_name = "right_grasp_site" if side == "right" else "left_grasp_site"
 
@@ -475,9 +568,9 @@ def solve_arm_ik(
         v_adrs.append(int(m.jnt_dofadr[jid]))
         j_lo, j_hi = float(m.jnt_range[jid, 0]), float(m.jnt_range[jid, 1])
         if jn == "waist_yaw_joint":
-            j_lo, j_hi = max(j_lo, -0.55), min(j_hi, 0.55)
+            j_lo, j_hi = (0.0, 0.0) if lock_waist else (max(j_lo, -0.55), min(j_hi, 0.55))
         elif jn == "waist_pitch_joint":
-            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.45)
+            j_lo, j_hi = (0.0, 0.0) if lock_waist else (max(j_lo, -0.05), min(j_hi, 0.45))
         lo[k], hi[k] = j_lo, j_hi
 
     if q_seed is not None:
@@ -518,14 +611,29 @@ def solve_arm_ik(
         err_p = target - cur_p
         z_cur = (Rh @ R_loc)[:, 2]
         err_r, th, basis = _tangent_rot_error(z_cur, des_z)
+        err_o = _so3_rot_error(Rh @ R_loc, target_R) if (target_R is not None and ori_weight > 0.0) else None
 
-        if float(np.linalg.norm(err_p)) < tol and (upright_weight <= 0.0 or th < 0.05):
+        ori_ok = True
+        if err_o is not None:
+            ori_ok = float(np.linalg.norm(err_o)) < 0.06
+        elif upright_weight > 0.0:
+            ori_ok = th < 0.05
+        if float(np.linalg.norm(err_p)) < tol and ori_ok:
             break
 
         mujoco.mj_jac(m, d_ik, jacp, jacr, cur_p, hand_bid)
         Jp = jacp[:, v_adrs]
         Jr = jacr[:, v_adrs]
-        if upright_weight > 0.0:
+        if lock_waist:
+            Jp = Jp.copy()
+            Jr = Jr.copy()
+            Jp[:, :2] = 0.0
+            Jr[:, :2] = 0.0
+        if err_o is not None:
+            w_o = float(ori_weight)
+            J = np.vstack([Jp, w_o * Jr])
+            e = np.concatenate([err_p, w_o * err_o])
+        elif upright_weight > 0.0:
             J = np.vstack([Jp, float(upright_weight) * (basis @ Jr)])
             e = np.concatenate([err_p, float(upright_weight) * (basis @ err_r)])
         else:
@@ -581,10 +689,16 @@ def solve_bimanual_ik(
     tol: float = 0.015,
     damping: float = 0.08,
     null_weight: float = 0.12,
+    target_R_R: Optional[np.ndarray] = None,
+    target_R_L: Optional[np.ndarray] = None,
+    ori_weight: float = 0.0,
+    q_nat_override: Optional[np.ndarray] = None,
+    waist_pitch_limits: Optional[Tuple[float, float]] = None,
 ) -> Dict:
     """求解腰部共享 2 轴 + 左右臂各 7 轴的 16-DoF 双臂耦合零空间 DLS-IK，零 mutation。"""
     ik_joints = IK_JOINTS_BIMANUAL
     n_j = len(ik_joints)
+    q_nat_bi = np.asarray(q_nat_override, dtype=float) if q_nat_override is not None else Q_NATURAL_BIMANUAL
     tgt_R = np.asarray(target_pos_R, dtype=float)
     tgt_L = np.asarray(target_pos_L, dtype=float)
 
@@ -610,7 +724,8 @@ def solve_bimanual_ik(
         if jn == "waist_yaw_joint":
             j_lo, j_hi = max(j_lo, -0.45), min(j_hi, 0.45)
         elif jn == "waist_pitch_joint":
-            j_lo, j_hi = max(j_lo, -0.05), min(j_hi, 0.45)
+            wp_lo, wp_hi = (-0.28, 0.45) if waist_pitch_limits is None else (float(waist_pitch_limits[0]), float(waist_pitch_limits[1]))
+            j_lo, j_hi = max(j_lo, wp_lo), min(j_hi, wp_hi)
         lo[k], hi[k] = j_lo, j_hi
 
     if q_seed is not None:
@@ -619,7 +734,7 @@ def solve_bimanual_ik(
             d_ik.qpos[qa] = float(np.clip(val, lo[k], hi[k]))
     else:
         for k, qa in enumerate(q_adrs):
-            d_ik.qpos[qa] = float(np.clip(0.5 * (d_ik.qpos[qa] + Q_NATURAL_BIMANUAL[k]), lo[k], hi[k]))
+            d_ik.qpos[qa] = float(np.clip(0.5 * (d_ik.qpos[qa] + q_nat_bi[k]), lo[k], hi[k]))
 
     mujoco.mj_kinematics(m, d_ref)
     if p_local_R is None:
@@ -673,11 +788,23 @@ def solve_bimanual_ik(
         z_cur_L = (Rh_L @ R_loc_L)[:, 2]
         err_r_R, th_R, basis_R = _tangent_rot_error(z_cur_R, des_z_R)
         err_r_L, th_L, basis_L = _tangent_rot_error(z_cur_L, des_z_L)
+        use_so3 = (ori_weight > 0.0) and (target_R_R is not None or target_R_L is not None)
+        err_o_R = _so3_rot_error(Rh_R @ R_loc_R, target_R_R) if (use_so3 and target_R_R is not None) else None
+        err_o_L = _so3_rot_error(Rh_L @ R_loc_L, target_R_L) if (use_so3 and target_R_L is not None) else None
+
+        ori_ok_bi = True
+        if use_so3:
+            if err_o_R is not None and float(np.linalg.norm(err_o_R)) >= 0.015:
+                ori_ok_bi = False
+            if err_o_L is not None and float(np.linalg.norm(err_o_L)) >= 0.015:
+                ori_ok_bi = False
+        elif upright_weight > 0.0:
+            ori_ok_bi = (th_R < 0.06 and th_L < 0.06)
 
         if (
             float(np.linalg.norm(err_p_R)) < tol
             and float(np.linalg.norm(err_p_L)) < tol
-            and (upright_weight <= 0.0 or (th_R < 0.06 and th_L < 0.06))
+            and ori_ok_bi
         ):
             break
 
@@ -686,13 +813,30 @@ def solve_bimanual_ik(
         Jp_R, Jr_R = jacp_R[:, v_adrs], jacr_R[:, v_adrs]
         Jp_L, Jr_L = jacp_L[:, v_adrs], jacr_L[:, v_adrs]
 
-        if upright_weight > 0.0:
+        j_rows = [Jp_R, Jp_L]
+        e_parts = [err_p_R, err_p_L]
+        if use_so3:
+            wo = float(ori_weight)
+            if err_o_R is not None:
+                j_rows.append(wo * Jr_R)
+                e_parts.append(wo * err_o_R)
+            elif upright_weight > 0.0:
+                wu = float(upright_weight)
+                j_rows.append(wu * (basis_R @ Jr_R))
+                e_parts.append(wu * (basis_R @ err_r_R))
+            if err_o_L is not None:
+                j_rows.append(wo * Jr_L)
+                e_parts.append(wo * err_o_L)
+            elif upright_weight > 0.0:
+                wu = float(upright_weight)
+                j_rows.append(wu * (basis_L @ Jr_L))
+                e_parts.append(wu * (basis_L @ err_r_L))
+        elif upright_weight > 0.0:
             w = float(upright_weight)
-            J = np.vstack([Jp_R, Jp_L, w * (basis_R @ Jr_R), w * (basis_L @ Jr_L)])
-            e = np.concatenate([err_p_R, err_p_L, w * (basis_R @ err_r_R), w * (basis_L @ err_r_L)])
-        else:
-            J = np.vstack([Jp_R, Jp_L])
-            e = np.concatenate([err_p_R, err_p_L])
+            j_rows.extend([w * (basis_R @ Jr_R), w * (basis_L @ Jr_L)])
+            e_parts.extend([w * (basis_R @ err_r_R), w * (basis_L @ err_r_L)])
+        J = np.vstack(j_rows)
+        e = np.concatenate(e_parts)
 
         JJt = J @ J.T + (damping ** 2) * np.eye(J.shape[0])
         J_pinv = J.T @ np.linalg.inv(JJt)
@@ -700,7 +844,8 @@ def solve_bimanual_ik(
         q_cur = np.array([d_ik.qpos[qa] for qa in q_adrs], dtype=float)
         dq_task = J_pinv @ e
         null_proj = np.eye(n_j) - J_pinv @ J
-        dq_null = null_weight * (null_proj @ (NULL_WEIGHTS_BIMANUAL * (Q_NATURAL_BIMANUAL - q_cur)))
+        eff_null = (0.20 * null_weight) if ori_weight >= 0.80 else null_weight
+        dq_null = eff_null * (null_proj @ (NULL_WEIGHTS_BIMANUAL * (q_nat_bi - q_cur)))
         dq = dq_task + dq_null
 
         step_norm = float(np.linalg.norm(dq))
