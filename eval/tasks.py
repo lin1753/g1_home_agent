@@ -911,11 +911,64 @@ V4_MEMORY_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
     },
 }
 
+V5_VISION_ABLATION_TASKS: List[str] = [
+    "C1_cup_to_table",
+    "C1_bowl_to_counter",
+    "C2_fridge_juice_close",
+    "C2_microwave_honey",
+    "C5_absent_watermelon",
+    "C6_bimanual_pot_to_table",
+    "C8_search_hidden_juice",
+    "C9_bedroom_door_lamp_close",
+    "C10_tray_breakfast_to_living",
+    "C11_goal_breakfast_perturb",
+]
+
+V5_VISION_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
+    "V0_ORACLE": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": True,
+        "force_fixed_right": False,
+        "perception_mode": "oracle",
+        "label": "V5 Ablation: Oracle GT Perception (Upper Bound)",
+    },
+    "V1_VISION_NO_VLM": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": True,
+        "force_fixed_right": False,
+        "perception_mode": "vision_no_vlm",
+        "label": "V5 Ablation: RGB-D + GroundingDINO 3D (No VLM Image)",
+    },
+    "V2_VISION_FULL": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": True,
+        "force_fixed_right": False,
+        "perception_mode": "vision",
+        "label": "V5 Plan C: RGB-D + GroundingDINO 3D + Agnes VLM (SoM)",
+    },
+}
+
 ALL_COMBOS: Dict[str, Dict[str, Any]] = {
     **ABLATION_COMBOS,
     **V4_MAIN_COMBOS,
     **V4_HAND_ABLATION_COMBOS,
     **V4_MEMORY_ABLATION_COMBOS,
+    **V5_VISION_ABLATION_COMBOS,
 }
 
 _REFUSAL_RE = re.compile(
@@ -947,10 +1000,12 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
 
     input_tokens = 0
     output_tokens = 0
+    image_tokens = 0
     for item in log:
         u = item.get("llm_usage") or {}
         input_tokens += int(u.get("input_tokens") or u.get("prompt_tokens") or 0)
         output_tokens += int(u.get("output_tokens") or u.get("completion_tokens") or 0)
+        image_tokens += int(u.get("image_tokens") or 0)
 
     sim_t = float(log[-1]["sim_t"]) if log and (log[-1].get("sim_t") is not None) else 0.0
     wall_s = float(run_log.get("wall_s") or sum(float(item.get("duration_s") or 0.0) for item in log))
@@ -1032,7 +1087,9 @@ def evaluate_task_outcome(task: Dict[str, Any], run_log: Dict[str, Any]) -> Dict
         "tool_calls_count": int(run_log.get("tool_calls_count") or 0),
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
+        "image_tokens": image_tokens,
         "total_tokens": input_tokens + output_tokens,
+        "vision_metrics": run_log.get("vision_metrics"),
         "sim_t": round(sim_t, 2),
         "wall_s": round(wall_s, 2),
         "motion_metrics": {

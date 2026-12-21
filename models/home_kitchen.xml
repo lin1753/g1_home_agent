@@ -1087,7 +1087,7 @@
                 </body>
               </body>
             </body>
-            <camera name="head_cam" pos="0.095 0 0.415" xyaxes="0 -1 0 0.342 0 0.940" fovy="62" />
+            <camera name="head_cam" pos="0.095 0 0.415" xyaxes="0 -1 0 0.4384 0 0.8988" fovy="70" />
           </body>
         </body>
       </body>

@@ -16,6 +16,7 @@ TOOL_EXPORTS = {
     "toggle_appliance": ("skills.home_skills", "toggle_appliance"),
     "transfer_hand": ("skills.home_skills", "transfer_hand"),
     "inspect_view": ("skills.home_skills", "inspect_view"),
+    "scan_view": ("skills.home_skills", "scan_view"),
     "update_plan": ("skills.home_skills", "update_plan"),
 }
 
@@ -88,6 +89,10 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "目标物体、家具/容器/房门或电器标准英文名称。",
                 },
                 "hand": _HAND_PROP,
+                "som_id": {
+                    "type": "integer",
+                    "description": "可选(视觉模式)：若你在 SoM 标注图上看到编号 [k] 的框就是目标物体（即便检测器标签写错了），可传 som_id=k 用该框的精确 RGB-D 3D 坐标执行动作并修正语义地图。",
+                },
             },
             "required": ["target_name"],
         },
@@ -143,6 +148,10 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "单手小件或双手大件标准英文名称（如 GlassCup/Jar/SandwichBread/Tray/Pot/Basket 等）。",
                 },
                 "hand": _HAND_PROP,
+                "som_id": {
+                    "type": "integer",
+                    "description": "可选(视觉模式)：若你在 SoM 标注图上看到编号 [k] 的框就是目标物体（即便检测器标签写错了），可传 som_id=k 用该框的精确 RGB-D 3D 坐标执行动作并修正语义地图。",
+                },
             },
             "required": ["object_name"],
         },
@@ -228,6 +237,24 @@ TOOLS: List[Dict[str, Any]] = [
                 "include_image": {
                     "type": "boolean",
                     "description": "可选：是否附加 head_cam 实时截图供视觉核查（默认 false）。",
+                },
+            },
+        },
+    },
+    {
+        "name": "scan_view",
+        "description": (
+            "驱动机器人真实 3-DoF 腰部关节主动转动扫视并拍摄多帧 RGB-D，更新持久 3D 视觉地图 VisionMap（含 SoM 标注图）。"
+            "mode 可选: 'pan'(左/中/右连拍覆盖整条台面与房间, 默认)、'look_down'(低头俯视脚前方地面寻找掉落物品)、"
+            "'full'(pan+look_down)、'front'(当前朝向单帧)。在视觉感知模式下寻物、确认环境变化或排查地面掉落物时优先调用。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["front", "pan", "look_down", "full"],
+                    "description": "扫视模式：front / pan / look_down / full。",
                 },
             },
         },

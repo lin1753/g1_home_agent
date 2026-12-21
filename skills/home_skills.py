@@ -77,6 +77,26 @@ def _rec_room(sim: G1HomeSim, rname: str, rec: Dict[str, Any]) -> str:
     return get_room_name(sim.meta, 0.5 * (ax0 + ax1), 0.5 * (ay0 + ay1))
 
 
+def _is_vision_mode(sim: G1HomeSim) -> bool:
+    return getattr(sim, "perception_mode", "oracle") != "oracle"
+
+
+def _attach_vlm_image_if_enabled(sim: G1HomeSim, extra: Dict[str, Any], img_b64: Optional[str]) -> None:
+    if img_b64 and getattr(sim, "perception_mode", "oracle") == "vision":
+        extra["_image_b64"] = img_b64
+        extra["image_captured"] = True
+
+
+def _quick_vision_refresh(sim: G1HomeSim, step: int = 0, annotate: bool = True) -> Optional[Dict[str, Any]]:
+    pipe = getattr(sim, "vision_pipeline", None)
+    if pipe is None:
+        return None
+    try:
+        return pipe.perceive_current_view(step=step, annotate=annotate)
+    except Exception:
+        return None
+
+
 def list_objects(sim: G1HomeSim, room_filter: Optional[str] = None) -> Dict[str, Any]:
     rooms_avail = list(sim.meta.get("rooms", {}).keys())
     flt_room = _resolve_room(sim, room_filter)
@@ -91,40 +111,80 @@ def list_objects(sim: G1HomeSim, room_filter: Optional[str] = None) -> Dict[str,
     cur_room = sim.current_room()
     apps = sim.meta.get("appliances", {})
     items = []
+    vis_mode = _is_vision_mode(sim)
 
-    for oname, ometa in sim.meta["objects"].items():
-        if not sim.is_object_visible(oname):
-            continue
-        pos = sim.object_pos(oname)
-        rec = sim.infer_object_receptacle(oname)
-        rm = cur_room if sim.is_holding(oname) else get_room_name(sim.meta, float(pos[0]), float(pos[1]))
-        if flt_room is not None and rm != flt_room and (not sim.is_holding(oname)):
-            continue
-        ego = sim.egocentric_point_info(pos)
-        dist = math.hypot(float(pos[0]) - px, float(pos[1]) - py)
-        is_tray = bool(ometa.get("is_tray", False))
-        entry: Dict[str, Any] = {
-            "name": oname,
-            "kind": "object",
-            "room": rm,
-            "pickupable": True,
-            "openable": False,
-            "receptacle": is_tray,
-            "is_tray": is_tray,
-            "requires_bimanual": bool(ometa.get("requires_bimanual", False)),
-            "grasp_type": ometa.get("grasp_type", "cylindrical_side"),
-            "held_by": sim.hand_holding(oname),
-            "location": rec,
-            "relative_side": ego["relative_side"],
-            "left_hand_dist_m": ego["left_hand_dist_m"],
-            "right_hand_dist_m": ego["right_hand_dist_m"],
-            "recommended_hand": "both" if ometa.get("requires_bimanual") else ego["nearest_hand"],
-            "distance_m": round(dist, 3),
-            "position": [round(float(v), 3) for v in pos],
-        }
-        if is_tray:
-            entry["tray_passengers"] = sim.objects_on_tray()
-        items.append(entry)
+    if vis_mode:
+        vmap = getattr(sim, "vision_map", None)
+        if vmap is not None:
+            for oname, ent in vmap.objects.items():
+                if oname not in sim.meta["objects"]:
+                    continue
+                ometa = sim.meta["objects"][oname]
+                pos = np.asarray(ent["est_pos"], dtype=float)
+                rec = str(ent.get("est_receptacle") or "Floor")
+                rm = cur_room if sim.is_holding(oname) else str(ent.get("est_room") or get_room_name(sim.meta, float(pos[0]), float(pos[1])))
+                if flt_room is not None and rm != flt_room and (not sim.is_holding(oname)):
+                    continue
+                ego = sim.egocentric_point_info(pos)
+                dist = math.hypot(float(pos[0]) - px, float(pos[1]) - py)
+                is_tray = bool(ometa.get("is_tray", False))
+                entry: Dict[str, Any] = {
+                    "name": oname,
+                    "kind": "object",
+                    "room": rm,
+                    "pickupable": True,
+                    "openable": False,
+                    "receptacle": is_tray,
+                    "is_tray": is_tray,
+                    "requires_bimanual": bool(ometa.get("requires_bimanual", False)),
+                    "grasp_type": ometa.get("grasp_type", "cylindrical_side"),
+                    "held_by": sim.hand_holding(oname),
+                    "location": rec,
+                    "observed_by_vision": True,
+                    "est_confidence": round(float(ent.get("confidence", 0.0)), 3),
+                    "stale": bool(ent.get("stale", False)),
+                    "relative_side": ego["relative_side"],
+                    "left_hand_dist_m": ego["left_hand_dist_m"],
+                    "right_hand_dist_m": ego["right_hand_dist_m"],
+                    "recommended_hand": "both" if ometa.get("requires_bimanual") else ego["nearest_hand"],
+                    "distance_m": round(dist, 3),
+                    "position": [round(float(v), 3) for v in pos],
+                }
+                items.append(entry)
+    else:
+        for oname, ometa in sim.meta["objects"].items():
+            if not sim.is_object_visible(oname):
+                continue
+            pos = sim.object_pos(oname)
+            rec = sim.infer_object_receptacle(oname)
+            rm = cur_room if sim.is_holding(oname) else get_room_name(sim.meta, float(pos[0]), float(pos[1]))
+            if flt_room is not None and rm != flt_room and (not sim.is_holding(oname)):
+                continue
+            ego = sim.egocentric_point_info(pos)
+            dist = math.hypot(float(pos[0]) - px, float(pos[1]) - py)
+            is_tray = bool(ometa.get("is_tray", False))
+            entry = {
+                "name": oname,
+                "kind": "object",
+                "room": rm,
+                "pickupable": True,
+                "openable": False,
+                "receptacle": is_tray,
+                "is_tray": is_tray,
+                "requires_bimanual": bool(ometa.get("requires_bimanual", False)),
+                "grasp_type": ometa.get("grasp_type", "cylindrical_side"),
+                "held_by": sim.hand_holding(oname),
+                "location": rec,
+                "relative_side": ego["relative_side"],
+                "left_hand_dist_m": ego["left_hand_dist_m"],
+                "right_hand_dist_m": ego["right_hand_dist_m"],
+                "recommended_hand": "both" if ometa.get("requires_bimanual") else ego["nearest_hand"],
+                "distance_m": round(dist, 3),
+                "position": [round(float(v), 3) for v in pos],
+            }
+            if is_tray:
+                entry["tray_passengers"] = sim.objects_on_tray()
+            items.append(entry)
 
     for rname, rec in sim.meta["receptacles"].items():
         rm = _rec_room(sim, rname, rec)
@@ -189,6 +249,26 @@ def list_objects(sim: G1HomeSim, room_filter: Optional[str] = None) -> Dict[str,
         })
 
     items.sort(key=lambda x: x["distance_m"])
+    if vis_mode:
+        vmap = getattr(sim, "vision_map", None)
+        scanned_rooms = sorted(vmap.scanned_rooms) if vmap is not None else []
+        unscanned = [r for r in rooms_avail if r not in scanned_rooms]
+        return _ok(
+            robot_pose=[round(v, 3) for v in sim.robot_pose()],
+            current_room=cur_room,
+            filtered_room=flt_room,
+            available_rooms=rooms_avail,
+            held_object=sim.held_object,
+            held_right=sim.held["right"],
+            held_left=sim.held["left"],
+            held_bimanual=sim.held_bimanual,
+            perception_mode=sim.perception_mode,
+            scanned_rooms=scanned_rooms,
+            unscanned_rooms=unscanned,
+            unexplored_closed_containers=_unexplored_containers(sim),
+            closed_room_doors=_closed_room_doors(sim),
+            items=items,
+        )
     return _ok(
         robot_pose=[round(v, 3) for v in sim.robot_pose()],
         current_room=cur_room,
@@ -214,6 +294,46 @@ def get_object_info(sim: G1HomeSim, object_name: str) -> Dict[str, Any]:
     px, py, _, _ = sim.robot_pose()
     apps = sim.meta.get("appliances", {})
     if canon in sim.meta["objects"]:
+        if _is_vision_mode(sim):
+            vmap = getattr(sim, "vision_map", None)
+            ent = vmap.get_entry(canon, allow_stale=False) if vmap is not None else None
+            if ent is None and not sim.is_holding(canon):
+                unexp = _unexplored_containers(sim)
+                return _err(
+                    "NOT_OBSERVED_YET",
+                    f"视觉地图中尚未稳定观测到 '{canon}'，请先导航到可能所在家具/容器并调用 scan_view(mode='pan')（或打开容器 {unexp} 后看图确认）",
+                    query=canon,
+                    unexplored_closed_containers=unexp,
+                )
+            ometa = sim.meta["objects"][canon]
+            pos = np.asarray(ent["est_pos"], dtype=float) if ent is not None else sim.object_pos(canon)
+            rec = str(ent.get("est_receptacle") or "HeldByRobot") if ent is not None else "HeldByRobot"
+            rm = sim.current_room() if sim.is_holding(canon) else str(ent.get("est_room") or get_room_name(sim.meta, float(pos[0]), float(pos[1])))
+            ego = sim.egocentric_point_info(pos)
+            dist = math.hypot(float(pos[0]) - px, float(pos[1]) - py)
+            is_tray = bool(ometa.get("is_tray", False))
+            return _ok(
+                name=canon,
+                kind="object",
+                room=rm,
+                pickupable=True,
+                openable=False,
+                receptacle=is_tray,
+                is_tray=is_tray,
+                requires_bimanual=bool(ometa.get("requires_bimanual", False)),
+                grasp_type=ometa.get("grasp_type", "cylindrical_side"),
+                location=rec,
+                observed_by_vision=True,
+                est_confidence=(round(float(ent.get("confidence", 0.0)), 3) if ent is not None else 1.0),
+                held_by=sim.hand_holding(canon),
+                held_by_robot=sim.is_holding(canon),
+                relative_side=ego["relative_side"],
+                left_hand_dist_m=ego["left_hand_dist_m"],
+                right_hand_dist_m=ego["right_hand_dist_m"],
+                recommended_hand="both" if ometa.get("requires_bimanual") else ego["nearest_hand"],
+                distance_m=round(dist, 3),
+                position=[round(float(v), 3) for v in pos],
+            )
         if not sim.is_object_visible(canon):
             unexp = _unexplored_containers(sim)
             return _err(
@@ -317,7 +437,7 @@ def get_object_info(sim: G1HomeSim, object_name: str) -> Dict[str, Any]:
     )
 
 
-def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto") -> Dict[str, Any]:
+def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Optional[int] = None) -> Dict[str, Any]:
     canon = _resolve_name(sim, target_name)
     if canon is None:
         return _err("OBJECT_NOT_FOUND", f"场景中不存在 '{target_name}'")
@@ -327,17 +447,36 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto") -> Dict[st
     dock_hand = hand
 
     if canon in sim.meta["objects"]:
-        if not sim.is_object_visible(canon):
-            unexp = _unexplored_containers(sim)
-            return _err(
-                "NOT_VISIBLE",
-                f"局部可观测模式下暂未发现 '{canon}'，请先导航并打开未探索的关闭容器 {unexp} 寻找",
-                target=canon,
-                unexplored_closed_containers=unexp,
-            )
-        ometa = sim.meta["objects"][canon]
-        obj_pos = sim.object_pos(canon)
-        rec_name = sim.infer_object_receptacle(canon)
+        if _is_vision_mode(sim):
+            vmap = getattr(sim, "vision_map", None)
+            if som_id is not None and vmap is not None:
+                bound = vmap.bind_som_target(int(som_id), canon)
+                if bound is None:
+                    return _err("BAD_ARGS", f"当前最新 SoM 帧中不存在编号 som_id={som_id}，请先 inspect_view/scan_view 查看编号")
+            ent = vmap.get_entry(canon, allow_stale=False) if vmap is not None else None
+            if ent is None:
+                unexp = _unexplored_containers(sim)
+                return _err(
+                    "NOT_OBSERVED_YET",
+                    f"视觉模式下尚未看到 '{canon}'，无法直接导航过去。请先 navigate_to 对应家具/区域后调用 scan_view('pan')，或打开容器 {unexp} 搜寻",
+                    target=canon,
+                    unexplored_closed_containers=unexp,
+                )
+            ometa = sim.meta["objects"][canon]
+            obj_pos = np.asarray(ent["est_pos"], dtype=float)
+            rec_name = str(ent.get("est_receptacle") or "Floor")
+        else:
+            if not sim.is_object_visible(canon):
+                unexp = _unexplored_containers(sim)
+                return _err(
+                    "NOT_VISIBLE",
+                    f"局部可观测模式下暂未发现 '{canon}'，请先导航并打开未探索的关闭容器 {unexp} 寻找",
+                    target=canon,
+                    unexplored_closed_containers=unexp,
+                )
+            ometa = sim.meta["objects"][canon]
+            obj_pos = sim.object_pos(canon)
+            rec_name = sim.infer_object_receptacle(canon)
         if canon == "Tray" and (sim.held["right"] is not None or sim.held["left"] is not None):
             dock_hand = "right" if sim.held["right"] is not None else "left"
         elif ometa.get("requires_bimanual") or hand == "both":
@@ -450,12 +589,23 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto") -> Dict[st
         )
 
     npx, npy, _, nyaw = sim.robot_pose()
+    extra_nav: Dict[str, Any] = {}
+    if _is_vision_mode(sim):
+        v_res = _quick_vision_refresh(sim, annotate=False)
+        if v_res is not None:
+            extra_nav["in_view_detected"] = [
+                {"name": d["name"], "dist_m": d["dist_m"], "est_receptacle": d["est_receptacle"]}
+                for d in v_res["detections"]
+            ]
+            if v_res["events"]:
+                extra_nav["vision_events"] = v_res["events"]
     return _ok(
         target=canon,
         current_room=sim.current_room(),
         hand_hint=dock_hand,
         robot_pose=[round(npx, 3), round(npy, 3), round(nyaw, 3)],
         waypoints_used=len(waypoints),
+        **extra_nav,
     )
 
 
@@ -523,7 +673,19 @@ def _toggle_container(sim: G1HomeSim, container_name: str, open_it: bool, hand: 
         "ergonomic_hand": ergo_hand,
     }
     if open_it:
-        extra["revealed_objects"] = [o for o in sim.meta["objects"] if sim.infer_object_receptacle(o) == canon]
+        if _is_vision_mode(sim):
+            v_res = _quick_vision_refresh(sim, annotate=True)
+            if v_res is not None:
+                extra["observed_after_open"] = v_res["detections"]
+                if v_res["events"]:
+                    extra["vision_events"] = v_res["events"]
+                _attach_vlm_image_if_enabled(sim, extra, v_res.get("som_image_b64"))
+        else:
+            extra["revealed_objects"] = [o for o in sim.meta["objects"] if sim.infer_object_receptacle(o) == canon]
+    elif _is_vision_mode(sim):
+        v_res = _quick_vision_refresh(sim, annotate=False)
+        if v_res is not None:
+            extra["in_view_detected"] = [d["name"] for d in v_res["detections"]]
     return _ok(container=canon, is_open=sim.is_container_open(canon), **extra)
 
 
@@ -535,24 +697,51 @@ def close_container(sim: G1HomeSim, container_name: str, hand: str = "auto") -> 
     return _toggle_container(sim, container_name, open_it=False, hand=hand)
 
 
-def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, Any]:
+def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto", som_id: Optional[int] = None) -> Dict[str, Any]:
     canon = _resolve_name(sim, object_name)
     if canon is None:
         return _err("OBJECT_NOT_FOUND", f"场景中不存在物体 '{object_name}'")
     if canon not in sim.meta["objects"]:
         return _err("NOT_PICKUPABLE", f"'{canon}' 是固定家具/容器/电器，不可拾取")
-    if not sim.is_object_visible(canon):
-        unexp = _unexplored_containers(sim)
-        return _err(
-            "NOT_VISIBLE",
-            f"局部可观测模式下暂未发现 '{canon}'，请先导航并打开未探索容器 {unexp} 寻找",
-            object=canon,
-            unexplored_closed_containers=unexp,
-        )
-
-    ometa = sim.meta["objects"][canon]
-    obj_pos = sim.object_pos(canon)
-    rec_name = sim.infer_object_receptacle(canon)
+    vis_mode = _is_vision_mode(sim)
+    target_pos_override: Optional[np.ndarray] = None
+    target_rec_override: Optional[str] = None
+    if vis_mode:
+        vmap = getattr(sim, "vision_map", None)
+        if som_id is not None and vmap is not None:
+            bound = vmap.bind_som_target(int(som_id), canon)
+            if bound is None:
+                return _err("BAD_ARGS", f"当前最新 SoM 帧中不存在编号 som_id={som_id}，请先 inspect_view/scan_view 查看编号")
+        ent = vmap.get_entry(canon, allow_stale=False) if vmap is not None else None
+        if ent is None:
+            unexp = _unexplored_containers(sim)
+            return _err(
+                "NOT_OBSERVED_YET",
+                f"视觉地图中尚未观测到 '{canon}'，请先导航到目标区域调用 scan_view('pan')/scan_view('look_down') 确认其位置",
+                object=canon,
+                unexplored_closed_containers=unexp,
+            )
+        # 若未由 VLM 通过 som_id 显式纠偏，则执行近距视觉伺服复核刷新 3D 坐标
+        if som_id is None and not ent.get("vlm_rebound_from"):
+            _quick_vision_refresh(sim, annotate=False)
+            ent = vmap.get_entry(canon, allow_stale=True) or ent
+        ometa = sim.meta["objects"][canon]
+        obj_pos = np.asarray(ent["est_pos"], dtype=float).copy()
+        rec_name = str(ent.get("est_receptacle") or "Floor")
+        target_pos_override = obj_pos
+        target_rec_override = rec_name
+    else:
+        if not sim.is_object_visible(canon):
+            unexp = _unexplored_containers(sim)
+            return _err(
+                "NOT_VISIBLE",
+                f"局部可观测模式下暂未发现 '{canon}'，请先导航并打开未探索容器 {unexp} 寻找",
+                object=canon,
+                unexplored_closed_containers=unexp,
+            )
+        ometa = sim.meta["objects"][canon]
+        obj_pos = sim.object_pos(canon)
+        rec_name = sim.infer_object_receptacle(canon)
     ego = sim.egocentric_point_info(obj_pos)
     wants_bimanual = bool(ometa.get("requires_bimanual", False)) or (hand == "both")
 
@@ -653,11 +842,26 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto") -> Dict[str, An
                     return _err("ROBOT_FALLEN", "双手抓取对正时失稳", object=canon, hand=use_side)
 
     sim._sync_hud(hand_note=f"{use_side}: {hand_reason}")
-    ok, err_code, detail = sim.execute_pickup(canon, side=use_side)
+    ok, err_code, detail = sim.execute_pickup(
+        canon,
+        side=use_side,
+        target_pos_override=target_pos_override,
+        target_rec_override=target_rec_override,
+    )
     if not ok:
-        return _err(err_code, detail, object=canon, hand=use_side)
+        err_extra: Dict[str, Any] = {}
+        if vis_mode:
+            v_fail = _quick_vision_refresh(sim, annotate=True)
+            if v_fail is not None:
+                _attach_vlm_image_if_enabled(sim, err_extra, v_fail.get("som_image_b64"))
+        return _err(err_code, detail, object=canon, hand=use_side, **err_extra)
+
+    if vis_mode and getattr(sim, "vision_map", None) is not None:
+        sim.vision_map.mark_held(canon, sim.current_room())
 
     extra: Dict[str, Any] = {"squat_pickup": bool(rec_name == "Floor" or float(obj_pos[2]) < 0.26)}
+    if vis_mode:
+        extra["used_vision_3d_pos"] = [round(float(v), 3) for v in obj_pos]
     if ometa.get("is_tray"):
         extra["tray_passengers"] = sim.objects_on_tray()
     return _ok(
@@ -821,6 +1025,13 @@ def put_down(
     if not ok:
         return _err(err_code, detail, object=placed_obj, receptacle=canon, hand=use_side)
     extra_p: Dict[str, Any] = {}
+    if _is_vision_mode(sim):
+        if getattr(sim, "vision_map", None) is not None:
+            sim.vision_map.mark_placed(placed_obj, canon, np.asarray(slot, dtype=float), sim.current_room())
+        v_after = _quick_vision_refresh(sim, annotate=True)
+        if v_after is not None:
+            extra_p["in_view_after_place"] = [d["name"] for d in v_after["detections"]]
+            _attach_vlm_image_if_enabled(sim, extra_p, v_after.get("som_image_b64"))
     if is_tray_target or placed_obj == "Tray":
         extra_p["tray_passengers"] = sim.objects_on_tray()
     return _ok(
@@ -974,12 +1185,52 @@ def transfer_hand(sim: G1HomeSim, from_hand: str = "auto", to_hand: str = "auto"
 
 def inspect_view(sim: G1HomeSim, include_image: bool = False) -> Dict[str, Any]:
     """用机器人第一人称头部相机 head_cam 观察当前视场内物体、容器及可选截图。"""
+    if _is_vision_mode(sim):
+        want_img = (sim.perception_mode == "vision") and (include_image is not False)
+        v_res = _quick_vision_refresh(sim, annotate=want_img)
+        if v_res is None:
+            return _err("VISION_UNAVAILABLE", "视觉感知管道尚未挂载")
+        extra_v: Dict[str, Any] = {
+            "current_room": sim.current_room(),
+            "perception_mode": sim.perception_mode,
+            "detections": v_res["detections"],
+            "latency_ms": v_res["latency_ms"],
+        }
+        if v_res["events"]:
+            extra_v["vision_events"] = v_res["events"]
+        if want_img:
+            _attach_vlm_image_if_enabled(sim, extra_v, v_res.get("som_image_b64"))
+        return _ok(**extra_v)
     fov = sim.get_head_cam_fov_items()
     extra: Dict[str, Any] = {}
     if bool(include_image):
         extra["_image_b64"] = sim.render_head_cam_jpeg_b64()
         extra["image_captured"] = True
     return _ok(**fov, **extra)
+
+
+def scan_view(sim: G1HomeSim, mode: str = "pan") -> Dict[str, Any]:
+    """驱动 G1 真实 3-DoF 腰部关节主动转动扫视，采集多视角 RGB-D 并更新持久 3D 视觉地图。"""
+    m_low = str(mode or "pan").strip().lower()
+    ok, err_code, detail, frames = sim.execute_scan_view(mode=m_low)
+    if not ok:
+        return _err(err_code, detail, mode=m_low)
+    if _is_vision_mode(sim) and getattr(sim, "vision_pipeline", None) is not None:
+        want_img = (sim.perception_mode == "vision")
+        res = sim.vision_pipeline.perceive_frames(frames, annotate_best=want_img)
+        extra_s: Dict[str, Any] = {}
+        if want_img:
+            _attach_vlm_image_if_enabled(sim, extra_s, res.get("som_image_b64"))
+        return _ok(
+            mode=m_low,
+            current_room=sim.current_room(),
+            views=res["views"],
+            vision_events=res["events"],
+            vision_map_objects=res["vision_map_objects"],
+            **extra_s,
+        )
+    fov = sim.get_head_cam_fov_items()
+    return _ok(mode=m_low, views=[{"view_tag": "front", **fov}])
 
 
 def update_plan(

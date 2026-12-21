@@ -32,6 +32,8 @@ from eval.tasks import (  # noqa: E402
     V4_MEMORY_ABLATION_COMBOS,
     V4_MEMORY_ABLATION_TASKS,
     V4_NEW_TASK_IDS,
+    V5_VISION_ABLATION_COMBOS,
+    V5_VISION_ABLATION_TASKS,
     eval_task_map,
     evaluate_task_outcome,
 )
@@ -281,21 +283,27 @@ def _run_single_episode(
     model: Optional[str],
     mock_mode: bool,
     torch_threads: int,
+    perception_mode_override: str = "",
+    vision_backend: str = "grounding_dino",
 ) -> Dict[str, Any]:
     cfg = ALL_COMBOS[combo]
+    eff_pmode = perception_mode_override or str(cfg.get("perception_mode") or "oracle")
+    eff_vback = "mock" if mock_mode else vision_backend
     sim = _get_worker_sim(torch_threads)
     sim.reset(
         obstacle_pos=task.get("obstacle_pos"),
         init_held=task.get("init_held"),
         partial_obs=bool(task.get("partial_obs", False)),
+        perception_mode=eff_pmode,
     )
     if task.get("setup_perturbations"):
         apply_world_perturbations(sim, task["setup_perturbations"])
 
     if mock_mode:
         client = _build_mock_client_for(task, combo)
+        client.supports_vision = (eff_pmode == "vision")
     else:
-        client = create_llm_client(provider=provider, model=model)
+        client = create_llm_client(provider=provider, model=model) if eff_pmode == "oracle" else None
 
     eff_mode = (
         str(task.get("mode") or "react")
@@ -329,6 +337,8 @@ def _run_single_episode(
         force_fixed_right=bool(cfg.get("force_fixed_right", False)),
         sim_clock_label=task.get("sim_clock_label"),
         routine_name=f"{combo}:{task['id']}",
+        perception_mode=eff_pmode,
+        vision_backend=eff_vback,
     )
     wall_s = round(time.time() - t0, 2)
     run_log["wall_s"] = wall_s
@@ -366,6 +376,9 @@ def main() -> None:
     ap.add_argument("--suite", choices=["v3", "v4_new", "v4"], default="v3", help="任务子集: v3 (C1-C8 20项) / v4_new (C9-C11 9项) / v4 (C1-C11 29项)")
     ap.add_argument("--ablation-hand", action="store_true", help="运行 V4 消融实验 1: 固定右手基线 vs 人体工学左右手与门向")
     ap.add_argument("--ablation-memory", action="store_true", help="运行 V4 消融实验 2: M0_REACT_NONE vs M1_TRUNCATE vs M2_V4_GOAL_LAYERED")
+    ap.add_argument("--ablation-vision", action="store_true", help="运行 V5 视觉消融: V0_ORACLE vs V1_VISION_NO_VLM vs V2_VISION_FULL")
+    ap.add_argument("--perception-mode", choices=["", "oracle", "vision", "vision_no_vlm"], default="", help="可选覆盖感知模式")
+    ap.add_argument("--vision-backend", choices=["grounding_dino", "mock"], default="grounding_dino")
     ap.add_argument("--combos", default="", help="逗号分隔的消融组合列表 (留空按所选 suite/ablation 自动选择)")
     ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示所选 suite 全部任务)")
     ap.add_argument("--repeats", type=int, default=2, help="每组每任务重复次数")
@@ -380,10 +393,14 @@ def main() -> None:
         verify_tasks_feasibility(suite=args.suite)
         return
 
-    if args.ablation_hand and args.ablation_memory:
-        raise ValueError("--ablation-hand 与 --ablation-memory 不能同时启用，请分别运行。")
+    if sum(bool(x) for x in (args.ablation_hand, args.ablation_memory, args.ablation_vision)) > 1:
+        raise ValueError("--ablation-hand / --ablation-memory / --ablation-vision 不能同时启用，请分别运行。")
 
-    if args.ablation_hand:
+    if args.ablation_vision:
+        default_combos = list(V5_VISION_ABLATION_COMBOS.keys())
+        default_task_ids = list(V5_VISION_ABLATION_TASKS)
+        default_out = os.path.join(OUT, "eval_v5", "ablation_vision")
+    elif args.ablation_hand:
         default_combos = list(V4_HAND_ABLATION_COMBOS.keys())
         default_task_ids = list(V4_HAND_ABLATION_TASKS)
         default_out = os.path.join(OUT, "eval_v4", "ablation_hand")
@@ -417,6 +434,8 @@ def main() -> None:
 
     repeats = int(args.repeats)
     workers = max(1, int(args.workers))
+    if args.ablation_vision or args.perception_mode.startswith("vision"):
+        workers = 1  # 防止多线程 EGL 与 RTX 4060 子进程争抢
     torch_threads = 2 if workers > 1 else 4
     out_dir = os.path.abspath(args.out_dir.strip() or default_out)
     runs_dir = os.path.join(out_dir, "runs")
@@ -458,6 +477,8 @@ def main() -> None:
                     args.model,
                     args.mock,
                     torch_threads,
+                    args.perception_mode,
+                    args.vision_backend,
                 ): (combo, task["id"], rep)
                 for combo, task, rep, rpath in schedule
             }
@@ -509,6 +530,14 @@ def main() -> None:
         ok_n = sum(1 for r in sub if r["outcome"]["passed"])
         pct = (100.0 * ok_n / len(sub)) if sub else 0.0
         print(f"  {combo}: {ok_n}/{len(sub)} ({pct:.1f}%)", flush=True)
+        v_errs = [
+            float(r["outcome"]["vision_metrics"]["near_1m_mean_3d_err_cm"])
+            for r in sub
+            if (r["outcome"].get("vision_metrics") or {}).get("near_1m_mean_3d_err_cm") is not None
+        ]
+        if v_errs:
+            img_toks = sum(int(r["outcome"].get("image_tokens") or 0) for r in sub)
+            print(f"     vision near<1m 3D err avg={sum(v_errs)/len(v_errs):.2f}cm | total image_tokens={img_toks}", flush=True)
 
     if llm_fails > 0:
         print(

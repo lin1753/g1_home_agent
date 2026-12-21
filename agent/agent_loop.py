@@ -56,6 +56,14 @@ SYSTEM_PROMPT = """\
 规则: 每次调用一个工具（必须使用标准英文名）；切勿重复盲试同一失败参数；全部要求与安全检查完成后输出简短中文总结。
 """
 
+SYSTEM_PROMPT_VISION = SYSTEM_PROMPT + """
+【V5 真视觉感知闭环模式 (RGB-D + 本地 3D 检测 + Agnes VLM)】
+- 开局你 **不知道** 任何可移动物体的位置！list_objects 仅返回已观测到的物体与静态家具先验。
+- 【先看再拿】需要寻找物体时，先导航到可能区域并调用 `scan_view(mode='pan')` 左右转动腰部扫视建图；排查地面掉落物时调用 `scan_view(mode='look_down')` 低头俯视地面；需核验门/灯/箱内状态时调用 `inspect_view(include_image=True)`。
+- 【SoM 标注图阅读与 VLM 类别纠偏】工具返回的彩色编号框标注图 `[1] Kettle 1.50m` 与 JSON `detections` 一一对应，结合真实画面核验物体类别、是否掉地、容器门内是否真有目标、电器指示灯是否亮起。检测器偶尔会将外观相近的物体标错类别（例如把冰箱里的黄色果汁瓶标成 HoneyBottle）。你必须亲自观察 SoM 标注图：若图上编号 `[k]` 的物体就是目标（如 Juice），直接传 `som_id=k` 调用 `pickup(object_name='Juice', som_id=k)` 或 `navigate_to(target_name='Juice', som_id=k)`，系统会用 `[k]` 的精确 RGB-D 3D 坐标执行动作！
+- 【诚实物理误差恢复】pickup 前系统会自动用近距 RGB-D 复核 3D 坐标；若返回 `NOT_OBSERVED_YET`，请先扫视或打开关闭容器；若返回 `OUT_OF_REACH` 或抓空，请观察附带图像重新 `scan_view` 或调整站位后再试。
+"""
+
 
 def execute_tool(
     sim: G1HomeSim,
@@ -84,7 +92,7 @@ def execute_tool(
             val = args.get("target_name") or args.get("object_name") or args.get("container_name") or args.get("appliance_name")
             if not val:
                 return {"success": False, "error": "BAD_ARGS", "error_detail": "缺少参数 target_name"}
-            return fn(sim, str(val), hand=str(args.get("hand") or "auto"))
+            return fn(sim, str(val), hand=str(args.get("hand") or "auto"), som_id=args.get("som_id"))
         if name in ("open_container", "close_container"):
             val = args.get("container_name") or args.get("target_name") or args.get("object_name")
             if not val:
@@ -94,7 +102,7 @@ def execute_tool(
             val = args.get("object_name") or args.get("target_name")
             if not val:
                 return {"success": False, "error": "BAD_ARGS", "error_detail": "缺少参数 object_name"}
-            return fn(sim, str(val), hand=str(args.get("hand") or "auto"))
+            return fn(sim, str(val), hand=str(args.get("hand") or "auto"), som_id=args.get("som_id"))
         if name == "put_down":
             val = args.get("receptacle_name") or args.get("target_name")
             if not val:
@@ -118,7 +126,9 @@ def execute_tool(
                 to_hand=str(args.get("to_hand") or "auto"),
             )
         if name == "inspect_view":
-            return fn(sim, include_image=bool(args.get("include_image", False)))
+            return fn(sim, include_image=bool(args.get("include_image", getattr(sim, "perception_mode", "oracle") == "vision")))
+        if name == "scan_view":
+            return fn(sim, mode=str(args.get("mode") or "pan"))
         if name == "update_plan":
             return fn(
                 sim,
@@ -269,10 +279,39 @@ def run_agent(
     force_fixed_right: bool = False,
     sim_clock_label: Optional[str] = None,
     routine_name: Optional[str] = None,
+    # --- V5 视觉感知模式参数（默认 oracle 完全向后兼容 V4.2） ---
+    perception_mode: str = "oracle",
+    vision_backend: str = "grounding_dino",
 ) -> Dict[str, Any]:
-    """执行一条自然语言指令的完整 V4 LLM Agent 循环。"""
+    """执行一条自然语言指令的完整 V4/V5 LLM Agent 循环。"""
+    p_mode = str(perception_mode or "oracle")
+    if p_mode not in ("oracle", "vision", "vision_no_vlm"):
+        raise ValueError(f"不支持的 perception_mode: {p_mode}")
+    sim.perception_mode = p_mode
+
+    if p_mode != "oracle":
+        from vision.vision_map import VisionPipeline
+        if sim.vision_pipeline is None or getattr(sim.vision_pipeline.detector, "backend", None) != vision_backend:
+            if sim.vision_pipeline is not None and hasattr(sim.vision_pipeline, "close"):
+                sim.vision_pipeline.close()
+            VisionPipeline(sim, backend=vision_backend)
+        if sim.vision_map is not None:
+            sim.vision_map.reset()
+        if sim.recorder is not None and hasattr(sim.recorder, "set_vision_overlay"):
+            sim.recorder.set_vision_overlay([], vision_badge=sim._vision_badge())
+
     if llm_client is None:
-        llm_client = create_llm_client(provider=provider, model=model)
+        if p_mode == "vision":
+            # 实测 Agnes /v1/messages 图片网关存在兼容 Bug，视觉模式默认走 OpenAI /v1/chat/completions image_url
+            eff_prov = "openai" if provider in ("anthropic", "openai") else provider
+            eff_model = model or ("agnes-2.5-flash" if provider == "anthropic" else None)
+            llm_client = create_llm_client(provider=eff_prov, model=eff_model, supports_vision=True)
+        elif p_mode == "vision_no_vlm":
+            llm_client = create_llm_client(provider=provider, model=model, supports_vision=False)
+        else:
+            llm_client = create_llm_client(provider=provider, model=model)
+    elif p_mode == "vision_no_vlm" and hasattr(llm_client, "supports_vision"):
+        llm_client.supports_vision = False
 
     mode = mode if mode in ("react", "goal") else "react"
     use_auditor = (mode == "goal") if auditor_enabled is None else bool(auditor_enabled)
@@ -290,23 +329,44 @@ def run_agent(
     prev_fixed_right = bool(sim.force_fixed_right)
     sim.force_fixed_right = bool(force_fixed_right)
 
-    init_snap = list_objects(sim)
-    init_ctx: Dict[str, Any] = {
-        "scene": "home_apartment_v4_6zone_g1_inspire",
-        "mode": mode,
-        "current_room": init_snap["current_room"],
-        "available_rooms": init_snap["available_rooms"],
-        "robot_pose": init_snap["robot_pose"],
-        "held_object": init_snap["held_object"],
-        "held_right": init_snap["held_right"],
-        "held_left": init_snap["held_left"],
-        "held_bimanual": init_snap["held_bimanual"],
-        "tray_passengers": init_snap["tray_passengers"],
-        "partial_obs": init_snap["partial_obs"],
-        "unexplored_closed_containers": init_snap["unexplored_closed_containers"],
-        "closed_room_doors": init_snap["closed_room_doors"],
-        "objects_receptacles_appliances": init_snap["items"],
-    }
+    init_image_b64: Optional[str] = None
+    if p_mode != "oracle" and sim.vision_pipeline is not None:
+        init_vis = sim.vision_pipeline.perceive_current_view(step=0, annotate=(p_mode == "vision"))
+        init_image_b64 = init_vis.get("som_image_b64") if p_mode == "vision" else None
+        init_snap = list_objects(sim)
+        init_ctx: Dict[str, Any] = {
+            "scene": "home_apartment_v5_6zone_rgbd_vision",
+            "mode": mode,
+            "perception_mode": p_mode,
+            "current_room": init_snap["current_room"],
+            "available_rooms": init_snap["available_rooms"],
+            "robot_pose": init_snap["robot_pose"],
+            "held_object": init_snap["held_object"],
+            "held_right": init_snap["held_right"],
+            "held_left": init_snap["held_left"],
+            "held_bimanual": init_snap["held_bimanual"],
+            "initial_head_cam_detections": init_vis["detections"],
+            "static_furniture_and_appliances": [it for it in init_snap["items"] if it["kind"] != "object"],
+            "note": "可移动物体初始位置未知，请基于当前首帧视野或主动调用 scan_view/open_container 建图后操作。",
+        }
+    else:
+        init_snap = list_objects(sim)
+        init_ctx = {
+            "scene": "home_apartment_v4_6zone_g1_inspire",
+            "mode": mode,
+            "current_room": init_snap["current_room"],
+            "available_rooms": init_snap["available_rooms"],
+            "robot_pose": init_snap["robot_pose"],
+            "held_object": init_snap["held_object"],
+            "held_right": init_snap["held_right"],
+            "held_left": init_snap["held_left"],
+            "held_bimanual": init_snap["held_bimanual"],
+            "tray_passengers": init_snap["tray_passengers"],
+            "partial_obs": init_snap["partial_obs"],
+            "unexplored_closed_containers": init_snap["unexplored_closed_containers"],
+            "closed_room_doors": init_snap["closed_room_doors"],
+            "objects_receptacles_appliances": init_snap["items"],
+        }
     if sim_clock_label:
         init_ctx["sim_clock"] = sim_clock_label
 
@@ -318,8 +378,20 @@ def run_agent(
     if mem_prefix:
         init_user_parts.append(mem_prefix)
     init_user_parts.append(f"当前场景初始状态:\n{json.dumps(init_ctx, ensure_ascii=False)}")
-
-    messages: List[Dict[str, Any]] = [{"role": "user", "content": "\n\n".join(init_user_parts)}]
+    init_text = "\n\n".join(init_user_parts)
+    if init_image_b64 and getattr(llm_client, "supports_vision", False):
+        if sim.vision_map is not None:
+            sim.vision_map._eval_vlm_images_sent += 1
+        messages: List[Dict[str, Any]] = [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": init_text},
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": init_image_b64}},
+            ],
+        }]
+    else:
+        messages = [{"role": "user", "content": init_text}]
+    active_sys_prompt = SYSTEM_PROMPT_VISION if p_mode != "oracle" else SYSTEM_PROMPT
     tools = anthropic_tools()
 
     log: List[Dict[str, Any]] = []
@@ -331,6 +403,7 @@ def run_agent(
     triggered_hook_ids: set = set()
     total_in_tok = 0
     total_out_tok = 0
+    total_img_tok = 0
 
     sim._sync_hud(room=sim.current_room(), plan=blackboard.hud_plan_summary() or instruction[:48], thought="")
 
@@ -339,7 +412,7 @@ def run_agent(
             t0 = time.time()
             call_messages = compactor.maybe_compact(messages, blackboard)
             try:
-                resp = llm_client.call(SYSTEM_PROMPT, call_messages, tools)
+                resp = llm_client.call(active_sys_prompt, call_messages, tools)
             except RuntimeError as e:
                 final_text = f"(LLM 调用失败，提前终止: {e})"
                 log.append({
@@ -357,6 +430,7 @@ def run_agent(
             usage = resp.get("usage") or {}
             total_in_tok += int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
             total_out_tok += int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+            total_img_tok += int(usage.get("image_tokens") or 0)
 
             reasoning = (resp.get("text") or "").strip()
             tcs = resp.get("tool_calls") or []
@@ -503,6 +577,8 @@ def run_agent(
                 res_text = f"{res_text}\n\n{blackboard.render_recitation()}"
 
             if image_b64 and getattr(llm_client, "supports_vision", False):
+                if sim.vision_map is not None:
+                    sim.vision_map._eval_vlm_images_sent += 1
                 tr_content: Any = [
                     {"type": "text", "text": res_text},
                     {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_b64}},
@@ -541,13 +617,17 @@ def run_agent(
             "compactor_mode": eff_comp_mode,
             "auditor_enabled": bool(use_auditor),
             "force_fixed_right": bool(force_fixed_right),
+            "perception_mode": p_mode,
+            "vision_backend": (vision_backend if p_mode != "oracle" else None),
         },
         "ground_truth": gt,
         "robot_stable": sim.is_stable(),
         "motion_metrics": motion_metrics,
+        "vision_metrics": (sim.vision_map.eval_metrics() if (p_mode != "oracle" and sim.vision_map is not None) else None),
         "token_usage": {
             "input_tokens": total_in_tok,
             "output_tokens": total_out_tok,
+            "image_tokens": total_img_tok,
             "total_tokens": total_in_tok + total_out_tok,
         },
         "memory_stats": {

@@ -242,7 +242,7 @@ class AnthropicLLMClient:
 
 
 class OpenAILLMClient:
-    """OpenAI Chat Completions 兼容客户端 (支持 OpenAI/DeepSeek/Qwen 等)。"""
+    """OpenAI Chat Completions 兼容客户端 (原生支持多模态 image_url + tool_calls，适配 Agnes/OpenAI/Qwen)。"""
 
     def __init__(
         self,
@@ -251,27 +251,46 @@ class OpenAILLMClient:
         max_tokens: int = 4096,
         timeout_s: int = 120,
         retries: int = 3,
+        supports_vision: bool = True,
     ):
-        self.model = model or os.environ.get("AGENT_MODEL", "gpt-4o-mini")
-        self.base_url = (base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com")).rstrip("/")
+        self.model = model or os.environ.get("AGENT_MODEL", "agnes-2.5-flash")
+        env_base = (
+            base_url
+            or os.environ.get("OPENAI_BASE_URL")
+            or os.environ.get("ANTHROPIC_BASE_URL")
+            or ("https://apihub.agnes-ai.com" if ("agnes" in self.model.lower() or os.environ.get("AGNES_API_KEY")) else "https://api.openai.com")
+        )
+        self.base_url = str(env_base).rstrip("/")
         self.max_tokens = int(max_tokens)
         self.timeout_s = int(timeout_s)
         self.retries = int(retries)
-        self.supports_vision: bool = False
+        self.supports_vision: bool = bool(supports_vision)
 
     def _headers(self) -> Dict[str, str]:
         token = (
             os.environ.get("OPENAI_API_KEY", "")
-            or os.environ.get("DEEPSEEK_API_KEY", "")
             or os.environ.get("AGNES_API_KEY", "")
+            or os.environ.get("DEEPSEEK_API_KEY", "")
+            or os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
+            or os.environ.get("ANTHROPIC_API_KEY", "")
         )
         if not token:
-            raise RuntimeError("未检测到 OPENAI_API_KEY / DEEPSEEK_API_KEY 环境变量")
+            raise RuntimeError("未检测到 OPENAI_API_KEY / AGNES_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_AUTH_TOKEN 环境变量")
         return {
             "content-type": "application/json",
             "authorization": f"Bearer {token}",
             "user-agent": "g1-home-agent/1.0",
         }
+
+    @staticmethod
+    def _image_block_to_oai(block: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        src = block.get("source") or {}
+        if src.get("type") == "base64" and src.get("data"):
+            mt = str(src.get("media_type") or "image/jpeg")
+            return {"type": "image_url", "image_url": {"url": f"data:{mt};base64,{src['data']}"}}
+        if block.get("type") == "image_url":
+            return block
+        return None
 
     @staticmethod
     def _to_openai_messages(system_prompt: str, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -303,22 +322,56 @@ class OpenAILLMClient:
             elif role == "user":
                 tool_results = [b for b in content if b.get("type") == "tool_result"]
                 if tool_results:
+                    pending_images: List[Dict[str, Any]] = []
                     for tr in tool_results:
                         rc = tr.get("content", "")
                         if isinstance(rc, list):
-                            rc = "\n".join(
-                                sub.get("text", "")
-                                for sub in rc
-                                if isinstance(sub, dict) and sub.get("type") == "text"
-                            )
+                            txt_parts = []
+                            for sub in rc:
+                                if not isinstance(sub, dict):
+                                    continue
+                                if sub.get("type") == "text":
+                                    txt_parts.append(sub.get("text", ""))
+                                elif sub.get("type") in ("image", "image_url"):
+                                    img_item = OpenAILLMClient._image_block_to_oai(sub)
+                                    if img_item is not None:
+                                        pending_images.append(img_item)
+                            rc = "\n".join(txt_parts)
                         out.append({
                             "role": "tool",
                             "tool_call_id": tr["tool_use_id"],
                             "content": rc,
                         })
+                    # OpenAI/Agnes 协议要求图像以独立 user 消息紧跟在 role="tool" 之后，避免网关把 base64 当纯文本分词
+                    if pending_images:
+                        user_parts: List[Dict[str, Any]] = [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "以上为机器人第一视角 head_cam 实时拍摄的 SoM 视觉标注图"
+                                    "（彩色框编号与文字检测列表对应），请结合图像完成物体确认、门/开关状态识别与下一步规划。"
+                                ),
+                            }
+                        ]
+                        user_parts.extend(pending_images)
+                        out.append({"role": "user", "content": user_parts})
                 else:
-                    texts = [b.get("text", "") for b in content if b.get("type") == "text"]
-                    out.append({"role": "user", "content": "\n".join(texts)})
+                    has_img = any(isinstance(b, dict) and b.get("type") in ("image", "image_url") for b in content)
+                    if has_img:
+                        parts: List[Dict[str, Any]] = []
+                        for b in content:
+                            if not isinstance(b, dict):
+                                continue
+                            if b.get("type") == "text":
+                                parts.append({"type": "text", "text": b.get("text", "")})
+                            elif b.get("type") in ("image", "image_url"):
+                                img_item = OpenAILLMClient._image_block_to_oai(b)
+                                if img_item is not None:
+                                    parts.append(img_item)
+                        out.append({"role": "user", "content": parts})
+                    else:
+                        texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+                        out.append({"role": "user", "content": "\n".join(texts)})
         return out
 
     def call(
@@ -332,17 +385,17 @@ class OpenAILLMClient:
             if tools
             else None
         )
-        payload: Dict[str, Any] = {
-            "model": self.model,
-            "max_tokens": self.max_tokens,
-            "messages": self._to_openai_messages(system_prompt, messages),
-        }
-        if oai_tools:
-            payload["tools"] = oai_tools
-
+        cur_messages = messages if self.supports_vision else _strip_image_blocks(messages)
         url = self.base_url if self.base_url.endswith("/v1") else f"{self.base_url}/v1"
         last_err = None
         for attempt in range(self.retries):
+            payload: Dict[str, Any] = {
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "messages": self._to_openai_messages(system_prompt, cur_messages),
+            }
+            if oai_tools:
+                payload["tools"] = oai_tools
             try:
                 req = urllib.request.Request(
                     f"{url}/chat/completions",
@@ -353,7 +406,7 @@ class OpenAILLMClient:
                 with _llm_open(req, self.timeout_s) as resp:
                     raw = resp.read().decode("utf-8", errors="replace")
                     if resp.status != 200:
-                        raise RuntimeError(f"http {resp.status}: {raw[:200]}")
+                        raise RuntimeError(f"http {resp.status}: {raw[:220]}")
                     data = json.loads(raw)
 
                 choice = (data.get("choices") or [{}])[0]
@@ -367,14 +420,35 @@ class OpenAILLMClient:
                     except json.JSONDecodeError:
                         parsed = {"_unparsed": args_str[:200]}
                     tool_calls.append({"id": tc.get("id"), "name": fn.get("name"), "input": parsed})
+                usage = dict(data.get("usage") or {})
+                pt_det = usage.get("prompt_tokens_details")
+                if isinstance(pt_det, dict) and "image_tokens" in pt_det:
+                    usage["image_tokens"] = int(pt_det.get("image_tokens") or 0)
                 return {
                     "text": msg.get("content") or "",
                     "tool_calls": tool_calls,
                     "stop_reason": choice.get("finish_reason"),
-                    "usage": data.get("usage") or {},
+                    "usage": usage,
                 }
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace")[:220]
+                except Exception:
+                    pass
+                last_err = f"HTTPError {e.code}: {err_body or e.reason}"
+                if e.code in (400, 422) and _has_image_blocks(cur_messages):
+                    self.supports_vision = False
+                    cur_messages = _strip_image_blocks(cur_messages)
+                    continue
+                if attempt < self.retries - 1:
+                    time.sleep(30 if e.code == 429 else 2 * (attempt + 1))
             except Exception as e:
                 last_err = f"{type(e).__name__}: {e}"
+                if _has_image_blocks(cur_messages) and any(k in last_err.lower() for k in ("image", "vision", "multimodal")):
+                    self.supports_vision = False
+                    cur_messages = _strip_image_blocks(cur_messages)
+                    continue
                 if attempt < self.retries - 1:
                     time.sleep(30 if "429" in last_err else 2 * (attempt + 1))
 
@@ -447,11 +521,19 @@ def create_llm_client(
     model: Optional[str] = None,
     base_url: Optional[str] = None,
     mock_responses: Optional[List[Dict[str, Any]]] = None,
+    supports_vision: Optional[bool] = None,
 ):
     if mock_responses is not None or provider == "mock":
-        return MockLLMClient(mock_responses or [])
+        return MockLLMClient(mock_responses or [], supports_vision=bool(supports_vision))
     if provider == "anthropic":
-        return AnthropicLLMClient(model=model, base_url=base_url)
+        c = AnthropicLLMClient(model=model, base_url=base_url)
+        if supports_vision is not None:
+            c.supports_vision = bool(supports_vision)
+        return c
     if provider == "openai":
-        return OpenAILLMClient(model=model, base_url=base_url)
+        return OpenAILLMClient(
+            model=model,
+            base_url=base_url,
+            supports_vision=(True if supports_vision is None else bool(supports_vision)),
+        )
     raise ValueError(f"不支持的 provider: {provider}")

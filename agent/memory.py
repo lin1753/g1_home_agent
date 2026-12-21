@@ -69,6 +69,9 @@ class WorkingBlackboard:
             "held_bimanual": sim.held_bimanual,
             "tray_passengers": sim.objects_on_tray(),
         }
+        # 视觉模式下开局严禁读取任何可移动物体/容器开关真值，仅靠本体感觉与后续相机观测建图
+        if getattr(sim, "perception_mode", "oracle") != "oracle":
+            return
         for oname in sim.meta["objects"]:
             if not sim.is_object_visible(oname):
                 continue
@@ -107,6 +110,21 @@ class WorkingBlackboard:
         """检测非主动放下且原属台面/容器的可见物体是否意外掉落至地面 (Floor)。"""
         anomalies: List[Dict[str, str]] = []
         cur_room = sim.current_room()
+        if getattr(sim, "perception_mode", "oracle") != "oracle":
+            vmap = getattr(sim, "vision_map", None)
+            if vmap is None:
+                return anomalies
+            for oname, entry in vmap.objects.items():
+                if oname in self.intentionally_dropped or sim.is_holding(oname) or entry.get("stale"):
+                    continue
+                if entry.get("est_receptacle") != "Floor":
+                    continue
+                rm = str(entry.get("est_room") or cur_room)
+                if require_same_room and rm != cur_room:
+                    continue
+                orig_rec = self.initial_receptacles.get(oname) or "台面"
+                anomalies.append({"object": oname, "orig_receptacle": orig_rec, "room": rm})
+            return anomalies
         for oname in sim.meta["objects"]:
             if oname in self.intentionally_dropped or sim.is_holding(oname) or not sim.is_object_visible(oname):
                 continue
@@ -194,27 +212,69 @@ class WorkingBlackboard:
                             {"is_on": it.get("is_on"), "room": it.get("room")},
                             detect_unexpected=True,
                         )
-            elif tool_name == "inspect_view":
-                for it in tool_result.get("in_view_objects") or []:
-                    self._sync_belief_item(
-                        "objects", it["name"],
-                        {"location": it.get("location"), "room": it.get("room")},
-                        detect_unexpected=True,
-                    )
-                for it in tool_result.get("in_view_containers") or []:
-                    if "is_open" in it:
-                        cat = "room_doors" if it["name"] == "BedroomDoor" else "containers"
+            elif tool_name in ("scan_view",):
+                for vw in tool_result.get("views") or []:
+                    for det in vw.get("detections") or []:
+                        nm = det.get("name")
+                        if not nm:
+                            continue
+                        loc_d = det.get("est_receptacle")
+                        if loc_d and loc_d != "Floor":
+                            self.initial_receptacles.setdefault(nm, str(loc_d))
                         self._sync_belief_item(
-                            cat, it["name"],
-                            {"is_open": it.get("is_open"), "room": it.get("room")},
+                            "objects", nm,
+                            {"location": loc_d, "room": sim.current_room()},
                             detect_unexpected=True,
                         )
-                for it in tool_result.get("in_view_appliances") or []:
-                    self._sync_belief_item(
-                        "appliances", it["name"],
-                        {"is_on": it.get("is_on"), "room": it.get("room")},
-                        detect_unexpected=True,
-                    )
+                for ev in tool_result.get("events") or []:
+                    if ev.get("type") == "MISSING_FROM_PREV_SPOT":
+                        self._add_alert(f"视觉变化告警: {ev.get('object')} 在原位 {ev.get('prev_receptacle')} 未再检测到")
+                    elif ev.get("type") == "FLOOR_ANOMALY_VISUAL":
+                        onm = ev.get("object")
+                        orig_r = ev.get("prev_receptacle") or self.initial_receptacles.get(str(onm), "台面")
+                        self._add_alert(
+                            f"意外坠地告警: {onm} 在地面 Floor ({ev.get('room')}) 被视觉发现，原位 {orig_r}，"
+                            f"请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起"
+                        )
+            elif tool_name == "inspect_view":
+                if getattr(sim, "perception_mode", "oracle") != "oracle":
+                    for det in tool_result.get("detections") or []:
+                        nm = det.get("name")
+                        if not nm:
+                            continue
+                        loc_d = det.get("est_receptacle")
+                        if loc_d and loc_d != "Floor":
+                            self.initial_receptacles.setdefault(nm, str(loc_d))
+                        self._sync_belief_item(
+                            "objects", nm,
+                            {"location": loc_d, "room": sim.current_room()},
+                            detect_unexpected=True,
+                        )
+                    for ev in tool_result.get("events") or []:
+                        if ev.get("type") == "FLOOR_ANOMALY_VISUAL":
+                            onm = ev.get("object")
+                            self._add_alert(f"意外坠地告警: {onm} 在地面 Floor 被视觉发现，请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起")
+                else:
+                    for it in tool_result.get("in_view_objects") or []:
+                        self._sync_belief_item(
+                            "objects", it["name"],
+                            {"location": it.get("location"), "room": it.get("room")},
+                            detect_unexpected=True,
+                        )
+                    for it in tool_result.get("in_view_containers") or []:
+                        if "is_open" in it:
+                            cat = "room_doors" if it["name"] == "BedroomDoor" else "containers"
+                            self._sync_belief_item(
+                                cat, it["name"],
+                                {"is_open": it.get("is_open"), "room": it.get("room")},
+                                detect_unexpected=True,
+                            )
+                    for it in tool_result.get("in_view_appliances") or []:
+                        self._sync_belief_item(
+                            "appliances", it["name"],
+                            {"is_on": it.get("is_on"), "room": it.get("room")},
+                            detect_unexpected=True,
+                        )
             elif tool_name == "get_object_info":
                 nm = tool_result.get("name")
                 if nm and tool_result.get("kind") == "object":
@@ -278,13 +338,22 @@ class WorkingBlackboard:
                     self.failure_lessons = self.failure_lessons[-10:]
 
         # 物理动作或感知后核查当前房间内是否有意外坠落至地面的物体，并同步清理已恢复告警
-        if tool_name in ("navigate_to", "pickup", "put_down", "toggle_appliance", "open_container", "close_container", "inspect_view", "list_objects", "get_object_info"):
-            same_rm = tool_name not in ("list_objects", "get_object_info", "inspect_view")
+        if tool_name in ("navigate_to", "pickup", "put_down", "toggle_appliance", "open_container", "close_container", "inspect_view", "scan_view", "list_objects", "get_object_info"):
+            same_rm = tool_name not in ("list_objects", "get_object_info", "inspect_view", "scan_view")
             fallen = self.detect_floor_anomalies(sim, require_same_room=same_rm)
             fallen_names = {f["object"] for f in fallen}
+            is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
             for oname in list(self.initial_receptacles.keys()):
-                if oname not in fallen_names and sim.infer_object_receptacle(oname) != "Floor":
-                    self._clear_floor_alert(oname)
+                if oname in fallen_names:
+                    continue
+                if is_oracle:
+                    if sim.infer_object_receptacle(oname) != "Floor":
+                        self._clear_floor_alert(oname)
+                else:
+                    vmap = getattr(sim, "vision_map", None)
+                    ent = vmap.get_entry(oname, allow_stale=True) if vmap is not None else None
+                    if ent is not None and ent.get("est_receptacle") != "Floor":
+                        self._clear_floor_alert(oname)
             for fa in fallen:
                 oname, orig_rec, rm = fa["object"], fa["orig_receptacle"], fa["room"]
                 self._sync_belief_item("objects", oname, {"location": "Floor", "room": rm}, detect_unexpected=False)
@@ -354,15 +423,75 @@ class WorkingBlackboard:
 class RollingContextCompactor:
     """Layer 2: 保持 (assistant[tool_use], user[tool_result]) 成对边界完整的确定性滚动压缩器。"""
 
-    def __init__(self, mode: str = "layered", trigger_turns: int = 8, keep_recent: int = 4):
+    def __init__(
+        self,
+        mode: str = "layered",
+        trigger_turns: int = 8,
+        keep_recent: int = 4,
+        max_recent_images: int = 2,
+    ):
         if mode not in ("layered", "truncate", "none"):
             raise ValueError(f"不支持的 compactor mode: {mode}")
         self.mode = mode
         self.trigger_turns = max(2, int(trigger_turns))
         self.keep_recent = max(1, int(keep_recent))
+        self.max_recent_images = max(0, int(max_recent_images))
         self.compactions_count: int = 0
         self.turns_compacted: int = 0
         self.chars_saved_est: int = 0
+        self.images_pruned_count: int = 0
+
+    @staticmethod
+    def _msg_has_image(msg: Dict[str, Any]) -> bool:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            return False
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") in ("image", "image_url"):
+                return True
+            if b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+                if any(isinstance(sub, dict) and sub.get("type") in ("image", "image_url") for sub in b["content"]):
+                    return True
+        return False
+
+    def _prune_old_images(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """滑动窗口裁剪旧图像，仅保留最近 max_recent_images 条含图像消息，避免长任务 Token 爆炸。"""
+        img_indices = [i for i, m in enumerate(messages) if self._msg_has_image(m)]
+        if len(img_indices) <= self.max_recent_images:
+            return messages
+        drop_set = set(img_indices[: len(img_indices) - self.max_recent_images])
+        out: List[Dict[str, Any]] = []
+        for idx, m in enumerate(messages):
+            if idx not in drop_set:
+                out.append(m)
+                continue
+            content = m.get("content")
+            if not isinstance(content, list):
+                out.append(m)
+                continue
+            new_blocks = []
+            for b in content:
+                if not isinstance(b, dict):
+                    new_blocks.append(b)
+                    continue
+                if b.get("type") in ("image", "image_url"):
+                    self.images_pruned_count += 1
+                    new_blocks.append({"type": "text", "text": "[早期图像帧已折叠，观测记录保留在文字摘要与视觉地图中]"})
+                elif b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+                    sub_new = []
+                    for sub in b["content"]:
+                        if isinstance(sub, dict) and sub.get("type") in ("image", "image_url"):
+                            self.images_pruned_count += 1
+                            sub_new.append({"type": "text", "text": "[早期图像帧已折叠，观测记录保留在文字摘要与视觉地图中]"})
+                        else:
+                            sub_new.append(sub)
+                    new_blocks.append({**b, "content": sub_new})
+                else:
+                    new_blocks.append(b)
+            out.append({**m, "content": new_blocks})
+        return out
 
     @staticmethod
     def _summarize_pairs(pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> str:
@@ -386,7 +515,14 @@ class RollingContextCompactor:
                     res_s = "?"
                     if tr is not None:
                         raw_c = tr.get("content")
-                        txt = raw_c if isinstance(raw_c, str) else json.dumps(raw_c, ensure_ascii=False)
+                        if isinstance(raw_c, list):
+                            txt = "\n".join(
+                                str(sub.get("text", ""))
+                                for sub in raw_c
+                                if isinstance(sub, dict) and sub.get("type") == "text"
+                            )
+                        else:
+                            txt = raw_c if isinstance(raw_c, str) else json.dumps(raw_c, ensure_ascii=False)
                         try:
                             obj = json.loads(txt)
                             if obj.get("success"):
@@ -418,6 +554,7 @@ class RollingContextCompactor:
         messages: List[Dict[str, Any]],
         blackboard: Optional[WorkingBlackboard] = None,
     ) -> List[Dict[str, Any]]:
+        messages = self._prune_old_images(messages)
         if self.mode == "none" or len(messages) <= 1:
             return messages
         tail = messages[1:]
@@ -471,6 +608,7 @@ class RollingContextCompactor:
             "compactions_count": self.compactions_count,
             "turns_compacted": self.turns_compacted,
             "chars_saved_est": self.chars_saved_est,
+            "images_pruned_count": self.images_pruned_count,
         }
 
 
@@ -641,12 +779,24 @@ class GoalAuditor:
                     f"请 navigate_to('{onm}') 并调用 pickup('{onm}') 蹲下拾起后放回 '{orig_rec}'"
                 )
 
+        is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
         for cname in ("Fridge", "Oven", "Microwave"):
-            if cname in sim.meta["receptacles"] and sim.is_container_open(cname):
-                if not self._allows_open_container(instruction, cname):
-                    issues.append(f"安全审计拦截: 容器 '{cname}' 仍处于打开状态，请前往关闭 ({cname}) 以确保居家安全")
+            if cname not in sim.meta["receptacles"]:
+                continue
+            if is_oracle:
+                is_op = sim.is_container_open(cname)
+            else:
+                bel = (blackboard.spatial_belief["containers"].get(cname) if blackboard is not None else None) or {}
+                is_op = bool(bel.get("is_open", False))
+            if is_op and not self._allows_open_container(instruction, cname):
+                issues.append(f"安全审计拦截: 容器 '{cname}' 仍处于打开状态，请前往关闭 ({cname}) 以确保居家安全")
 
-        if sim.is_appliance_on("Faucet") and not self._wants_faucet_running(instruction):
+        if is_oracle:
+            faucet_on = bool(sim.is_appliance_on("Faucet"))
+        else:
+            f_bel = (blackboard.spatial_belief["appliances"].get("Faucet") if blackboard is not None else None) or {}
+            faucet_on = bool(f_bel.get("is_on", False))
+        if faucet_on and not self._wants_faucet_running(instruction):
             issues.append("安全审计拦截: 厨房水龙头 'Faucet' 仍处于开启状态，请前往关闭 (toggle_appliance('Faucet', 'off'))")
 
         if blackboard is not None and blackboard.subtasks:

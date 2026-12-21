@@ -844,12 +844,12 @@ def build_scene():
     pelvis.set("pos", " ".join(f"{v:g}" for v in ROBOT_SPAWN_POS))
     pelvis.set("quat", yaw_to_quat_str(ROBOT_SPAWN_YAW))
 
-    # G1 第一人称视角相机 (位于头盔前缘 +2cm 处朝前下方 20° 注视台面与双手)
+    # G1 第一人称视角相机 (位于头盔前缘 +2cm 处朝前下方 26° 注视台面、双手与地面)
     torso_el = worldbody.find(".//body[@name='torso_link']")
     assert torso_el is not None, "未找到 torso_link 挂载 head_cam"
     ET.SubElement(torso_el, "camera", {
         "name": "head_cam", "pos": "0.095 0 0.415",
-        "xyaxes": "0 -1 0 0.342 0 0.940", "fovy": "62",
+        "xyaxes": "0 -1 0 0.4384 0 0.8988", "fovy": "70",
     })
 
     actuator_el = root.find("actuator")

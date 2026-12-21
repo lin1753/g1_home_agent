@@ -78,6 +78,20 @@ class VideoRecorder:
             "plan": "",
             "thought": "",
         }
+        self._vision_detections: List[Dict[str, Any]] = []
+        self._vision_src_size = (640, 480)
+        self._vision_badge: str = ""
+
+    def set_vision_overlay(
+        self,
+        detections: List[Dict[str, Any]],
+        src_size=(640, 480),
+        vision_badge: str = "",
+    ):
+        """设置右上角 HEAD CAM PiP 实时视觉检测框叠画信息。"""
+        self._vision_detections = list(detections or [])
+        self._vision_src_size = (max(1, int(src_size[0])), max(1, int(src_size[1])))
+        self._vision_badge = str(vision_badge or "")
 
     def set_hud(
         self,
@@ -173,11 +187,47 @@ class VideoRecorder:
             draw.rectangle([margin, margin, margin + bw, margin + 22], fill=(15, 20, 28, 205), outline=(90, 140, 210, 210), width=1)
             draw.text((margin + 6, margin + 4), _ascii_safe(badge_str, max(12, (bw - 12) // 7)), fill=(225, 240, 255, 255), font=self._font_sm)
 
-        # 右上角头部第一视角小窗 + 标签
+        # 右上角头部第一视角小窗 + 实时视觉检测框 + 标签
         draw.rectangle([x0 - 2, y0 - 2, x0 + hw + 2, y0 + hh + 2], fill=(18, 22, 28, 220), outline=(235, 240, 248, 230), width=2)
         overlay.paste(inset, (x0, y0))
-        draw.rectangle([x0, y0, x0 + 96, y0 + 18], fill=(18, 22, 28, 195))
-        draw.text((x0 + 5, y0 + 2), "G1 HEAD CAM", fill=(245, 248, 255, 255), font=self._font_sm)
+        if self._vision_badge and self._vision_detections:
+            sw, sh = self._vision_src_size
+            sx = float(hw) / float(sw)
+            sy = float(hh) / float(sh)
+            palette = [
+                (0, 230, 140, 235),
+                (255, 196, 46, 235),
+                (82, 190, 255, 235),
+                (255, 110, 150, 235),
+                (175, 140, 255, 235),
+            ]
+            for idx, det in enumerate(self._vision_detections[:8]):
+                box = det.get("box_xyxy")
+                if not box or len(box) != 4:
+                    continue
+                bx1 = x0 + max(0, min(hw - 1, int(round(float(box[0]) * sx))))
+                by1 = y0 + max(0, min(hh - 1, int(round(float(box[1]) * sy))))
+                bx2 = x0 + max(0, min(hw - 1, int(round(float(box[2]) * sx))))
+                by2 = y0 + max(0, min(hh - 1, int(round(float(box[3]) * sy))))
+                if bx2 <= bx1 + 2 or by2 <= by1 + 2:
+                    continue
+                col = palette[idx % len(palette)]
+                draw.rectangle([bx1, by1, bx2, by2], outline=col, width=2)
+                lbl = _ascii_safe(
+                    f"{det.get('canon_name') or det.get('label', '?')} {float(det.get('dist_m', 0.0)):.1f}m"
+                    if det.get("dist_m") is not None
+                    else str(det.get("canon_name") or det.get("label", "?")),
+                    18,
+                )
+                ty = max(y0 + 18, by1 - 12)
+                lw = min(hw - (bx1 - x0), max(28, len(lbl) * 6 + 4))
+                draw.rectangle([bx1, ty, bx1 + lw, ty + 12], fill=(12, 18, 24, 195))
+                draw.text((bx1 + 2, ty + 1), lbl, fill=col, font=self._font_sm)
+        cam_label = f"HEAD CAM [{_ascii_safe(self._vision_badge, 14)}]" if self._vision_badge else "G1 HEAD CAM"
+        lbl_w = max(96, len(cam_label) * 7 + 10)
+        draw.rectangle([x0, y0, min(x0 + hw, x0 + lbl_w), y0 + 18], fill=(18, 22, 28, 205))
+        lbl_col = (120, 245, 190, 255) if self._vision_badge else (245, 248, 255, 255)
+        draw.text((x0 + 5, y0 + 2), cam_label, fill=lbl_col, font=self._font_sm)
 
         # 底部半透明状态与推理字幕栏
         plan_txt = _ascii_safe(self._hud["plan"], 58)

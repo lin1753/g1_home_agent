@@ -84,7 +84,12 @@ def _yaw_from_quat(quat: np.ndarray) -> float:
 class G1HomeSim:
     """宇树 G1 三区居家纯物理仿真控制器 (V2: 稳态步态 / 零瞬移抓放 / 被动铰链拉门)。"""
 
-    def __init__(self, recorder: Optional[VideoRecorder] = None, torch_threads: int = 4):
+    def __init__(
+        self,
+        recorder: Optional[VideoRecorder] = None,
+        torch_threads: int = 4,
+        perception_mode: str = "oracle",
+    ):
         torch.set_num_threads(int(torch_threads))
         self.m = mujoco.MjModel.from_xml_path(SCENE_XML)
         self.d = mujoco.MjData(self.m)
@@ -205,6 +210,12 @@ class G1HomeSim:
         self.tray_passengers: List[Tuple[str, np.ndarray, np.ndarray]] = []
         self.appliance_state: Dict[str, bool] = {}
         self.partial_obs: bool = False
+        self.perception_mode: str = str(perception_mode or "oracle")
+        self.vision_pipeline: Optional[Any] = None
+        self.vision_map: Optional[Any] = None
+        self._rgbd_renderer: Optional[mujoco.Renderer] = None
+        self._last_vision_overlay: List[Dict[str, Any]] = []
+        self._last_vision_src_size: Tuple[int, int] = (640, 480)
         self.discovered_containers: Set[str] = set()
         self.force_fixed_right: bool = False
         self.last_used_hand: Optional[str] = None
@@ -386,6 +397,47 @@ class G1HomeSim:
     def attach_recorder(self, recorder: Optional[VideoRecorder]):
         self.recorder = recorder
         self._sync_hud()
+        if self.recorder is not None and hasattr(self.recorder, "set_vision_overlay"):
+            badge = self._vision_badge()
+            self.recorder.set_vision_overlay(
+                self._last_vision_overlay,
+                src_size=self._last_vision_src_size,
+                vision_badge=badge,
+            )
+
+    def _vision_badge(self) -> str:
+        if self.perception_mode == "vision":
+            return "RGB-D+VLM"
+        if self.perception_mode == "vision_no_vlm":
+            return "RGB-D"
+        return ""
+
+    def set_vision_overlay(
+        self,
+        detections: List[Dict[str, Any]],
+        src_size: Tuple[int, int] = (640, 480),
+    ):
+        self._last_vision_overlay = list(detections or [])
+        self._last_vision_src_size = (int(src_size[0]), int(src_size[1]))
+        if self.recorder is not None and hasattr(self.recorder, "set_vision_overlay"):
+            self.recorder.set_vision_overlay(
+                self._last_vision_overlay,
+                src_size=self._last_vision_src_size,
+                vision_badge=self._vision_badge(),
+            )
+
+    def close(self):
+        if self._rgbd_renderer is not None:
+            try:
+                self._rgbd_renderer.close()
+            except Exception:
+                pass
+            self._rgbd_renderer = None
+        if self.vision_pipeline is not None and hasattr(self.vision_pipeline, "close"):
+            try:
+                self.vision_pipeline.close()
+            except Exception:
+                pass
 
     @staticmethod
     def _arm_stand(side: str) -> Dict[str, float]:
@@ -451,6 +503,7 @@ class G1HomeSim:
         init_held: Optional[str] = None,
         init_held_left: Optional[str] = None,
         partial_obs: bool = False,
+        perception_mode: Optional[str] = None,
     ):
         mujoco.mj_resetDataKeyframe(self.m, self.d, 0)
         self.d.eq_active[:] = 0
@@ -470,6 +523,13 @@ class G1HomeSim:
         self.bimanual_carry_goals = None
         self.tray_passengers = []
         self.partial_obs = bool(partial_obs)
+        if perception_mode is not None:
+            self.perception_mode = str(perception_mode or "oracle")
+        self._last_vision_overlay = []
+        if self.vision_map is not None and hasattr(self.vision_map, "reset"):
+            self.vision_map.reset()
+        if self.recorder is not None and hasattr(self.recorder, "set_vision_overlay"):
+            self.recorder.set_vision_overlay([], src_size=self._last_vision_src_size, vision_badge=self._vision_badge())
         self.discovered_containers = set()
         self.last_used_hand = None
         for k in self._hud_cache:
@@ -1261,6 +1321,8 @@ class G1HomeSim:
         timeout_s: float = 30.0,
     ) -> Tuple[bool, Optional[str], str]:
         """沿 A* 航点走至停靠位 (target_xy, target_yaw)，行走期间屏蔽未持握物体防手指误碰移位。"""
+        if self.perception_mode != "oracle":
+            self.set_vision_overlay([])
         held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
         single_held = [oname for oname in self.held_objects()] if self.held_bimanual is None else []
         walk_shield_objs = [oname for oname in self.meta["objects"] if oname not in held_all]
@@ -1878,8 +1940,10 @@ class G1HomeSim:
 
     def _safe_retract_to_stand(self, px: float, py: float, pyaw: float, side: str = "right"):
         if side == "both":
-            goals_w = {**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW), **HAND_RELAXED, **HAND_RELAXED_LEFT}
-            goals_s = {**ARM_STAND, **LEFT_ARM_STAND, **HAND_RELAXED, **HAND_RELAXED_LEFT}
+            goals_w = {**ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW), **HAND_RELAXED, **HAND_RELAXED_LEFT,
+                       "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0}
+            goals_s = {**ARM_STAND, **LEFT_ARM_STAND, **HAND_RELAXED, **HAND_RELAXED_LEFT,
+                       "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0}
         else:
             other = self.other_arm_hold_goals(side)
             goals_w = {**other, **strip_waist(self._arm_withdraw(side)), **self._hand_relaxed(side),
@@ -2037,16 +2101,34 @@ class G1HomeSim:
         self._sync_hud()
 
     # ------------------------------------------------------------------ B: 无撞臂零瞬移抓放 (双臂独立 + 双手协同端持)
-    def execute_pickup(self, obj_name: str, side: str = "auto") -> Tuple[bool, Optional[str], str]:
+    def execute_pickup(
+        self,
+        obj_name: str,
+        side: str = "auto",
+        target_pos_override: Optional[np.ndarray] = None,
+        target_rec_override: Optional[str] = None,
+    ) -> Tuple[bool, Optional[str], str]:
         ometa = self.meta["objects"][obj_name]
         if ometa.get("requires_bimanual") or side == "both":
-            return self.execute_pickup_bimanual(obj_name)
+            return self.execute_pickup_bimanual(
+                obj_name,
+                target_pos_override=target_pos_override,
+                target_rec_override=target_rec_override,
+            )
 
         if self.held_bimanual is not None:
             return False, "ALREADY_HOLDING", f"正双手端持 '{self.held_bimanual}'，请先放下"
         both_were_free = self.both_hands_free()
-        obj_pos_probe = self.object_pos(obj_name)
-        rec_name = self.infer_object_receptacle(obj_name)
+        obj_pos_probe = (
+            np.asarray(target_pos_override, dtype=float).copy()
+            if target_pos_override is not None
+            else self.object_pos(obj_name)
+        )
+        rec_name = (
+            str(target_rec_override)
+            if target_rec_override is not None
+            else self.infer_object_receptacle(obj_name)
+        )
         if side == "auto":
             # 微波炉左铰链门打开后遮挡左侧，腔内取物自动优先无遮挡右手（若右手占则用左手）
             use_side = self.free_hand(prefer="right") if rec_name == "Microwave" else self.choose_ergonomic_hand(obj_pos_probe)
@@ -2060,9 +2142,16 @@ class G1HomeSim:
             return False, "BAD_ARGS", f"未知手臂侧 '{side}'"
 
         px, py, _, pyaw = self.robot_pose()
-        obj_pos = self.object_pos(obj_name)
+        obj_pos = (
+            np.asarray(target_pos_override, dtype=float).copy()
+            if target_pos_override is not None
+            else self.object_pos(obj_name)
+        )
         if rec_name == "Floor" or float(obj_pos[2]) < 0.26:
-            return self._execute_squat_pickup(obj_name, use_side, both_were_free)
+            return self._execute_squat_pickup(
+                obj_name, use_side, both_were_free,
+                target_pos_override=target_pos_override,
+            )
 
         bottom_off = float(ometa["bottom_offset"])
         gtype = ometa.get("grasp_type", "cylindrical_side")
@@ -2219,14 +2308,24 @@ class G1HomeSim:
                 if self.is_holding(oh):
                     self._set_obj_collision(oh, enabled=True, held_env=True, ignore_other_objs=False)
 
-    def _execute_squat_pickup(self, obj_name: str, use_side: str, both_were_free: bool) -> Tuple[bool, Optional[str], str]:
+    def _execute_squat_pickup(
+        self,
+        obj_name: str,
+        use_side: str,
+        both_were_free: bool,
+        target_pos_override: Optional[np.ndarray] = None,
+    ) -> Tuple[bool, Optional[str], str]:
         """双足质心平衡深蹲拾取地面物体（squat -> reach & 5-finger grasp -> lift & stand up）。"""
         ometa = self.meta["objects"][obj_name]
         bottom_off = float(ometa["bottom_offset"])
         gtype = ometa.get("grasp_type", "cylindrical_side")
 
         px, py, _, pyaw = self.robot_pose()
-        obj_pos = self.object_pos(obj_name).copy()
+        obj_pos = (
+            np.asarray(target_pos_override, dtype=float).copy()
+            if target_pos_override is not None
+            else self.object_pos(obj_name).copy()
+        )
         ego = self.egocentric_point_info(obj_pos)
         dx_fwd, dy_left = float(ego["dx_fwd_m"]), float(ego["dy_left_m"])
         dy_tgt = 0.11 if use_side == "left" else -0.11
@@ -2246,7 +2345,11 @@ class G1HomeSim:
                     return False, "ROBOT_FALLEN", "深蹲拾取前对齐地面物体站位时失稳"
 
         px, py, _, pyaw = self.robot_pose()
-        obj_pos = self.object_pos(obj_name).copy()
+        obj_pos = (
+            np.asarray(target_pos_override, dtype=float).copy()
+            if target_pos_override is not None
+            else self.object_pos(obj_name).copy()
+        )
         grasp_pos = obj_pos.copy()
         grasp_pos[2] = max(0.055, float(obj_pos[2]) + (0.04 if bottom_off < 0.02 else 0.02))
 
@@ -2291,7 +2394,11 @@ class G1HomeSim:
                 self._safe_retract_to_stand(px, py, pyaw, side=use_side)
                 return False, "ROBOT_FALLEN", "深蹲下探准备时失稳"
 
-            live_pos = self.object_pos(obj_name).copy()
+            live_pos = (
+                np.asarray(target_pos_override, dtype=float).copy()
+                if target_pos_override is not None
+                else self.object_pos(obj_name).copy()
+            )
             grasp_pos = live_pos.copy()
             grasp_pos[2] = max(0.055, float(live_pos[2]) + (0.04 if bottom_off < 0.02 else 0.02))
             vec_rob = np.array([px - float(grasp_pos[0]), py - float(grasp_pos[1]), 0.0], dtype=float)
@@ -2444,19 +2551,32 @@ class G1HomeSim:
             step = min(step, max_clr)
         return float(step)
 
-    def execute_pickup_bimanual(self, obj_name: str) -> Tuple[bool, Optional[str], str]:
+    def execute_pickup_bimanual(
+        self,
+        obj_name: str,
+        target_pos_override: Optional[np.ndarray] = None,
+        target_rec_override: Optional[str] = None,
+    ) -> Tuple[bool, Optional[str], str]:
         """双臂 16-DoF 协同端起大件/重物：对称靠近双侧抓点、五指同步包络、weld_R + conn_L 共同受力托举。"""
         if not self.both_hands_free():
             return False, "HANDS_BUSY", f"双手均需空闲才能双手端持 '{obj_name}' (当前右={self.held['right']}, 左={self.held['left']})"
 
         ometa = self.meta["objects"][obj_name]
-        obj_pos = self.object_pos(obj_name)
+        obj_pos = (
+            np.asarray(target_pos_override, dtype=float).copy()
+            if target_pos_override is not None
+            else self.object_pos(obj_name)
+        )
         hw = float(ometa.get("bimanual_half_width", 0.185))
         dz = float(ometa.get("bimanual_grasp_dz", 0.065))
 
         px, py, _, yaw0 = self.robot_pose()
         pyaw = yaw0
-        host_rec = self.infer_object_receptacle(obj_name)
+        host_rec = (
+            str(target_rec_override)
+            if target_rec_override is not None
+            else self.infer_object_receptacle(obj_name)
+        )
         is_floor = (host_rec == "Floor") or (float(obj_pos[2]) < 0.26)
         if host_rec in self.meta["receptacles"]:
             rec_yaw = float(self.meta["receptacles"][host_rec]["dock_pose"][2])
@@ -2487,7 +2607,10 @@ class G1HomeSim:
                 ):
                     self._squat_to(0.0, target_pitch=0.0, duration=0.90)
                     return False, "ROBOT_FALLEN", "双手深蹲拾取准备时失稳"
-                p_c = self.object_pos(obj_name) + np.array([0.0, 0.0, max(0.04, dz_eff)], dtype=float)
+                p_c = (
+                    (np.asarray(target_pos_override, dtype=float).copy() if target_pos_override is not None else self.object_pos(obj_name))
+                    + np.array([0.0, 0.0, max(0.04, dz_eff)], dtype=float)
+                )
                 gR = p_c + hw_eff * u_right
                 gL = p_c - hw_eff * u_right
                 traj_rl = [
@@ -3658,6 +3781,8 @@ class G1HomeSim:
 
     def execute_container(self, rec_name: str, open_it: bool = True, side: str = "auto") -> Tuple[bool, Optional[str], str]:
         """用物理五指按人体工学选抓住被动门/抽屉/房门把手，操作期间屏蔽未持握物体防手指/腕部误碰扫落。"""
+        if self.perception_mode != "oracle":
+            self.set_vision_overlay([])
         held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
         shield_objs = [oname for oname in self.meta["objects"] if oname not in held_all]
         for oname in shield_objs:
@@ -4306,6 +4431,139 @@ class G1HomeSim:
         buf = io.BytesIO()
         Image.fromarray(rgb).save(buf, format="JPEG", quality=int(quality))
         return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    def render_head_cam_rgbd(self, width: int = 640, height: int = 480) -> Dict[str, Any]:
+        """复用持久化渲染器同步输出 head_cam RGB + 米制 Float32 Depth + 实时内外参（严禁用 segmentation）。"""
+        w, h = int(width), int(height)
+        if (
+            self._rgbd_renderer is None
+            or int(self._rgbd_renderer.width) != w
+            or int(self._rgbd_renderer.height) != h
+        ):
+            if self._rgbd_renderer is not None:
+                try:
+                    self._rgbd_renderer.close()
+                except Exception:
+                    pass
+            self._rgbd_renderer = mujoco.Renderer(self.m, height=h, width=w)
+        r = self._rgbd_renderer
+        mujoco.mj_forward(self.m, self.d)
+        r.update_scene(self.d, camera="head_cam")
+        rgb = r.render().copy()
+        r.enable_depth_rendering()
+        r.update_scene(self.d, camera="head_cam")
+        depth = np.asarray(r.render(), dtype=np.float32).copy()
+        r.disable_depth_rendering()
+
+        cid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
+        cam_pos = self.d.cam_xpos[cid].copy()
+        R_cam = self.d.cam_xmat[cid].reshape(3, 3).copy()
+        fovy_deg = float(self.m.cam_fovy[cid])
+        fy = 0.5 * h / math.tan(math.radians(fovy_deg) * 0.5)
+        fx = fy
+        return {
+            "rgb": rgb,
+            "depth": depth,
+            "width": w,
+            "height": h,
+            "fx": float(fx),
+            "fy": float(fy),
+            "cx": float(w * 0.5),
+            "cy": float(h * 0.5),
+            "fovy_deg": fovy_deg,
+            "cam_pos": cam_pos,
+            "R_cam": R_cam,
+            "room": self.current_room(),
+            "robot_pose": list(self.robot_pose()),
+            "held_objects": self.held_objects(),
+            "closed_containers": [
+                rname for rname, rec in self.meta.get("receptacles", {}).items()
+                if rec.get("openable") and not rec.get("is_room_door") and not self.is_container_open(rname)
+            ],
+            "sim_t": float(self.sim_t),
+        }
+
+    def execute_scan_view(
+        self,
+        mode: str = "pan",
+        width: int = 640,
+        height: int = 480,
+    ) -> Tuple[bool, Optional[str], str, List[Dict[str, Any]]]:
+        """利用 G1 真实 3-DoF 腰部关节执行主动扫视（pan / look_down / full / front），采集多视角 RGB-D。"""
+        m_low = str(mode or "pan").strip().lower()
+        if m_low not in ("front", "pan", "look_down", "full"):
+            return False, "BAD_ARGS", f"未知扫视模式 '{mode}'，可选 front / pan / look_down / full", []
+
+        frames: List[Dict[str, Any]] = []
+        if m_low == "front":
+            frames.append({**self.render_head_cam_rgbd(width=width, height=height), "view_tag": "front"})
+            return True, None, "", frames
+
+        px, py, _, pyaw = self.robot_pose()
+        # 保留双手已持物的携带位姿，防止扫视时松手或抖动掉落
+        carry_keep: Dict[str, float] = {}
+        if self.held_bimanual is not None and self.bimanual_carry_goals:
+            carry_keep.update(strip_waist(self.bimanual_carry_goals))
+        else:
+            for side in ("right", "left"):
+                if self.held[side] is not None:
+                    cg = self.single_carry_goals.get(side)
+                    if cg:
+                        carry_keep.update(strip_waist(cg))
+                    else:
+                        carry_keep.update(strip_waist(self._arm_carry(side)))
+                else:
+                    carry_keep.update(strip_waist(self._arm_stand(side)))
+                    carry_keep.update(self._hand_relaxed(side))
+
+        # 端持大件/托盘时降低扫视幅值保证平稳不洒物
+        has_bi = self.held_bimanual is not None
+        yaw_lim = 0.28 if has_bi else 0.56
+        down_yaw_lim = 0.24 if has_bi else 0.48
+        pitch_down = 0.16 if has_bi else 0.18
+        seq: List[Tuple[str, float, float]] = []
+        if m_low in ("pan", "full"):
+            seq.extend([
+                ("pan_left", yaw_lim, 0.0),
+                ("pan_center", 0.0, 0.0),
+                ("pan_right", -yaw_lim, 0.0),
+            ])
+        if m_low in ("look_down", "full"):
+            seq.extend([
+                ("look_down_left", down_yaw_lim, pitch_down),
+                ("look_down_center", 0.0, pitch_down),
+                ("look_down_right", -down_yaw_lim, pitch_down),
+            ])
+
+        try:
+            for tag, wy, wp in seq:
+                goals = {
+                    **carry_keep,
+                    "waist_yaw_joint": float(wy),
+                    "waist_roll_joint": 0.0,
+                    "waist_pitch_joint": float(wp),
+                }
+                if not self.hold_station(
+                    0.52, hold_xy=(px, py), hold_yaw=pyaw,
+                    act_goals=goals, precise=True, quiet_stance=True,
+                ):
+                    return False, "ROBOT_FALLEN", f"主动扫视 {tag} 时失稳", frames
+                if not self.hold_station(
+                    0.18, hold_xy=(px, py), hold_yaw=pyaw,
+                    act_goals=goals, precise=True, quiet_stance=True,
+                ):
+                    return False, "ROBOT_FALLEN", f"主动扫视 {tag} 稳拍时失稳", frames
+                frames.append({**self.render_head_cam_rgbd(width=width, height=height), "view_tag": tag})
+
+            # 平滑回正腰部姿态
+            self.hold_station(
+                0.42, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**carry_keep, "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+                precise=True, quiet_stance=True, idle_breathe=True,
+            )
+            return True, None, "", frames
+        except Exception as e:
+            return False, "SCAN_ERROR", f"{type(e).__name__}: {e}", frames
 
     def relocate_object(self, obj_name: str, rec_name: str, slot_idx: int = 0) -> bool:
         """动态环境扰动接口：在任务中途将未持握物体转移到另一承载体指定槽位。"""
