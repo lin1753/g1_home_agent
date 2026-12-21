@@ -142,6 +142,10 @@ def list_objects(sim: G1HomeSim, room_filter: Optional[str] = None) -> Dict[str,
                     "location": rec,
                     "observed_by_vision": True,
                     "est_confidence": round(float(ent.get("confidence", 0.0)), 3),
+                    "pose_state": ent.get("pose_state", "upright"),
+                    "expected_home": ent.get("expected_home"),
+                    "location_status": ent.get("location_status", "normal"),
+                    "anomaly_reason": ent.get("anomaly_reason", ""),
                     "stale": bool(ent.get("stale", False)),
                     "relative_side": ego["relative_side"],
                     "left_hand_dist_m": ego["left_hand_dist_m"],
@@ -325,6 +329,10 @@ def get_object_info(sim: G1HomeSim, object_name: str) -> Dict[str, Any]:
                 location=rec,
                 observed_by_vision=True,
                 est_confidence=(round(float(ent.get("confidence", 0.0)), 3) if ent is not None else 1.0),
+                pose_state=(ent.get("pose_state", "upright") if ent is not None else "held"),
+                expected_home=(ent.get("expected_home") if ent is not None else None),
+                location_status=(ent.get("location_status", "normal") if ent is not None else "held"),
+                anomaly_reason=(ent.get("anomaly_reason", "") if ent is not None else ""),
                 held_by=sim.hand_holding(canon),
                 held_by_robot=sim.is_holding(canon),
                 relative_side=ego["relative_side"],
@@ -723,8 +731,42 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto", som_id: Optiona
             )
         # 若未由 VLM 通过 som_id 显式纠偏，则执行近距视觉伺服复核刷新 3D 坐标
         if som_id is None and not ent.get("vlm_rebound_from"):
+            prev_rec = str(ent.get("est_receptacle") or "Floor")
+            prev_obs = int(ent.get("obs_count", 0))
             _quick_vision_refresh(sim, annotate=False)
             ent = vmap.get_entry(canon, allow_stale=True) or ent
+            # 地面物体近距容易跌出水平视野下缘：若平视未刷新到则低头 0.24 rad 做一次近距视觉伺服重瞄
+            if (
+                prev_rec == "Floor"
+                and int(ent.get("obs_count", 0)) == prev_obs
+                and getattr(sim, "vision_pipeline", None) is not None
+            ):
+                px_r, py_r, _, yaw_r = sim.robot_pose()
+                other_keep: Dict[str, float] = {}
+                for sd in ("right", "left"):
+                    if sim.held[sd] is not None:
+                        cg = sim.single_carry_goals.get(sd)
+                        other_keep.update(cg if cg else sim._arm_carry(sd))
+                try:
+                    sim.hold_station(
+                        0.45,
+                        hold_xy=(px_r, py_r),
+                        hold_yaw=yaw_r,
+                        act_goals={**other_keep, "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.24},
+                        precise=True,
+                        quiet_stance=True,
+                    )
+                    _quick_vision_refresh(sim, annotate=False)
+                    ent = vmap.get_entry(canon, allow_stale=True) or ent
+                finally:
+                    sim.hold_station(
+                        0.32,
+                        hold_xy=(px_r, py_r),
+                        hold_yaw=yaw_r,
+                        act_goals={**other_keep, "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0},
+                        precise=True,
+                        quiet_stance=True,
+                    )
         ometa = sim.meta["objects"][canon]
         obj_pos = np.asarray(ent["est_pos"], dtype=float).copy()
         rec_name = str(ent.get("est_receptacle") or "Floor")
@@ -1227,6 +1269,7 @@ def scan_view(sim: G1HomeSim, mode: str = "pan") -> Dict[str, Any]:
             views=res["views"],
             vision_events=res["events"],
             vision_map_objects=res["vision_map_objects"],
+            detected_anomalies=(sim.vision_map.get_anomalies() if sim.vision_map is not None else []),
             **extra_s,
         )
     fov = sim.get_head_cam_fov_items()

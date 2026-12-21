@@ -16,6 +16,7 @@ from PIL import Image  # noqa: E402
 
 from agent.agent_loop import run_agent  # noqa: E402
 from agent.llm_client import OpenAILLMClient  # noqa: E402
+from agent.scheduler import AUTONOMOUS_TIDY_ROUTINE  # noqa: E402
 from sim.common import OUT  # noqa: E402
 from sim.g1_sim import G1HomeSim  # noqa: E402
 from sim.video_recorder import VideoRecorder  # noqa: E402
@@ -80,6 +81,15 @@ def _make_scenarios() -> List[Dict[str, Any]]:
             ],
             "perturbation_hooks": [],
         },
+        {
+            "id": "v5_4_autonomous_tidy_patrol",
+            "instruction": AUTONOMOUS_TIDY_ROUTINE["instruction"],
+            "max_steps": int(AUTONOMOUS_TIDY_ROUTINE["max_steps"]),
+            "mode": "goal",
+            "setup_perturbations": list(AUTONOMOUS_TIDY_ROUTINE["setup_perturbations"]),
+            "predicates": list(AUTONOMOUS_TIDY_ROUTINE["predicates"]),
+            "perturbation_hooks": [],
+        },
     ]
 
 
@@ -87,6 +97,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="仅运行指定视频 ID")
     ap.add_argument("--model", default="agnes-2.5-flash")
+    ap.add_argument("--backend", default="yoloe_seg", choices=["yoloe_seg", "grounding_dino", "mock"])
     ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_showcase"))
     args = ap.parse_args()
 
@@ -102,9 +113,12 @@ def main() -> None:
     try:
         for sc in scenarios:
             sid = sc["id"]
-            print(f"\n=== Recording {sid} (vision + {args.model}) ===", flush=True)
+            print(f"\n=== Recording {sid} (vision/{args.backend} + {args.model}) ===", flush=True)
             rec = VideoRecorder(sim.m, fps=20, width=720, height=540, cam_mode="pip")
             sim.reset(perception_mode="vision")
+            if "setup_perturbations" in sc:
+                from agent.scheduler import apply_world_perturbations
+                apply_world_perturbations(sim, sc["setup_perturbations"])
             if "setup_drop" in sc:
                 onm, xy = sc["setup_drop"]
                 sim.drop_object_to_floor(onm, xy_pos=xy, sideways=True)
@@ -122,7 +136,7 @@ def main() -> None:
                 predicates=sc["predicates"],
                 mode=sc["mode"],
                 perception_mode="vision",
-                vision_backend="grounding_dino",
+                vision_backend=args.backend,
                 perturbation_hooks=sc.get("perturbation_hooks"),
             )
             sim.hold_station(0.8, quiet_stance=True, idle_breathe=True)
@@ -133,6 +147,7 @@ def main() -> None:
             wall = round(time.time() - t0, 1)
             row = {
                 "id": sid,
+                "vision_backend": args.backend,
                 "mp4": mp4_path,
                 "keyframes": kfs,
                 "passed": bool(run_log["ground_truth"]["all_passed"]),

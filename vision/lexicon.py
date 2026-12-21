@@ -108,6 +108,119 @@ def build_gdino_prompt() -> str:
     return GDINO_SINGLE_PROMPT
 
 
+# YOLOE-11s-seg 开放词汇实例分割类别列表（高区分度外观短语 + 强负样本；避免过泛单词如 cup/pot/jar 串标）
+YOLOE_CLASSES: List[str] = [
+    "red kettle",
+    "red teapot",
+    "white fluted cup",
+    "glass jar",
+    "slice of bread",
+    "honey bottle",
+    "yellow juice bottle",
+    "fruit bowl",
+    "bowl of fruit",
+    "black marble serving tray",
+    "serving tray",
+    "metal cooking pot",
+    "woven basket",
+    "potted plant",
+    "water pitcher",
+    "soap dispenser",
+    "pump bottle",
+    "plastic food storage container",
+    # 负样本干扰项（识别后会被 map_label_to_canon 丢弃）
+    "coffee maker",
+    "silver toaster",
+    "knife block",
+    "paper towel roll",
+    "wooden mug tree",
+    "microwave oven",
+    "refrigerator",
+    "refrigerator shelf",
+    "cabinet door",
+    "chair",
+    "drawer",
+    "oven",
+    "faucet",
+    "sink",
+    "apple",
+    "orange",
+    "banana",
+]
+
+# YOLOE 类别级阈值（基于 13 视角实测分布标定）
+YOLOE_PER_CLASS_MIN_SCORE: Dict[str, float] = {
+    "GlassCup": 0.22,
+    "Jar": 0.16,
+    "Kettle": 0.16,
+    "HoneyBottle": 0.18,
+    "Juice": 0.18,
+    "FruitBowl": 0.20,
+    "Pitcher": 0.26,
+    "Plant": 0.20,
+    "Pot": 0.20,
+    "Basket": 0.18,
+    "Tray": 0.22,
+    "SandwichBread": 0.16,
+    "SoapDispenser": 0.18,
+    "Tupperware": 0.24,
+}
+
+# 常识直立高度先验 (m)，用于结合 3D 掩码点云高度判定 tipped_over 倾倒状态
+OBJECT_UPRIGHT_HEIGHT_HINT: Dict[str, float] = {
+    "GlassCup": 0.13,
+    "Jar": 0.18,
+    "Kettle": 0.20,
+    "HoneyBottle": 0.15,
+    "Juice": 0.24,
+    "FruitBowl": 0.12,
+    "Pitcher": 0.22,
+    "Plant": 0.25,
+    "Pot": 0.16,
+    "Basket": 0.18,
+    "Tray": 0.04,
+    "SandwichBread": 0.03,
+    "SoapDispenser": 0.18,
+    "Tupperware": 0.09,
+}
+
+# 14 类物体的常识合理归属位置（首项为推荐归位目标，列表为可接受不触发 misplaced 告警的同义台面）
+DEFAULT_OBJECT_HOMES: Dict[str, List[str]] = {
+    "Kettle": ["KitchenCounter", "Stove"],
+    "GlassCup": ["KitchenCounter", "SinkCounter"],
+    "Jar": ["KitchenCounter"],
+    "HoneyBottle": ["KitchenCounter", "Microwave"],
+    "Juice": ["Fridge"],
+    "FruitBowl": ["DiningTable", "CoffeeTable"],
+    "Pitcher": ["DiningTable", "CoffeeTable", "KitchenCounter"],
+    "Plant": ["TVStand", "EntryConsole", "StudyDesk"],
+    "Pot": ["Stove", "KitchenCounter"],
+    "Basket": ["SideCabinet", "EntryConsole"],
+    "Tray": ["DiningTable", "KitchenCounter"],
+    "SandwichBread": ["KitchenCounter", "DiningTable"],
+    "SoapDispenser": ["SinkCounter"],
+    "Tupperware": ["Nightstand", "KitchenCounter", "Fridge"],
+}
+
+# 物体中文简短名称（用于异常原因描述）
+OBJECT_CN_NAME: Dict[str, str] = {
+    "Kettle": "水壶",
+    "GlassCup": "玻璃杯",
+    "Jar": "玻璃罐",
+    "HoneyBottle": "蜂蜜罐",
+    "Juice": "橙汁",
+    "FruitBowl": "水果碗",
+    "Pitcher": "冷水壶",
+    "Plant": "盆栽",
+    "Pot": "汤锅",
+    "Basket": "收纳篮",
+    "Tray": "托盘",
+    "SandwichBread": "面包片",
+    "SoapDispenser": "皂液瓶",
+    "Tupperware": "保鲜盒",
+}
+
+
 def map_label_to_canon(raw_label: str) -> Optional[str]:
     """将 GroundingDINO 输出的自由文本短语映射回场景 14 类标准名；干扰物返回 None。"""
     lbl = " ".join(str(raw_label or "").strip().lower().replace(".", " ").split())
@@ -135,12 +248,12 @@ def map_label_to_canon(raw_label: str) -> Optional[str]:
 
     kw_rules: List[Tuple[Tuple[str, ...], str]] = [
         (("kettle", "teapot"), "Kettle"),
-        (("fruit bowl",), "FruitBowl"),
-        (("marble tray", "serving tray", "tray"), "Tray"),
+        (("fruit bowl", "bowl of fruit"), "FruitBowl"),
+        (("marble tray", "serving tray", "black tray", "tray"), "Tray"),
         (("sandwich bread", "slice of bread", "bread slice", "toast", "bread"), "SandwichBread"),
         (("honey bottle", "honey", "amber"), "HoneyBottle"),
         (("orange juice", "juice bottle", "juice"), "Juice"),
-        (("pump soap", "soap dispenser", "soap"), "SoapDispenser"),
+        (("pump soap", "soap dispenser", "pump bottle", "soap"), "SoapDispenser"),
         (("tupperware", "food container", "plastic box"), "Tupperware"),
         (("water pitcher", "pitcher", "carafe", "jug"), "Pitcher"),
         (("potted plant", "houseplant", "plant"), "Plant"),

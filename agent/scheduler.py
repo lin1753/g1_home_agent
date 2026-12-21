@@ -114,7 +114,44 @@ def apply_world_perturbations(sim: G1HomeSim, events: List[Dict[str, Any]]) -> L
             pos = ev.get("pos")
             sim.set_obstacle(pos)
             applied.append(f"set_obstacle({pos})")
+        elif act == "drop_to_floor":
+            ok = sim.drop_object_to_floor(
+                ev["object"],
+                xy_pos=ev.get("xy_pos"),
+                sideways=bool(ev.get("sideways", True)),
+            )
+            if ok:
+                applied.append(f"drop_to_floor({ev['object']})")
     return applied
+
+
+AUTONOMOUS_TIDY_ROUTINE: Dict[str, Any] = {
+    "id": "autonomous_tidy_patrol",
+    "sim_clock": "21:00",
+    "title": "常驻居家自主整理巡检",
+    "instruction": (
+        "现在是 21:00 常驻居家整理巡检时间。你事先不知道家里哪些东西乱放、掉落或门未关。"
+        "本次巡检仅覆盖厨房(Kitchen)与餐厅(DiningRoom)，无需前往客厅/书房/卧室；"
+        "请用头部相机先自主扫视厨房与餐厅（含低头查看过道地面），根据物体姿态(pose_state)与"
+        "常识归属(expected_home/location_status)判断所有异常，按【P0 安全隐患 > P1 地面防绊倒 > P2 错放归位】"
+        "优先级制定计划，发现异常后逐项立即修复并确保冰箱等危险容器门全部关好后汇报整理清单。"
+    ),
+    "setup_perturbations": [
+        {"action": "set_container_state", "container": "Fridge", "is_open": True},
+        {"action": "drop_to_floor", "object": "Kettle", "xy_pos": [0.10, 1.28], "sideways": True},
+        {"action": "relocate_object", "object": "Juice", "receptacle": "DiningTable", "slot_idx": 0},
+    ],
+    "max_steps": 24,
+    "predicates": [
+        {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
+        {"type": "on_receptacle", "object": "Juice", "receptacle": "Fridge"},
+        {"type": "container_state", "container": "Fridge", "is_open": False},
+        {"type": "not_holding"},
+        {"type": "robot_stable"},
+    ],
+}
+
+DEFAULT_DAILY_SCHEDULE.append(AUTONOMOUS_TIDY_ROUTINE)
 
 
 class HomeScheduler:
@@ -146,12 +183,16 @@ class HomeScheduler:
         log_dir: Optional[str] = None,
         reset_scene: bool = True,
         verbose: bool = True,
+        perception_mode: str = "oracle",
+        vision_backend: str = "grounding_dino",
     ) -> Dict[str, Any]:
         rt = self.get_routine(routine_or_id) if isinstance(routine_or_id, str) else dict(routine_or_id)
         if reset_scene:
-            self.sim.reset()
+            self.sim.reset(perception_mode=perception_mode)
         setup_applied = apply_world_perturbations(self.sim, rt.get("setup_perturbations") or [])
-        client = llm_client if llm_client is not None else create_llm_client(provider=provider, model=model)
+        client = llm_client
+        if client is None and perception_mode == "oracle":
+            client = create_llm_client(provider=provider, model=model)
         log_path = os.path.join(log_dir, f"schedule_{rt['id']}.json") if log_dir else None
 
         res = run_agent(
@@ -161,6 +202,8 @@ class HomeScheduler:
             log_path=log_path,
             verbose=verbose,
             llm_client=client,
+            provider=provider,
+            model=model,
             predicates=rt.get("predicates"),
             mode="goal",
             memory_enabled=True,
@@ -169,6 +212,8 @@ class HomeScheduler:
             persistent_memory=self.memory,
             sim_clock_label=f"{rt.get('sim_clock', '')} {rt.get('title', rt['id'])}".strip(),
             routine_name=rt["id"],
+            perception_mode=perception_mode,
+            vision_backend=vision_backend,
         )
         return {
             "routine_id": rt["id"],
@@ -187,6 +232,8 @@ class HomeScheduler:
         mock_map: Optional[Dict[str, Any]] = None,
         log_dir: Optional[str] = None,
         verbose: bool = True,
+        perception_mode: str = "oracle",
+        vision_backend: str = "grounding_dino",
     ) -> List[Dict[str, Any]]:
         targets = (
             [self.get_routine(rid) for rid in routine_ids]
@@ -196,13 +243,24 @@ class HomeScheduler:
         results = []
         for rt in targets:
             client = (
-                create_llm_client(provider="mock", mock_responses=mock_map[rt["id"]])
+                create_llm_client(
+                    provider="mock",
+                    mock_responses=mock_map[rt["id"]],
+                    supports_vision=(perception_mode == "vision"),
+                )
                 if (mock_map and rt["id"] in mock_map)
-                else create_llm_client(provider=provider, model=model)
+                else (create_llm_client(provider=provider, model=model) if perception_mode == "oracle" else None)
             )
             results.append(
                 self.run_routine(
-                    rt, llm_client=client, provider=provider, model=model, log_dir=log_dir, verbose=verbose
+                    rt,
+                    llm_client=client,
+                    provider=provider,
+                    model=model,
+                    log_dir=log_dir,
+                    verbose=verbose,
+                    perception_mode=perception_mode,
+                    vision_backend=vision_backend,
                 )
             )
         return results

@@ -10,15 +10,22 @@ import numpy as np
 from sim.nav_planner import get_room_name
 from vision.detector_client import OpenVocabDetectorClient
 from vision.grounding_3d import backproject_frame_detections
+from vision.lexicon import (
+    DEFAULT_OBJECT_HOMES,
+    OBJECT_CN_NAME,
+    OBJECT_UPRIGHT_HEIGHT_HINT,
+)
 from vision.som_annotator import annotate_som_image
 
 
 class VisionMap:
     """跨帧持久 3D 语义物体地图（严格只消费相机观测与固定家具 AABB 先验，严禁向 Agent 泄露真值）。"""
 
-    def __init__(self, meta: Dict[str, Any]):
+    def __init__(self, meta: Dict[str, Any], home_memory: Optional[Any] = None):
         self.meta = meta
+        self.home_memory = home_memory
         self.objects: Dict[str, Dict[str, Any]] = {}
+        self._pending_moves: Dict[str, Dict[str, Any]] = {}
         self.events: List[Dict[str, Any]] = []
         self.scanned_rooms: set = set()
         self.scanned_views: int = 0
@@ -31,6 +38,7 @@ class VisionMap:
 
     def reset(self) -> None:
         self.objects = {}
+        self._pending_moves = {}
         self.events = []
         self.scanned_rooms = set()
         self.scanned_views = 0
@@ -39,6 +47,116 @@ class VisionMap:
         self._eval_latencies_ms = []
         self._eval_total_frames = 0
         self._eval_vlm_images_sent = 0
+
+    def attach_home_memory(self, home_memory: Optional[Any]) -> None:
+        self.home_memory = home_memory
+
+    def _expected_homes(self, obj_name: str) -> List[str]:
+        homes = list(DEFAULT_OBJECT_HOMES.get(obj_name, ["KitchenCounter"]))
+        mem = self.home_memory
+        if mem is not None and hasattr(mem, "data"):
+            mem_loc = (mem.data.get("object_home_locations") or {}).get(obj_name)
+            if isinstance(mem_loc, str) and mem_loc in self.meta.get("receptacles", {}):
+                if mem_loc not in homes:
+                    homes.insert(0, mem_loc)
+        return homes
+
+    def _compute_semantic_state(self, entry: Dict[str, Any]) -> Dict[str, str]:
+        """计算四维物体语义状态：pose_state / expected_home / location_status / anomaly_reason。"""
+        cn = str(entry["name"])
+        rec = str(entry.get("est_receptacle") or "Floor")
+        pos = np.asarray(entry["est_pos"], dtype=float)
+        cn_lbl = OBJECT_CN_NAME.get(cn, cn)
+        homes = self._expected_homes(cn)
+        exp_home = homes[0]
+
+        if rec == "HeldByRobot":
+            return {
+                "pose_state": "held",
+                "expected_home": exp_home,
+                "location_status": "held",
+                "anomaly_reason": "",
+            }
+
+        rec_meta = self.meta.get("receptacles", {}).get(rec) or {}
+        if rec == "Floor" and float(pos[2]) < 0.24:
+            pose_state = "fallen_on_floor"
+            return {
+                "pose_state": pose_state,
+                "expected_home": exp_home,
+                "location_status": "anomaly_floor",
+                "anomaly_reason": f"{cn_lbl}掉落在地面({entry.get('est_room')})，应捡起放回 {exp_home}",
+            }
+
+        if rec_meta.get("openable"):
+            pose_state = "inside_container"
+        else:
+            upright_h = float(OBJECT_UPRIGHT_HEIGHT_HINT.get(cn, 0.14))
+            est_h = entry.get("est_height_m")
+            est_span = entry.get("est_span_m") or entry.get("est_width_m")
+            if (
+                est_h is not None
+                and upright_h >= 0.12
+                and 0.01 < float(est_h) < 0.58 * upright_h
+                and est_span is not None
+                and float(est_span) > 1.35 * float(est_h)
+            ):
+                pose_state = "tipped_over"
+            else:
+                pose_state = "upright"
+
+        if rec in homes:
+            loc_status = "normal"
+            reason = ""
+        else:
+            loc_status = "misplaced"
+            reason = f"{cn_lbl}当前错放在 {rec}，按生活常识应归位至 {exp_home}"
+        return {
+            "pose_state": pose_state,
+            "expected_home": exp_home,
+            "location_status": loc_status,
+            "anomaly_reason": reason,
+        }
+
+    def _refresh_state_fields(self, entry: Dict[str, Any]) -> None:
+        entry.update(self._compute_semantic_state(entry))
+
+    def get_anomalies(self) -> List[Dict[str, Any]]:
+        """返回当前视觉地图中按优先级排序的物体异常（P1 地面跌落 > P2 错放归位）。"""
+        items: List[Dict[str, Any]] = []
+        for cn, e in self.objects.items():
+            if e.get("stale") or e.get("est_receptacle") == "HeldByRobot":
+                continue
+            self._refresh_state_fields(e)
+            ls = e.get("location_status")
+            conf = float(e.get("confidence", 0.0))
+            obs_n = int(e.get("obs_count", 0))
+            if ls == "anomaly_floor":
+                if conf < 0.45 and obs_n < 2:
+                    continue
+                items.append({
+                    "priority": "P1_FLOOR_DROP",
+                    "object": cn,
+                    "current_location": e.get("est_receptacle"),
+                    "room": e.get("est_room"),
+                    "pose_state": e.get("pose_state"),
+                    "expected_home": e.get("expected_home"),
+                    "reason": e.get("anomaly_reason"),
+                })
+            elif ls == "misplaced":
+                if conf < 0.46:
+                    continue
+                items.append({
+                    "priority": "P2_MISPLACED",
+                    "object": cn,
+                    "current_location": e.get("est_receptacle"),
+                    "room": e.get("est_room"),
+                    "pose_state": e.get("pose_state"),
+                    "expected_home": e.get("expected_home"),
+                    "reason": e.get("anomaly_reason"),
+                })
+        items.sort(key=lambda x: (0 if x["priority"] == "P1_FLOOR_DROP" else 1, x["object"]))
+        return items
 
     def set_last_som(self, detections_3d: List[Dict[str, Any]]) -> None:
         """严格记录发给 VLM 观看的最新一张 SoM 标注图中的 som_id -> det 映射。"""
@@ -67,6 +185,8 @@ class VisionMap:
             "est_pos": pos_3d.copy(),
             "est_receptacle": rec_new,
             "est_room": rm_new,
+            "est_height_m": det.get("est_height_m"),
+            "est_span_m": det.get("est_span_m") or det.get("est_width_m"),
             "weight_sum": 4.0,
             "confidence": max(float(det.get("score", 0.5)), 0.75),
             "last_seen_step": int(step),
@@ -78,7 +198,9 @@ class VisionMap:
             "ever_on_surface": (rec_new != "Floor"),
             "vlm_rebound_from": str(det.get("canon_name") or det.get("label") or ""),
         }
+        self._refresh_state_fields(entry)
         self.objects[str(object_name)] = entry
+        self._pending_moves.pop(str(object_name), None)
         return entry
 
     def infer_receptacle_from_pos(self, pos_3d: np.ndarray, tol_xy: float = 0.08) -> str:
@@ -153,13 +275,27 @@ class VisionMap:
             d_m = float(det["dist_m"])
             w_new = float(det["_w"])
 
+            # 3D 空间互斥门控：若同一 3D 体积内已存在更强非过期物体标签，压制较弱竞争标签
+            suppressed_by_other = False
+            for other_cn, other_e in self.objects.items():
+                if other_cn == cn or other_e.get("stale") or other_e.get("est_receptacle") == "HeldByRobot":
+                    continue
+                if float(np.linalg.norm(pos_new - np.asarray(other_e["est_pos"], dtype=float))) < 0.14:
+                    if float(other_e.get("confidence", 0.0)) >= float(det["score"]) + 0.04:
+                        suppressed_by_other = True
+                        break
+            if suppressed_by_other:
+                continue
+
             prev_e = self.objects.get(cn)
             if prev_e is None:
-                self.objects[cn] = {
+                new_entry = {
                     "name": cn,
                     "est_pos": pos_new.copy(),
                     "est_receptacle": rec_new,
                     "est_room": rm_new,
+                    "est_height_m": det.get("est_height_m"),
+                    "est_span_m": det.get("est_span_m") or det.get("est_width_m"),
                     "weight_sum": w_new,
                     "confidence": float(det["score"]),
                     "last_seen_step": int(step),
@@ -170,6 +306,8 @@ class VisionMap:
                     "stale": False,
                     "ever_on_surface": (rec_new != "Floor"),
                 }
+                self._refresh_state_fields(new_entry)
+                self.objects[cn] = new_entry
                 if (
                     rec_new == "Floor"
                     and float(pos_new[2]) < 0.22
@@ -186,13 +324,53 @@ class VisionMap:
                     new_events.append(ev)
                     self.events.append(ev)
             else:
-                # 若检测到物体位置大幅跃迁 (>0.32m，如被人工挪走/掉落)，直接以最新高置信度观测重置融合均值
+                # 若检测到物体位置大幅跃迁 (>0.32m)，应用跳变防误检门控后再重置融合均值
                 prev_pos = np.asarray(prev_e["est_pos"], dtype=float)
+                prev_rec = prev_e.get("est_receptacle")
                 jump = float(np.linalg.norm(pos_new - prev_pos))
-                if jump > 0.32 or prev_e.get("stale") or prev_e.get("est_receptacle") == "HeldByRobot":
-                    prev_rec = prev_e.get("est_receptacle")
+                if jump > 0.32 or prev_e.get("stale") or prev_rec == "HeldByRobot":
+                    # 多视角物体持久性门控：已被多帧稳定观测的在场物体，不能被另一载体上更弱的检测框凭空瞬移覆盖
+                    if (
+                        (not prev_e.get("stale"))
+                        and prev_rec not in (None, "HeldByRobot", rec_new)
+                        and int(prev_e.get("obs_count", 0)) >= 2
+                        and float(prev_e.get("confidence", 0.0)) >= 0.50
+                        and float(det["score"]) < float(prev_e.get("confidence", 0.0)) - 0.04
+                    ):
+                        continue
+                    low_conf_far = (
+                        (not prev_e.get("stale"))
+                        and prev_rec != "HeldByRobot"
+                        and float(prev_e.get("confidence", 0.0)) >= 0.45
+                        and float(det["score"]) < 0.42
+                        and d_m > 1.35
+                    )
+                    if low_conf_far:
+                        cand = self._pending_moves.get(cn)
+                        if cand is not None and float(np.linalg.norm(pos_new - cand["pos"])) < 0.28:
+                            self._pending_moves.pop(cn, None)
+                        else:
+                            self._pending_moves[cn] = {"pos": pos_new.copy(), "step": int(step)}
+                            continue
+                    else:
+                        self._pending_moves.pop(cn, None)
+
                     fused_pos = pos_new.copy()
                     w_sum = w_new
+                    if (
+                        (not prev_e.get("stale"))
+                        and prev_rec not in (None, "HeldByRobot", rec_new)
+                    ):
+                        mv_ev = {
+                            "type": "OBJECT_MOVED_VISUAL",
+                            "object": cn,
+                            "prev_receptacle": prev_rec,
+                            "new_receptacle": rec_new,
+                            "est_pos": [round(float(v), 3) for v in pos_new],
+                            "step": int(step),
+                        }
+                        new_events.append(mv_ev)
+                        self.events.append(mv_ev)
                     if (
                         rec_new == "Floor"
                         and float(pos_new[2]) < 0.22
@@ -211,6 +389,7 @@ class VisionMap:
                         new_events.append(ev)
                         self.events.append(ev)
                 else:
+                    self._pending_moves.pop(cn, None)
                     # 近距离观测指数加权，越近越主导
                     w_old = min(float(prev_e["weight_sum"]), 2.5 * w_new)
                     w_sum = w_old + w_new
@@ -219,6 +398,10 @@ class VisionMap:
                 prev_e["est_pos"] = fused_pos
                 prev_e["est_receptacle"] = self.infer_receptacle_from_pos(fused_pos)
                 prev_e["est_room"] = get_room_name(self.meta, float(fused_pos[0]), float(fused_pos[1]))
+                if det.get("est_height_m") is not None:
+                    prev_e["est_height_m"] = det.get("est_height_m")
+                if det.get("est_span_m") is not None or det.get("est_width_m") is not None:
+                    prev_e["est_span_m"] = det.get("est_span_m") or det.get("est_width_m")
                 prev_e["weight_sum"] = min(w_sum, 20.0)
                 prev_e["confidence"] = max(float(prev_e["confidence"]) * 0.6, float(det["score"]))
                 prev_e["last_seen_step"] = int(step)
@@ -229,6 +412,7 @@ class VisionMap:
                 prev_e["stale"] = False
                 if prev_e["est_receptacle"] != "Floor":
                     prev_e["ever_on_surface"] = True
+                self._refresh_state_fields(prev_e)
 
             # 离线真值误差遥测（仅供评测脚本读取汇总）
             if eval_gt_provider is not None:
@@ -246,7 +430,13 @@ class VisionMap:
                 except Exception:
                     pass
 
-        # 消失检测：此前位于清晰近中距视场内的非持握物体若连续 2 帧未见，标记 stale
+        # 消失检测：结合深度射线 Free-space Carving（真实遮挡 vs 看穿空台面立即判定搬走）
+        depth_map = frame.get("depth")
+        fx = float(frame.get("fx") or 0.0)
+        fy = float(frame.get("fy") or 0.0)
+        cx_p = float(frame.get("cx") or float(frame["width"]) * 0.5)
+        cy_p = float(frame.get("cy") or float(frame["height"]) * 0.5)
+        fw, fh = int(frame["width"]), int(frame["height"])
         for cn, entry in self.objects.items():
             if cn in seen_this_frame or cn in held or entry.get("est_receptacle") == "HeldByRobot":
                 continue
@@ -255,7 +445,39 @@ class VisionMap:
             xc = float(np.dot(rel, R_cam[:, 0]))
             yc = float(np.dot(rel, R_cam[:, 1]))
             zc = float(-np.dot(rel, R_cam[:, 2]))
-            if 0.35 <= zc <= 2.15 and abs(xc) <= 0.65 * zc * tan_x and abs(yc) <= 0.65 * zc * tan_y:
+            if not (0.35 <= zc <= 2.35 and abs(xc) <= 0.68 * zc * tan_x and abs(yc) <= 0.68 * zc * tan_y):
+                continue
+
+            carved_reason = ""
+            if depth_map is not None and fx > 1.0 and fy > 1.0:
+                ui = int(round(cx_p + fx * (xc / zc)))
+                vi = int(round(cy_p - fy * (yc / zc)))
+                if 2 <= ui < fw - 2 and 2 <= vi < fh - 2:
+                    d_patch = np.asarray(depth_map[vi - 2 : vi + 3, ui - 2 : ui + 3], dtype=np.float32)
+                    d_valid = d_patch[np.isfinite(d_patch) & (d_patch > 0.12)]
+                    if d_valid.size > 0:
+                        d_obs = float(np.median(d_valid))
+                        if d_obs < zc - 0.16:
+                            # 被近处障碍物/门板/手臂真实遮挡，跳过不误杀
+                            continue
+                        if d_obs > zc + 0.16:
+                            # 射线直接“看穿”旧位置打到后方更远空台面/墙壁，单帧即可确信已被搬走
+                            carved_reason = "depth_freed"
+
+            if carved_reason:
+                entry["miss_count"] = 3
+                if not entry.get("stale"):
+                    entry["stale"] = True
+                    ev = {
+                        "type": "MISSING_FROM_PREV_SPOT",
+                        "object": cn,
+                        "prev_receptacle": entry.get("est_receptacle"),
+                        "reason": carved_reason,
+                        "step": int(step),
+                    }
+                    new_events.append(ev)
+                    self.events.append(ev)
+            else:
                 entry["miss_count"] = int(entry.get("miss_count", 0)) + 1
                 if entry["miss_count"] >= 3 and not entry.get("stale"):
                     entry["stale"] = True
@@ -263,6 +485,7 @@ class VisionMap:
                         "type": "MISSING_FROM_PREV_SPOT",
                         "object": cn,
                         "prev_receptacle": entry.get("est_receptacle"),
+                        "reason": "repeated_miss",
                         "step": int(step),
                     }
                     new_events.append(ev)
@@ -276,9 +499,10 @@ class VisionMap:
             self.objects[obj_name]["est_room"] = room_name
             self.objects[obj_name]["stale"] = False
             self.objects[obj_name]["miss_count"] = 0
+            self._refresh_state_fields(self.objects[obj_name])
 
     def mark_placed(self, obj_name: str, rec_name: str, pos_est: np.ndarray, room_name: str, step: int = 0) -> None:
-        self.objects[obj_name] = {
+        entry = {
             "name": obj_name,
             "est_pos": np.asarray(pos_est, dtype=float).copy(),
             "est_receptacle": str(rec_name),
@@ -293,6 +517,8 @@ class VisionMap:
             "stale": False,
             "ever_on_surface": (str(rec_name) != "Floor"),
         }
+        self._refresh_state_fields(entry)
+        self.objects[obj_name] = entry
 
     def has_object(self, obj_name: str, allow_stale: bool = False) -> bool:
         e = self.objects.get(obj_name)
@@ -310,11 +536,16 @@ class VisionMap:
     def summary_list(self) -> List[Dict[str, Any]]:
         out = []
         for cn, e in sorted(self.objects.items()):
+            self._refresh_state_fields(e)
             out.append({
                 "name": cn,
                 "est_receptacle": e["est_receptacle"],
                 "est_room": e["est_room"],
                 "est_pos": [round(float(v), 3) for v in e["est_pos"]],
+                "pose_state": e.get("pose_state", "upright"),
+                "expected_home": e.get("expected_home"),
+                "location_status": e.get("location_status", "normal"),
+                "anomaly_reason": e.get("anomaly_reason", ""),
                 "confidence": round(float(e["confidence"]), 3),
                 "min_obs_dist_m": round(float(e["min_obs_dist_m"]), 3),
                 "obs_count": int(e["obs_count"]),
@@ -347,7 +578,7 @@ class VisionPipeline:
         self,
         sim: Any,
         backend: str = "grounding_dino",
-        box_threshold: float = 0.22,
+        box_threshold: Optional[float] = None,
         text_threshold: float = 0.20,
     ):
         self.sim = sim

@@ -10,6 +10,7 @@ import math
 import os
 import subprocess
 import threading
+import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -19,13 +20,30 @@ from vision.lexicon import (
     OBJECT_RADIUS_HINT,
     PER_CLASS_MIN_SCORE,
     PROMPT_BATCHES,
+    YOLOE_CLASSES,
+    YOLOE_PER_CLASS_MIN_SCORE,
     build_gdino_prompt,
     map_label_to_canon,
 )
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEFAULT_VENV_PY = os.path.join(_REPO_ROOT, ".venv-vision", "bin", "python")
-_WORKER_SCRIPT = os.path.join(_REPO_ROOT, "vision", "detector_worker.py")
+_GDINO_WORKER_SCRIPT = os.path.join(_REPO_ROOT, "vision", "detector_worker.py")
+_YOLOE_WORKER_SCRIPT = os.path.join(_REPO_ROOT, "vision", "yoloe_worker.py")
+
+
+def _decode_mask_crop(b64: str, shape: List[int]) -> Optional[np.ndarray]:
+    try:
+        mh, mw = int(shape[0]), int(shape[1])
+        if mh <= 0 or mw <= 0:
+            return None
+        raw = zlib.decompress(base64.b64decode(b64))
+        bits = np.unpackbits(np.frombuffer(raw, dtype=np.uint8))[: mh * mw]
+        if bits.size != mh * mw:
+            return None
+        return bits.reshape(mh, mw).astype(bool)
+    except Exception:
+        return None
 
 
 def _iou(a: List[float], b: List[float]) -> float:
@@ -57,30 +75,35 @@ def class_wise_nms(dets: List[Dict[str, Any]], iou_thr: float = 0.45) -> List[Di
 
 
 class OpenVocabDetectorClient:
-    """开放词汇目标检测客户端 (backend='grounding_dino' | 'mock')。"""
+    """开放词汇目标检测/分割客户端 (backend='yoloe_seg' | 'grounding_dino' | 'mock')。"""
 
     def __init__(
         self,
         backend: str = "grounding_dino",
         venv_python: Optional[str] = None,
-        box_threshold: float = 0.22,
+        box_threshold: Optional[float] = None,
         text_threshold: float = 0.20,
         prompt: Optional[str] = None,
+        classes: Optional[List[str]] = None,
         local_only: bool = True,
         mock_noise_px: float = 2.0,
     ):
         self.backend = str(backend or "grounding_dino")
         self.venv_python = venv_python or _DEFAULT_VENV_PY
-        self.box_threshold = float(box_threshold)
+        if box_threshold is None:
+            self.box_threshold = 0.14 if self.backend == "yoloe_seg" else 0.22
+        else:
+            self.box_threshold = float(box_threshold)
         self.text_threshold = float(text_threshold)
         self.prompt = prompt or build_gdino_prompt()
+        self.classes = list(classes) if classes else list(YOLOE_CLASSES)
         self.local_only = bool(local_only)
         self.mock_noise_px = float(mock_noise_px)
         self._proc: Optional[subprocess.Popen] = None
         self._lock = threading.Lock()
         self._worker_info: Dict[str, Any] = {}
         self._rng = np.random.default_rng(2026)
-        if self.backend == "grounding_dino":
+        if self.backend in ("grounding_dino", "yoloe_seg"):
             atexit.register(self.close)
 
     def _ensure_worker(self) -> None:
@@ -89,9 +112,14 @@ class OpenVocabDetectorClient:
         if not os.path.exists(self.venv_python):
             raise FileNotFoundError(f"未找到独立视觉 Python 环境: {self.venv_python}")
         env = os.environ.copy()
-        env["GDINO_LOCAL_ONLY"] = "1" if self.local_only else "0"
+        if self.backend == "yoloe_seg":
+            script = _YOLOE_WORKER_SCRIPT
+            env["YOLOE_INIT_CLASSES_JSON"] = json.dumps(self.classes, ensure_ascii=False)
+        else:
+            script = _GDINO_WORKER_SCRIPT
+            env["GDINO_LOCAL_ONLY"] = "1" if self.local_only else "0"
         self._proc = subprocess.Popen(
-            [self.venv_python, _WORKER_SCRIPT],
+            [self.venv_python, script],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -102,10 +130,10 @@ class OpenVocabDetectorClient:
         assert self._proc.stdout is not None
         ready_line = self._proc.stdout.readline().strip()
         if not ready_line:
-            raise RuntimeError("GroundingDINO 子进程启动无输出")
+            raise RuntimeError(f"{self.backend} 子进程启动无输出")
         info = json.loads(ready_line)
         if not info.get("ready"):
-            raise RuntimeError(f"GroundingDINO 子进程加载失败: {info.get('error')}")
+            raise RuntimeError(f"{self.backend} 子进程加载失败: {info.get('error')}")
         self._worker_info = info
 
     @property
@@ -130,35 +158,53 @@ class OpenVocabDetectorClient:
             buf = io.BytesIO()
             Image.fromarray(rgb).save(buf, format="JPEG", quality=92)
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-            prompts = [prompt] if prompt else [self.prompt]
             raw_dets: List[Dict[str, Any]] = []
             latency_ms = 0.0
-            for pr in prompts:
+            if self.backend == "yoloe_seg":
                 req = {
                     "image_b64": b64,
-                    "prompt": pr,
+                    "classes": self.classes,
                     "box_threshold": self.box_threshold,
-                    "text_threshold": self.text_threshold,
                 }
                 self._proc.stdin.write(json.dumps(req) + "\n")
                 self._proc.stdin.flush()
                 resp_line = self._proc.stdout.readline().strip()
                 if not resp_line:
-                    raise RuntimeError("GroundingDINO 子进程意外退出")
+                    raise RuntimeError("YOLOE 子进程意外退出")
                 resp = json.loads(resp_line)
                 if not resp.get("ok"):
-                    raise RuntimeError(f"GroundingDINO 推理失败: {resp.get('error')}")
+                    raise RuntimeError(f"YOLOE 推理失败: {resp.get('error')}")
                 raw_dets.extend(resp.get("detections") or [])
-                latency_ms += float(resp.get("latency_ms", 0.0))
+                latency_ms = float(resp.get("latency_ms", 0.0))
+            else:
+                prompts = [prompt] if prompt else [self.prompt]
+                for pr in prompts:
+                    req = {
+                        "image_b64": b64,
+                        "prompt": pr,
+                        "box_threshold": self.box_threshold,
+                        "text_threshold": self.text_threshold,
+                    }
+                    self._proc.stdin.write(json.dumps(req) + "\n")
+                    self._proc.stdin.flush()
+                    resp_line = self._proc.stdout.readline().strip()
+                    if not resp_line:
+                        raise RuntimeError("GroundingDINO 子进程意外退出")
+                    resp = json.loads(resp_line)
+                    if not resp.get("ok"):
+                        raise RuntimeError(f"GroundingDINO 推理失败: {resp.get('error')}")
+                    raw_dets.extend(resp.get("detections") or [])
+                    latency_ms += float(resp.get("latency_ms", 0.0))
 
         h, w = rgb.shape[:2]
+        score_table = YOLOE_PER_CLASS_MIN_SCORE if self.backend == "yoloe_seg" else PER_CLASS_MIN_SCORE
         mapped: List[Dict[str, Any]] = []
         for d in raw_dets:
             canon = map_label_to_canon(d.get("label", ""))
             if canon is None:
                 continue
             sc = float(d.get("score", 0.0))
-            min_sc = max(self.box_threshold, float(PER_CLASS_MIN_SCORE.get(canon, self.box_threshold)))
+            min_sc = max(self.box_threshold, float(score_table.get(canon, self.box_threshold)))
             if sc < min_sc:
                 continue
             bx1, by1, bx2, by2 = [float(v) for v in d["box_xyxy"]]
@@ -172,12 +218,18 @@ class OpenVocabDetectorClient:
             # 过滤几乎覆盖大半帧的背景误检大框
             if (bw * bh) > 0.38 * float(w * h):
                 continue
-            mapped.append({
+            item: Dict[str, Any] = {
                 "canon_name": canon,
                 "label": d.get("label", canon),
                 "score": round(sc, 4),
                 "box_xyxy": [round(bx1, 1), round(by1, 1), round(bx2, 1), round(by2, 1)],
-            })
+            }
+            if d.get("mask_crop_b64") and d.get("mask_crop_shape"):
+                mc = _decode_mask_crop(d["mask_crop_b64"], d["mask_crop_shape"])
+                if mc is not None:
+                    item["mask_crop"] = mc
+                    item["mask_crop_origin"] = list(d.get("mask_crop_origin") or [int(bx1), int(by1)])
+            mapped.append(item)
         return class_wise_nms(mapped, iou_thr=nms_iou), round(latency_ms, 1)
 
     def _detect_mock(

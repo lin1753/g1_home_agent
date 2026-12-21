@@ -61,7 +61,8 @@ SYSTEM_PROMPT_VISION = SYSTEM_PROMPT + """
 - 开局你 **不知道** 任何可移动物体的位置！list_objects 仅返回已观测到的物体与静态家具先验。
 - 【先看再拿】需要寻找物体时，先导航到可能区域并调用 `scan_view(mode='pan')` 左右转动腰部扫视建图；排查地面掉落物时调用 `scan_view(mode='look_down')` 低头俯视地面；需核验门/灯/箱内状态时调用 `inspect_view(include_image=True)`。
 - 【SoM 标注图阅读与 VLM 类别纠偏】工具返回的彩色编号框标注图 `[1] Kettle 1.50m` 与 JSON `detections` 一一对应，结合真实画面核验物体类别、是否掉地、容器门内是否真有目标、电器指示灯是否亮起。检测器偶尔会将外观相近的物体标错类别（例如把冰箱里的黄色果汁瓶标成 HoneyBottle）。你必须亲自观察 SoM 标注图：若图上编号 `[k]` 的物体就是目标（如 Juice），直接传 `som_id=k` 调用 `pickup(object_name='Juice', som_id=k)` 或 `navigate_to(target_name='Juice', som_id=k)`，系统会用 `[k]` 的精确 RGB-D 3D 坐标执行动作！
-- 【诚实物理误差恢复】pickup 前系统会自动用近距 RGB-D 复核 3D 坐标；若返回 `NOT_OBSERVED_YET`，请先扫视或打开关闭容器；若返回 `OUT_OF_REACH` 或抓空，请观察附带图像重新 `scan_view` 或调整站位后再试。
+- 【诚实物理误差恢复】pickup 前系统会自动用近距 RGB-D 复核 3D 坐标（地面物体会自动短时低头精瞄）；若返回 `NOT_OBSERVED_YET`，请先扫视或打开关闭容器；若返回 `OUT_OF_REACH` 或抓空，请观察附带图像重新 `scan_view` 或调整站位后再试。若对同一物体连续 2 次 pickup 均报 `OUT_OF_REACH`，说明该条目可能是误检幻觉，立即放弃该伪目标并转去处理其余异常，切勿反复重试。
+- 【四维物体状态与自主整理巡检】`list_objects`、`get_object_info` 与 `scan_view` 会返回每个已观测物体的 `pose_state`（upright/fallen_on_floor/tipped_over/inside_container/held）、`expected_home`（常识合理归属位）、`location_status`（normal/misplaced/anomaly_floor）及 `detected_anomalies`。执行巡检或整理任务时，请先扫视并结合生活常识按 **P0 安全隐患（未关的冰箱/微波炉/烤箱/水龙头）> P1 地面跌落（防绊倒捡回台面）> P2 错放归位（如餐桌橙汁放回冰箱 Fridge）** 优先级制定 `update_plan` 并逐项闭环。
 """
 
 
@@ -297,6 +298,8 @@ def run_agent(
             VisionPipeline(sim, backend=vision_backend)
         if sim.vision_map is not None:
             sim.vision_map.reset()
+            if hasattr(sim.vision_map, "attach_home_memory"):
+                sim.vision_map.attach_home_memory(persistent_memory)
         if sim.recorder is not None and hasattr(sim.recorder, "set_vision_overlay"):
             sim.recorder.set_vision_overlay([], vision_badge=sim._vision_badge())
 

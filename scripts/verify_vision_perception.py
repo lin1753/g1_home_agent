@@ -96,22 +96,19 @@ def _build_viewpoints(sim: G1HomeSim) -> List[Dict[str, Any]]:
     ]
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", default="grounding_dino", choices=["grounding_dino", "mock"])
-    ap.add_argument("--box-thr", type=float, default=0.22)
-    ap.add_argument("--text-thr", type=float, default=0.20)
-    ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_vision_audit"))
-    args = ap.parse_args()
-
-    os.makedirs(args.out_dir, exist_ok=True)
-    sim = G1HomeSim()
+def _run_audit_for_backend(
+    sim: G1HomeSim,
+    backend: str,
+    box_thr: Optional[float],
+    text_thr: float,
+    out_dir: str,
+) -> Dict[str, Any]:
+    os.makedirs(out_dir, exist_ok=True)
     det = OpenVocabDetectorClient(
-        backend=args.backend,
-        box_threshold=args.box_thr,
-        text_threshold=args.text_thr,
+        backend=backend,
+        box_threshold=box_thr,
+        text_threshold=text_thr,
     )
-
     viewpoints = _build_viewpoints(sim)
     total_gt = 0
     total_tp = 0
@@ -119,11 +116,14 @@ def main() -> None:
     err_all: List[float] = []
     err_near: List[float] = []
     latencies: List[float] = []
+    mask_hits = 0
+    det_total = 0
     per_obj_stats: Dict[str, Dict[str, Any]] = {}
     view_reports: List[Dict[str, Any]] = []
 
-    print(f"=== V5 Vision Perception Audit (backend={args.backend}, box_thr={args.box_thr}) ===")
+    print(f"\n=== V5.1 Vision Perception Audit (backend={backend}, box_thr={det.box_threshold}) ===")
     try:
+        from vision.vision_map import VisionMap
         for vp in viewpoints:
             sim.reset()
             for cname in vp.get("open", []):
@@ -139,17 +139,16 @@ def main() -> None:
             gt_map = _gt_in_fov_objects(sim, frame)
             dets_2d, lat_ms = det.detect_rgb(frame["rgb"], sim_for_mock=sim, frame_for_mock=frame)
             dets_3d_all = backproject_frame_detections(dets_2d, frame)
-            # 与 VisionMap 保持一致：忽略落入关闭容器腔体内的透视误检（如隔着关闭微波炉玻璃门）
             closed_c = set(frame.get("closed_containers") or [])
-            from vision.vision_map import VisionMap
             _vmap_tmp = VisionMap(sim.meta)
             dets_3d = [
                 d for d in dets_3d_all
                 if _vmap_tmp.infer_receptacle_from_pos(np.asarray(d["pos_3d"], dtype=float)) not in closed_c
             ]
             latencies.append(lat_ms)
+            det_total += len(dets_3d)
+            mask_hits += sum(1 for d in dets_3d if d.get("used_mask"))
 
-            # 同类别取最高分匹配 GT
             pred_best: Dict[str, Dict[str, Any]] = {}
             for d in dets_3d:
                 cn = d["canon_name"]
@@ -180,8 +179,8 @@ def main() -> None:
                     err_near.append(err_cm)
                     per_obj_stats[nm]["near_errs"].append(err_cm)
 
-            som_rgb, _ = annotate_som_image(frame["rgb"], dets_3d, title_tag=vp["name"])
-            Image.fromarray(som_rgb).save(os.path.join(args.out_dir, f"{vp['name']}.png"))
+            som_rgb, _ = annotate_som_image(frame["rgb"], dets_3d, title_tag=f"{backend}:{vp['name']}")
+            Image.fromarray(som_rgb).save(os.path.join(out_dir, f"{vp['name']}.png"))
 
             print(
                 f"  [{vp['name']:26s}] lat={lat_ms:5.1f}ms | GT={len(gt_map)} TP={len(tp_names)} FP={len(fp_names)} "
@@ -203,16 +202,18 @@ def main() -> None:
         rec = (total_tp / total_gt) if total_gt > 0 else 0.0
         prec = (total_tp / (total_tp + total_fp)) if (total_tp + total_fp) > 0 else 0.0
         summary = {
-            "backend": args.backend,
+            "backend": backend,
             "worker_info": det.worker_info,
-            "box_thr": args.box_thr,
-            "text_thr": args.text_thr,
+            "box_thr": det.box_threshold,
+            "text_thr": text_thr,
             "total_gt": total_gt,
             "total_tp": total_tp,
             "total_fp": total_fp,
             "recall": round(rec, 4),
             "precision": round(prec, 4),
             "avg_latency_ms": round(float(np.mean(latencies)), 1) if latencies else None,
+            "median_latency_ms": round(float(np.median(latencies)), 1) if latencies else None,
+            "mask_ratio": round(mask_hits / max(det_total, 1), 3),
             "mean_3d_err_cm": round(float(np.mean(err_all)), 2) if err_all else None,
             "median_3d_err_cm": round(float(np.median(err_all)), 2) if err_all else None,
             "near_1m_mean_3d_err_cm": round(float(np.mean(err_near)), 2) if err_near else None,
@@ -228,18 +229,48 @@ def main() -> None:
             },
             "views": view_reports,
         }
-        rep_path = os.path.join(args.out_dir, "audit_report.json")
+        rep_path = os.path.join(out_dir, "audit_report.json")
         with open(rep_path, "w", encoding="utf-8") as f:
             json.dump(summary, f, ensure_ascii=False, indent=2)
 
-        print("\n=== SUMMARY ===")
+        print(f"\n=== SUMMARY ({backend}) ===")
         print(f"  Recall: {rec*100:.1f}% ({total_tp}/{total_gt}) | Precision: {prec*100:.1f}% (FP={total_fp})")
-        print(f"  Latency: {summary['avg_latency_ms']} ms/frame | Worker: {det.worker_info}")
+        print(f"  Latency: avg={summary['avg_latency_ms']}ms median={summary['median_latency_ms']}ms | mask_ratio={summary['mask_ratio']} | Worker: {det.worker_info}")
         print(f"  3D Err (all): mean={summary['mean_3d_err_cm']}cm, median={summary['median_3d_err_cm']}cm")
         print(f"  3D Err (<1.1m): mean={summary['near_1m_mean_3d_err_cm']}cm, median={summary['near_1m_median_3d_err_cm']}cm")
-        print(f"  Saved report & SoM PNGs -> {args.out_dir}")
+        print(f"  Saved -> {out_dir}")
+        return summary
     finally:
         det.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--backend", default="yoloe_seg", choices=["grounding_dino", "yoloe_seg", "mock"])
+    ap.add_argument("--compare", action="store_true", help="依次对比 GroundingDINO-Tiny 与 YOLOE-11s-seg")
+    ap.add_argument("--box-thr", type=float, default=None)
+    ap.add_argument("--text-thr", type=float, default=0.20)
+    ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_vision_audit"))
+    args = ap.parse_args()
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    sim = G1HomeSim()
+    try:
+        if args.compare:
+            gd = _run_audit_for_backend(sim, "grounding_dino", 0.25, args.text_thr, os.path.join(args.out_dir, "grounding_dino"))
+            ye = _run_audit_for_backend(sim, "yoloe_seg", 0.14, args.text_thr, os.path.join(args.out_dir, "yoloe_seg"))
+            comp = {
+                "grounding_dino": {k: gd[k] for k in ("recall", "precision", "avg_latency_ms", "median_latency_ms", "mean_3d_err_cm", "median_3d_err_cm", "near_1m_mean_3d_err_cm", "near_1m_median_3d_err_cm", "mask_ratio", "worker_info")},
+                "yoloe_seg": {k: ye[k] for k in ("recall", "precision", "avg_latency_ms", "median_latency_ms", "mean_3d_err_cm", "median_3d_err_cm", "near_1m_mean_3d_err_cm", "near_1m_median_3d_err_cm", "mask_ratio", "worker_info")},
+            }
+            comp_path = os.path.join(args.out_dir, "backend_comparison.json")
+            with open(comp_path, "w", encoding="utf-8") as f:
+                json.dump(comp, f, ensure_ascii=False, indent=2)
+            print(f"\n=== BACKEND COMPARISON SAVED -> {comp_path} ===")
+            print(json.dumps(comp, ensure_ascii=False, indent=2))
+        else:
+            _run_audit_for_backend(sim, args.backend, args.box_thr, args.text_thr, args.out_dir)
+    finally:
         sim.close()
 
 

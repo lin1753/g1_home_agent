@@ -2989,6 +2989,23 @@ class G1HomeSim:
                         return False, "ROBOT_FALLEN", "调整托盘站位后退时失稳"
 
         in_cavity = rec_name in ("Microwave", "Fridge", "Oven")
+        if rec_name == "Fridge":
+            odx, ody, odyaw = (float(v) for v in self.meta["receptacles"]["Fridge"]["open_dock_pose"])
+            carry_hold = strip_waist(self.single_carry_goals.get(use_side) or self._arm_carry(use_side))
+            if math.hypot(px - odx, py - ody) > 0.035 or abs(_wrap_pi(pyaw - odyaw)) > 0.12:
+                if not self.hold_station(
+                    0.70, hold_xy=(odx, ody), hold_yaw=odyaw,
+                    act_goals={**carry_hold, **other_goals},
+                    precise=True, quiet_stance=False,
+                ):
+                    return False, "ROBOT_FALLEN", "冰箱放物对正站位时失稳"
+                px, py, _, pyaw = self.robot_pose()
+            if not self.hold_station(
+                0.30, hold_xy=(px, py), hold_yaw=pyaw,
+                act_goals={**carry_hold, **other_goals},
+                precise=True, quiet_stance=True,
+            ):
+                return False, "ROBOT_FALLEN", "冰箱放物切入静止站姿时失稳"
         is_low_drawer = rec_name in ("Drawer", "NightstandDrawer", "Oven") or (surface_z < 0.60)
         vec_to_rob = np.array([px - place_center[0], py - place_center[1], 0.0], dtype=float)
         nv = float(np.linalg.norm(vec_to_rob[:2]))
@@ -3054,7 +3071,7 @@ class G1HomeSim:
                 traj, step_dur=0.42, side=use_side,
                 p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
                 hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
-                continuous=True, quiet_stance=True,
+                continuous=(not in_cavity), quiet_stance=True,
             )
             if not ok:
                 self.hold_station(

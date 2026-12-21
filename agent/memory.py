@@ -226,9 +226,14 @@ class WorkingBlackboard:
                             {"location": loc_d, "room": sim.current_room()},
                             detect_unexpected=True,
                         )
-                for ev in tool_result.get("events") or []:
+                for ev in tool_result.get("vision_events") or tool_result.get("events") or []:
                     if ev.get("type") == "MISSING_FROM_PREV_SPOT":
-                        self._add_alert(f"视觉变化告警: {ev.get('object')} 在原位 {ev.get('prev_receptacle')} 未再检测到")
+                        rsn = f"({ev.get('reason')})" if ev.get("reason") else ""
+                        self._add_alert(f"视觉变化告警: {ev.get('object')} 在原位 {ev.get('prev_receptacle')} 未再检测到{rsn}")
+                    elif ev.get("type") == "OBJECT_MOVED_VISUAL":
+                        self._add_alert(
+                            f"物体移动告警: {ev.get('object')} 由 {ev.get('prev_receptacle')} 移至 {ev.get('new_receptacle')}"
+                        )
                     elif ev.get("type") == "FLOOR_ANOMALY_VISUAL":
                         onm = ev.get("object")
                         orig_r = ev.get("prev_receptacle") or self.initial_receptacles.get(str(onm), "台面")
@@ -236,6 +241,9 @@ class WorkingBlackboard:
                             f"意外坠地告警: {onm} 在地面 Floor ({ev.get('room')}) 被视觉发现，原位 {orig_r}，"
                             f"请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起"
                         )
+                for an in tool_result.get("detected_anomalies") or []:
+                    if an.get("priority") == "P2_MISPLACED" and an.get("reason"):
+                        self._add_alert(f"错放归位提示: {an['reason']}")
             elif tool_name == "inspect_view":
                 if getattr(sim, "perception_mode", "oracle") != "oracle":
                     for det in tool_result.get("detections") or []:
