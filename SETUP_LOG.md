@@ -170,3 +170,56 @@
 
 
 
+
+---
+
+## 9. V4.0–V4.2：六区 `100.8 m²` 大宅、人体工学双臂、三层记忆、深蹲捡物与纯物理水平托盘（2026-12-17 – 2026-12-19，commits `e8b2a45`..`494c985`）
+
+* **V4.0 六区大宅与人体工学/记忆框架**（`e8b2a45`、`660597c`、`5c061b4`、`254624f`）：
+  * 场景扩展为 `100.8 m²` 六区公寓（厨房/餐厅/客厅/主卧/书房/玄关，14 物体、18 承载体/门、8 电器、7 纯被动零电机关节 `nu=47`），新增带房门阻塞恢复 `DOOR_CLOSED_ON_PATH` 的多房间 A* 规划器。
+  * 上线 12 项自我中心技能（新增 `transfer_hand`、`inspect_view`、`update_plan`）、Catmull-Rom 连续样条与协同张指、依据双肩与铰链方向的左右手/门向人体工学决策、三层记忆与上下文压缩（`WorkingBlackboard`、`RollingContextCompactor`、`PersistentHomeMemory`）、独立物理审计器 `GoalAuditor`、定时调度器 `HomeScheduler`（含 `bedtime_patrol`）及 29 任务 V4 基准（`C1–C11`）。
+  * 在线真机演示全通：`v4_1_ergo_door_bedroom`（9 步）、`v4_2_handover_and_oven`（9 步）、`v4_3_tray_combo_living`（17 步）、`v4_4_goal_autonomy_perturb`（20 步）、`bedtime_patrol`（14 步）。
+* **V4.1 静立双足支撑与物理深蹲捡物**（`7ff2ab6`）：
+  * 新增双足质心平衡静立模式与呼吸微动、物理深蹲拾取地面掉落物体（`execute_pickup` 低位自动切入 `_execute_squat_pickup`），并集成 `GoalAuditor` 坠地告警闭环（`verify_agent.py --mock` Mock 5）。
+* **V4.2 纯物理水平托盘端运、自然屈肘与零穿模场景**（`494c985`）：
+  * 优化场景碰撞接触消除轻微穿模；重构双臂端持托盘 16-DoF IK 水平约束与单手自然屈肘携带姿态。
+  * `scripts/verify_v4_motion.py` Checks 1–7 全部 PASS（跨体率 `0.0` vs 固定右手基线 `1.0`；托盘静态倾角 `1.83°`、行走最大倾角 `3.85°`、双手高差 `0.0065 m`；深蹲捡水壶 `min_squat_pelvis_z=0.427 m`、恢复倾角 `0.02°`；静止接触间隙 `-3.5e-05 m`；单手携带肘角 `0.086 rad` / 弯折 `68.3°`）。
+  * `scripts/verify_agent.py --mock` Mocks 1–5 全部 PASS。
+
+---
+
+## 10. V5.0：真 RGB-D 视觉感知闭环 + GroundingDINO-Tiny + Agnes VLM SoM（2026-12-19 – 2026-12-21，commit `55495bb`）
+
+* **独立 GPU 视觉环境与 IPC 解耦**：新建 `/home/mikuhhn/project/g1_home_agent/.venv-vision`（RTX 4060 CUDA FP16），保持 `/home/mikuhhn/project/g1_humanoid/.venv-g1` 完全未动；`vision/detector_client.py` 通过 JSON-Lines stdin/stdout 与 `vision/detector_worker.py` 通信。
+* **零真值泄露感知管道**：新增 `vision/{lexicon,grounding_3d,som_annotator,vision_map}.py`，实现主动 3-DoF 腰部扫视 `scan_view(mode='pan'|'look_down'|'full')`、RGB-D 前景 IQR 滤波 3D 反投影、跨帧持久 `VisionMap` 与 `som_id` 语义重绑定。
+* **多模态网关与图像窗口压缩**：`agent/llm_client.py` 的 `OpenAILLMClient` 拆分 `tool_result` 图像至后续 `user(image_url)` 适配 `agnes-2.5-flash`（`/v1/chat/completions`）；`RollingContextCompactor` 新增 `max_recent_images=2` 滑动图像窗口裁剪。
+* **13 视角离线审计与实机闭环**：`GroundingDINO-Tiny` (`box_thr=0.25`) 在 13 视角取得 Recall `66.7%` (18/27)、Precision `51.4%` (FP=17)、延迟 `avg=134.2 ms / median=122.0 ms`、VRAM `368.8 MB`、`<1.1 m` 3D 误差 `mean=3.90 cm / median=3.02 cm`。实机视频 `v5_2_vision_fridge_search_verify`（14 步 PASS，`<1 m` 中位 `6.58 cm`）与 `v5_3_vision_floor_drop_recover`（11 步 PASS，`<1 m` 中位 `6.21 cm`）均通过。
+
+---
+
+## 11. V5.1：`YOLOE-11s-seg` 掩码反投影、四维动态语义地图与自主巡检（2026-12-21，commit `31deea0`）
+
+* **新增极速实例分割后端**：在 `.venv-vision` 安装 `ultralytics` 并缓存 `yoloe-11s-seg.pt` 与 `mobileclip_blt.ts` 至 `.venv-vision/weights/`；新增 `vision/yoloe_worker.py`（CUDA FP16 + 文本特征预计算 + zlib+b64 裁剪掩码 IPC），`vision/grounding_3d.py` 升级为掩码腐蚀级 3D 点云反投影与地面低 `z` 质心补偿。
+* **13 视角双后端对比**（`outputs/v5_vision_audit/backend_comparison.json`）：
+  * `GroundingDINO-Tiny` (`box_thr=0.25`): Recall `66.7%` (18/27), Precision `51.4%` (FP=17), avg `134.2 ms` / median `122.0 ms`, VRAM `368.8 MB`, `mask_ratio=0.0`, 3D median `3.13 cm` (`<1.1 m` `3.02 cm`).
+  * `YOLOE-11s-seg` (`box_thr=0.14`, 35 类高区分度短语): Recall `44.4%` (12/27), Precision `66.7%` (FP=6), avg `46.2 ms` / median `40.1 ms`, VRAM `112.9 MB`, `mask_ratio=1.0`, 3D median `2.01 cm` (`<1.1 m` `2.01 cm`).
+* **四维状态与动态地图**：`vision/vision_map.py` 增加 `pose_state`/`expected_home`/`location_status`/`anomaly_reason`、深度射线 Free-space Carving（`depth_freed` 单帧过期）、近距遮挡防误杀、跳变防误检（`OBJECT_MOVED_VISUAL`）、3D 空间互斥、多视角物体持久性门控与异常置信度下限。
+* **冰箱放物对齐修复与自主巡检例程**：修复 `sim/g1_sim.py` `execute_put_down` 缺少 `Fridge.open_dock_pose` 对位及 `continuous=True` 导致 `Juice` 跌落门外的问题（实测落点 `[2.5093, 2.1098, 0.9491]`，误差 `<1 cm`）；`agent/scheduler.py` 新增 `drop_to_floor` 与 `autonomous_tidy_patrol`。
+* **验证与实机**：`verify_vision_agent.py` 7/7 PASS、`verify_v4_motion.py` Checks 1–7 PASS、`verify_agent.py --mock` Mocks 1–5 PASS；`v5_1_vision_kitchen_pick_place`（`yoloe_seg`）11 步 PASS（`<1 m` 中位 `4.43 cm`），`v5_4_autonomous_tidy_patrol`（`grounding_dino`）24 步 4/5 谓词通过（未在出生点第一时间 `look_down` 漏检地面 `Kettle`）。
+
+---
+
+## 12. V5.2：快慢双系统持续监控与异常唤醒（2026-12-21 – 2026-12-23，commit `d1da36a`）
+
+* **架构升级（System 1 / System 2 解耦）**：
+  * **System 1（`sim/video_recorder.py`、`sim/g1_sim.py`、`vision/vision_map.py`）**：`VideoRecorder` 同帧复用 `640×480` 头部 RGB 回调执行实时画框（`~6.7 Hz`，`YOLOE-11s-seg` 实测 `37.1 ms/帧`），仅在有检出时按 `0.35 s` 间隔调用新增 `render_head_cam_depth_only` 完成 3D 反投影（无录制器时走 `on_sim_tick_headless`）；行走与开关门不再清空实时框；异常框高亮红色并置 `ALERT->VLM` 徽章于 PiP 右下角。
+  * **几何异常触发与防误检**：新增类别无关 `FLOOR_ANOMALY_GEO` 多帧防抖聚类（合并同一地面位置上 `SoapDispenser`/`Kettle` 等跳变标签）、`MISPLACED_ANOMALY_GEO`（排除灶台 `Stove`）、`45 s` 告警冷却与 `60 s` VLM 否决冷却、高位背景 `UnknownSurface` 过滤、VLM `som_id` 重绑定锁定（`obs_count=3` 且清理 `<=0.18 m` 幽灵误标，防原始 YOLO 跳变覆盖）。
+  * **System 2（`agent/agent_loop.py`、`agent/memory.py`、`skills/home_skills.py`、`agent/scheduler.py`）**：安全中断点注入 `system1_anomaly_alerts` 与抓拍 SoM 图；`GoalAuditor` 拦截未处理告警；连续 2 次 `OUT_OF_REACH` 自动写入否决冷却表；`navigate_to(..., som_id=k)` 锁定后跳过远景刷新并返回 `target_3d_locked=True`；新增闭门态持物靠近冰箱安全退距 `y <= 1.35 m` 与右手持物拉右摆冰箱门 `HANDS_BUSY` 守卫。
+* **离线与独立物理验证**：
+  * `scripts/verify_vision_agent.py`：**11/11 全部 PASS**（含 V5.2 G–J）。
+  * `scripts/verify_agent.py --mock`：**Mocks 1–5 全部 PASS**。
+  * 独立物理冒烟测试全通：Floor `Kettle` 经 `som_id=1` 坐标 `[0.06, 1.209, 0.081]` 一次深蹲拾起放回 `KitchenCounter`；`Fridge` 开门态 `Juice` 归位关门闭环；闭门态持 `Juice` 导航无卡死并触发 `HANDS_BUSY`。
+* **V5.2 实机演示（`v5_4_autonomous_tidy_patrol`，`yoloe_seg` + `agnes-2.5-flash`）**：
+  * `sys1_overlay_frames=456`、`sys1_3d_frames=111`、`avg_latency_ms=37.1 ms`、`sys1_alerts_triggered=2`（**100% 精准**：仅触发真实地面 `Kettle` 与餐桌错放 `Juice`）、`vlm_images_sent=8`、**`vlm_call_ratio=1.37%`**。
+  * 物理谓词 **4/5 通过**（`Kettle@KitchenCounter` **PASS**、`Fridge is_open=False` **PASS**、`not_holding` **PASS**、`robot_stable` **PASS**，全程零跌倒零卡死）；末尾抵达 `Juice@DiningTable`（`step 24`）触及 `max_steps=24` 上限。
+  * 关键帧目视确认行走提壶期间右上角 `HEAD CAM [YOLOE-LIVE+VLM]` 绿框实时零延迟紧贴 `Kettle`，彻底解决 V5.1 框滞后与地面水壶漏捡问题。

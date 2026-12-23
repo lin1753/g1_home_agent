@@ -1,80 +1,103 @@
-# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统 (V4)
+# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统 (V5.2)
 
-面向 **100.8 m² 六区全功能真实感家居公寓**（开放式厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关）的纯 MuJoCo 毕业设计仿真系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成 50Hz 官方强化学习步态策略 `motion.pt`、五次多项式最小急动度 + Catmull-Rom 连续样条自然动作、双肩人体工学左右手与门铰链顺手侧自动决策、16-DoF 胸前空中换手交接（`transfer_hand`）与双臂端持托盘（`Tray`）多物组合搬运、**7 处纯被动零电机**（`nu=47`）房门/抽屉/柜门/家电门物理推拉、8 种交互光效电器、三层 Embodied Agent 记忆与上下文压缩、`/goal` 长程目标审计与 `/schedule` 定时自主巡检，以及含第一人称 `head_cam` 与思维状态栏的 PiP 画中画演示输出。
+面向 **100.8 m² 六区全功能真实感家居公寓**（开放式厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关）的纯 MuJoCo 毕业设计仿真系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成 50Hz 官方强化学习步态策略 `motion.pt`、双足静立与深蹲捡物、五次多项式最小急动度 + Catmull-Rom 连续样条自然动作、双肩人体工学左右手与门铰链顺手侧自动决策、16-DoF 胸前空中换手交接（`transfer_hand`）与纯物理水平双臂端持托盘（`Tray`）、**7 处纯被动零电机**（`nu=47`）房门/抽屉/柜门/家电门物理推拉、8 种交互光效电器、三层 Embodied Agent 记忆与上下文压缩、`/goal` 长程目标审计与 `/schedule` 定时自主巡检，以及 **V5.0–V5.2 真 RGB-D 视觉感知与快慢双系统**（本地 RTX 4060 `YOLOE-11s-seg` / `GroundingDINO-Tiny` + 云端 `Agnes VLM` Set-of-Mark 闭环）。
+
+> 代码审查指南：面向独立评审的完整清单见 [docs/REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md)。
 
 ## 目录结构
 
-| 目录 | 用途 |
+| 目录 / 文件 | 用途 |
 |---|---|
 | `assets/` | 自包含静态资产（G1/Inspire STL、步态策略、LightWheel 物体、RoboCasa 电器与贴图；由 `scripts/stage_assets.py` 生成，不入 git） |
-| `models/` | V4 六区大宅 MJCF 模型与场景元数据（`g1_29dof_inspire_dfq.xml`, `home_kitchen.xml`, `home_kitchen_meta.json`，`14` 物品、`18` 承载体/门、`8` 电器、`7` 纯被动门/抽屉） |
-| `sim/` | 公共布局守卫、PiP 思维 HUD 渲染、`head_cam` 离屏感知、Catmull-Rom 连续样条 5/16-DoF IK 与稳态步态封装 |
-| `skills/` | 12 项以机器人本体为中心的技能原语（含房间过滤 `list_objects`、人体工学手别 `pickup`/`open_container`、`transfer_hand`、`inspect_view`、`update_plan`） |
-| `agent/` | 三层 Embodied 记忆与上下文压缩（`memory.py` + `GoalAuditor`）、定时例程与安全巡检（`scheduler.py`）、`/goal` & `react` 双模式主循环 |
-| `eval/` | 29 任务 V4 基准（`C1–C11`）、双手人体工学消融（Ablation 1）与记忆/压缩/目标审计消融（Ablation 2）、V4 图表与报告分析脚本 |
-| `docs/` | 实验报告：`experiment_report.md`（V1 96-Episode 基线，冻结）、`v3_experiment_report.md`（V3 80-Episode 消融，冻结）、`v4_experiment_report.md`（V4 待正式跑实验生成） |
+| `models/` | V4.2 六区大宅 MJCF 模型与场景元数据（`g1_29dof_inspire_dfq.xml`, `home_kitchen.xml`, `home_kitchen_meta.json`，`14` 物品、`18` 承载体/门、`8` 电器、`7` 纯被动门/抽屉） |
+| `sim/` | 公共布局守卫、PiP 思维/实时视觉 HUD 渲染（`video_recorder.py` 支持同帧 `640×480` RGB 复用）、`head_cam` RGB-D 与 depth-only 渲染、Catmull-Rom 连续样条 5/16-DoF IK 与稳态步态/深蹲封装 |
+| `vision/` | V5.0–V5.2 开放词汇视觉感知栈（7 文件）：`detector_client.py`、`detector_worker.py`（GroundingDINO-Tiny）、`yoloe_worker.py`（YOLOE-11s-seg）、`grounding_3d.py`（掩码级 3D 反投影）、`lexicon.py`、`som_annotator.py`、`vision_map.py`（四维语义 `VisionMap` + 动态雕刻 + 快慢双系统 `VisionPipeline`） |
+| `skills/` | 12 项以机器人本体为中心的技能原语（含房间过滤 `list_objects`、人体工学手别 `pickup`/`open_container`、`transfer_hand`、`inspect_view`、`scan_view`、`update_plan`、SoM 绑定 `som_id`） |
+| `agent/` | 三层 Embodied 记忆与滑动图像窗口压缩（`memory.py` + `GoalAuditor`）、定时例程与 `autonomous_tidy_patrol`（`scheduler.py`）、OpenAI/Anthropic/Mock 客户端（`llm_client.py`）、`/goal` & `react` & `vision` 主循环（`agent_loop.py`） |
+| `eval/` | 29 任务 V4 基准（`C1–C11`）、双手人体工学消融（Ablation 1）、记忆/压缩/目标审计消融（Ablation 2）、V5 视觉消融入口（`--ablation-vision`）及图表分析脚本 |
+| `docs/` | `experiment_report.md`（V1 96-Episode 基线，冻结）、`v3_experiment_report.md`（V3 80-Episode 消融，冻结）、`REVIEW_CHECKLIST.md`（V5.2 独立 Review 清单） |
 | `demos/` | 自然语言交互与 `/goal`、`/schedule`、`/patrol`、`/memory`、`/transfer` REPL 演示入口 |
-| `scripts/` | V4 场景构建、V2/V4 物理真实感与人体工学验证、技能/Agent 端到端测试及 V4 展示图廊生成脚本 |
+| `scripts/` | 场景构建、物理/动作验证（`verify_v2_realism.py`、`verify_v4_motion.py`）、技能/Agent 验证、双后端 13 视角审计（`verify_vision_perception.py`）、视觉闭环单测（`verify_vision_agent.py`）与视频录制（`generate_v4_showcase.py`、`generate_v5_vision_showcase.py`） |
 | `outputs/` | 仿真截图、PiP 渲染视频、评测日志与图表（不入 git） |
 
-## 运行环境
+## 双虚拟环境隔离
 
-复用本机已验证的 MuJoCo 3.15.0 环境（见 `constraints.txt`）：
-`/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python`
+- **主仿真环境（保持只读未改）**：`/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python`（`mujoco==3.15.0`、`torch==2.14.1+cpu`，详见 `constraints.txt`）
+- **独立 GPU 视觉 Worker 环境**：`/home/mikuhhn/project/g1_home_agent/.venv-vision/bin/python`（RTX 4060 CUDA FP16，`transformers`、`ultralytics`；权重缓存于 `.venv-vision/weights/`：`yoloe-11s-seg.pt`、`mobileclip_blt.ts`，不入 git），通过 JSON-Lines stdin/stdout IPC 与主进程解耦通信。
 
-## V4 核心特性总览
+## 核心特性总览（V4.0 – V5.2）
 
-1. **六区 `100.8 m²` 全景公寓 + 房门阻塞自适应通行**：涵盖厨房、餐厅、客厅、带全封闭门洞的主卧（`BedroomDoor` 触发 `DOOR_CLOSED_ON_PATH` 后先开门再进屋）、书房与玄关；14 个可交互物体、18 个承载体/门、7 处纯被动零电机关节（`Fridge`、`Microwave`、`Oven`、`Drawer`、`BedroomDoor`、`Wardrobe`、`NightstandDrawer`）、8 个可交互电器（`Toaster`、`CoffeeMachine`、`Faucet`、`LivingLamp`、`Dishwasher`、`Stove`、`BedroomLamp`、`DeskLamp`）。
-2. **样条连续自然运动 + 人体工学手别与门向决策**：单双臂采用 Catmull-Rom 连续样条与协同张指，告别机械顿挫；依据双肩相对方位自动选择左/右手抓取（跨体率由固定右手基线的 `100%` 降至 `0%`，手部急动度降幅 `~21.7%`）；依据铰链开门方向自动选取顺手手臂拉门（`Fridge` 左开、`Microwave` 右开、`BedroomDoor` 左推开/右拉关）。
-3. **胸前空中换手交接 + 托盘组合端运**：支持 `transfer_hand(right <-> left)` 胸前双臂耦合换握与 `Tray` 托盘动态多物装载端送（已在真机 `v4_3_tray_combo_living` 验证：`SandwichBread` + `GlassCup` 装入 `Tray` 后双臂稳端至客厅 `CoffeeTable`）。
-4. **三层 Embodied 记忆 + `/goal` 目标审计 + `/schedule` 定时自主巡检**：[memory.py](file:///home/mikuhhn/project/g1_home_agent/agent/memory.py) 实现不压缩工作记忆黑板（`WorkingBlackboard`）、严格保护工具调用配对的滚动摘要压缩器（`RollingContextCompactor`）、跨轮次持久化记忆（`PersistentHomeMemory`）以及不泄露 Benchmark 真值的安全闭环审计器（`GoalAuditor`）。
+1. **六区 `100.8 m²` 全景公寓 + 零穿模物理场景（V4.0–V4.2）**：涵盖厨房、餐厅、客厅、带全封闭门洞的主卧（`BedroomDoor` 阻塞自动恢复）、书房与玄关；14 个可交互物体、18 个承载体/门、7 处纯被动零电机关节、8 个可交互光效电器。
+2. **双足静立、深蹲捡物与人体工学全身动作（V4.0–V4.2）**：双足静立支撑 + 呼吸微动、物理深蹲拾回地面掉落物体、纯物理水平双臂端持托盘（静态倾角 `1.83°`、双手高差 `0.0065 m`）、单手自然屈肘携带、跨体率由固定右手基线的 `100%` 降至 `0%`、胸前空中换手交接 `transfer_hand`。
+3. **三层 Embodied 记忆 + `/goal` 目标审计 + `/schedule` 巡检（V4.0）**：[agent/memory.py](agent/memory.py) 实现不压缩工作记忆黑板（`WorkingBlackboard`）、保持工具配对与 2 帧图像窗口的滚动摘要压缩器（`RollingContextCompactor`）、跨日程持久化记忆（`PersistentHomeMemory`）与不偷窥 GT 的 `GoalAuditor`。
+4. **零真值泄露 RGB-D + 开放词汇 3D 感知闭环（V5.0）**：视觉模式（`perception_mode="vision"`）下开局不提供任何可移动物体位置；机器人通过真实 3-DoF 腰部关节 `scan_view(mode='pan'|'look_down'|'full')` 采集 RGB-D，经本地 CUDA 检测与米制深度反投影建立 `VisionMap`，将带 `[k]` 编号的 Set-of-Mark 图发往 `Agnes VLM`（OpenAI `/v1/chat/completions` 网关），并支持 `som_id=k` 语义纠偏抓握。
+5. **双后端实例掩码 3D 反投影与四维动态 `VisionMap`（V5.1）**：新增 `YOLOE-11s-seg` 后端并保留 `GroundingDINO-Tiny`；支持掩码级 3D 反投影、四维物体状态（`pose_state` / `expected_home` / `location_status` / `anomaly_reason`）、深度射线 **Free-space Carving**（空台面单帧 `depth_freed` 标 `stale`）、近距遮挡防误杀、跳变防误检（`OBJECT_MOVED_VISUAL`）、3D 空间互斥与多视角物体持久性门控；新增 `autonomous_tidy_patrol` 常驻整理巡检例程，并修复 `Fridge` `execute_put_down` 的 `open_dock_pose` 对位（误差 `<1 cm`）。
+6. **快慢双系统持续监控与异常唤醒（V5.2）**：
+   - **System 1（本地持续监控）**：`VideoRecorder` 同帧复用 `640×480` 头部 RGB 执行实时画框（`~6.7 Hz`，行走/开关门期间持续贴合跟踪），仅在有检出时按 `0.35 s` 间隔调用 `render_head_cam_depth_only` 做 3D 反投影；类别无关 `FLOOR_ANOMALY_GEO` 多帧防抖聚类 + `45 s / 60 s` 告警与 VLM 否决冷却 + `UnknownSurface` 高位背景误检过滤。
+   - **System 2（安全节点与异常唤醒）**：在工具安全返回点注入 `system1_anomaly_alerts` + 抓拍 SoM 图（`v5_4` 实测仅 **`1.37%`** 帧调用云端 VLM），`GoalAuditor` 拦截未核实告警；VLM 通过 `som_id` 纠偏后锁定 3D 坐标并清除旧幽灵误标；右手持物拉右摆冰箱门时返回清晰 `HANDS_BUSY` 安全提示。
+
+## 双后端 13 视角感知对比（RTX 4060 FP16）
+
+数据来源：`outputs/v5_vision_audit/backend_comparison.json`（复现：`scripts/verify_vision_perception.py --compare`）
+
+| 指标 | `GroundingDINO-Tiny` (`box_thr=0.25`) | `YOLOE-11s-seg` (`box_thr=0.14`, 35 类) |
+| --- | :---: | :---: |
+| Recall | **66.7%** (18/27) | 44.4% (12/27) |
+| Precision | 51.4% (FP=17) | **66.7%** (FP=6) |
+| 单帧延迟 (avg / median) | 134.2 ms / 122.0 ms | **46.2 ms / 40.1 ms**（~3.0× 加速） |
+| 显存 VRAM | 368.8 MB | **112.9 MB**（~3.3× 降低） |
+| 实例掩码比例 (`mask_ratio`) | 0.0 | **1.0** |
+| 3D 误差 (all, mean / median) | 6.89 cm / 3.13 cm | **4.69 cm / 2.01 cm** |
+| 3D 误差 (`<1.1 m`, mean / median) | **3.90 cm** / 3.02 cm | 4.75 cm / **2.01 cm** |
 
 ## 快速复现与验证
+
+> 注意：请勿同时并行启动两个 MuJoCo EGL 进程。
 
 ```bash
 PY=/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python
 
-# Phase 1: 资产整理、V4 六区大宅场景构建与布局验证
+# 1. 场景构建与布局验证
 $PY scripts/stage_assets.py
 $PY scripts/build_home_scene.py
 $PY scripts/verify_home_scene.py
 
-# V2 & V4 物理真实感与人体工学专项验证 (样条/人体工学/门向/换手/托盘/电器)
+# 2. V2 / V4.2 物理真实感与人体工学专项验证
 $PY scripts/verify_v2_realism.py
 $PY scripts/verify_v4_motion.py
 
-# Phase 2: 12 技能层 (Suites A-F) 与 V4 展示图廊生成
+# 3. 技能层与 V4 离线 Mock / 在线验证
 $PY scripts/verify_skills.py
-$PY scripts/generate_v4_showcase.py
-
-# Phase 3: V4 Offline Mock / Scheduler 与在线大模型验证 (需配置 AGNES_API_KEY)
 $PY scripts/verify_agent.py --mock
-$PY scripts/verify_agent.py --live --only v4_1_ergo_door_bedroom
-$PY scripts/verify_agent.py --live --schedule-live
 
-# Phase 4: V4 29 任务物理可行性预检 & 双消融基准（默认先跑离线预检）
+# 4. V5.0–V5.2 视觉感知对比与快慢双系统离线单测
+$PY scripts/verify_vision_perception.py --compare
+$PY scripts/verify_vision_agent.py
+
+# 5. V5.0–V5.2 实机视觉闭环演示视频录制 (需 AGNES_API_KEY)
+$PY scripts/generate_v5_vision_showcase.py --only v5_1_vision_kitchen_pick_place --backend yoloe_seg
+$PY scripts/generate_v5_vision_showcase.py --only v5_4_autonomous_tidy_patrol --backend yoloe_seg
+
+# 6. 评测基准预检 (正式 V4/V5 在线批量实验待下达指令后启动)
 $PY eval/run_benchmark.py --verify-tasks --suite v4_new
-$PY eval/run_benchmark.py --suite v4_new --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/main
-$PY eval/run_benchmark.py --ablation-hand --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/ablation_hand
-$PY eval/run_benchmark.py --ablation-memory --mock --repeats 1 --workers 1 --out-dir outputs/v4_verify/mock_eval_smoke/ablation_memory
-$PY eval/analyze_results.py --v4 --in-dir outputs/v4_verify/mock_eval_smoke --report-out outputs/v4_verify/mock_eval_smoke/mock_v4_report.md
-
-# 正式 V4 全量在线实验（待下达实验指令后执行）
-# $PY eval/run_benchmark.py --suite v4_new --repeats 2 --workers 2
-# $PY eval/run_benchmark.py --ablation-hand --repeats 2 --workers 2
-# $PY eval/run_benchmark.py --ablation-memory --repeats 2 --workers 2
-# $PY eval/analyze_results.py --v4 --in-dir outputs/eval_v4 --report-out docs/v4_experiment_report.md
+$PY eval/run_benchmark.py --ablation-vision --mock
 ```
 
-## V4 在线真机实测与历史冻结消融汇总（`agnes-2.5-flash`）
+## 验证进度与历史冻结消融汇总（`agnes-2.5-flash`）
 
-### V4 在线真机关键验证进展（Milestone 3 已验证通过，正式 `outputs/eval_v4/` 消融实验待启动）
+### V5.0–V5.2 实机视觉闭环演示汇总（`outputs/v5_showcase/showcase_summary.json`）
 
-- `v4_1_ergo_door_bedroom`（跨门洞阻塞恢复 + 主卧台灯 + 顺手开关门）：**9 步通过**（视频：`outputs/agent_verify/v4_1_ergo_door_bedroom.mp4`）。
-- `v4_2_handover_and_oven`（右手抓杯 + 胸前空中换手至左手 + 餐桌放置 + 烤箱门开关）：**9 步通过**（视频：`outputs/agent_verify/v4_2_handover_and_oven.mp4`）。
-- `v4_3_tray_combo_living`（双手取面包/水杯 + 装入托盘 + 双臂端送客厅茶几）：**17 步通过**（视频：`outputs/agent_verify/v4_3_tray_combo_living.mp4`）。
-- `v4_4_goal_autonomy_perturb`（`/goal` 长程规划 + 中途扰动关闭冰箱/水龙头自恢复）：**20 步通过**（视频：`outputs/agent_verify/v4_4_goal_autonomy_perturb.mp4`）。
-- `bedtime_patrol`（22:30 睡前巡检调度与持久化记忆落盘）：**14 步通过**。
+| 视频 ID | 后端 / 模式 | 结果 | 步数 | 近距 `<1 m` 3D 中位误差 | 本地延迟 / VLM 图像 | Token 总量 | 说明 |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | --- |
+| `v5_1_vision_kitchen_pick_place` | `yoloe_seg` (V5.1 节点) | PASS | 11 | 4.43 cm | 83.0 ms / 4 张 | 143,320 | 含首帧预热；`som_id=2` 抓 `GlassCup` 放 `DiningTable` |
+| `v5_2_vision_fridge_search_verify` | `grounding_dino` (V5.0 节点) | PASS | 14 | 6.58 cm | 336.1 ms / 3 张 | 159,196 | 自主开冰箱确认 `Juice` 并关门闭环 |
+| `v5_3_vision_floor_drop_recover` | `grounding_dino` (V5.0 节点) | PASS | 11 | 6.21 cm | 258.4 ms / 5 张 | 140,955 | `look_down` 发现地面 `Kettle` 深蹲捡回台面 |
+| `v5_4_autonomous_tidy_patrol` | `yoloe_seg` (**V5.2 双系统**) | 4/5 谓词 | 24 | 34.95 cm* | **37.1 ms** / 8 张 | 354,843 | `sys1_overlay=456`, `sys1_3d=111`, `alerts=2`（100% 精准）, **`vlm_call_ratio=1.37%`**；已关冰箱门并一次深蹲捡回 `Kettle@KitchenCounter`，末尾抵达 `Juice@DiningTable` 触及步数上限（\*含幽灵 `SoapDispenser` 跨类误标样本） |
+
+### V4.0–V4.2 在线真机关键验证（正式 `outputs/eval_v4/` 消融待启动）
+
+- `v4_1_ergo_door_bedroom`（9 步通过）、`v4_2_handover_and_oven`（9 步通过）、`v4_3_tray_combo_living`（17 步通过，托盘水平端送客厅）、`v4_4_goal_autonomy_perturb`（20 步通过，中途扰动自恢复）、`bedtime_patrol`（14 步通过）。
+- V4.2 `verify_v4_motion.py` Checks 1–7 全部 PASS：托盘静态倾角 `1.83°`、双手高差 `0.0065 m`、深蹲捡水壶恢复 `0.02°`、接触间隙 `-3.5e-05 m`。
 
 ### V3 20 任务全能力消融（80 Episodes，已冻结 [docs/v3_experiment_report.md](docs/v3_experiment_report.md)）
 
@@ -94,7 +117,7 @@ $PY eval/analyze_results.py --v4 --in-dir outputs/v4_verify/mock_eval_smoke --re
 | D0R0 | OFF | ∞ | 24/24 (100.0%) | 6.75 | 10768 | 24/24 (100.0%) |
 | D0R2 | OFF | 2 | 22/24 (91.7%) | 7.25 | 11786 | 24/24 (100.0%) |
 
-完整 V2/V3 工程演进明细见 [SETUP_LOG.md](SETUP_LOG.md)。
+完整演进明细见 [SETUP_LOG.md](SETUP_LOG.md)。
 
 ## 交互式与 `/goal` / `/schedule` 演示入口
 
@@ -115,3 +138,5 @@ $PY demos/interactive_home_agent.py \
 # 3. 交互式 REPL (支持 /goal、/schedule、/patrol、/memory、/transfer、/inspect、/list [room])
 $PY demos/interactive_home_agent.py --camera pip
 ```
+
+> 注：`demos/interactive_home_agent.py` 暂未暴露 `--perception-mode` / `--vision-backend` / `--continuous-vision` CLI 参数，视觉闭环演示请使用 `scripts/generate_v5_vision_showcase.py`。
