@@ -16,7 +16,8 @@ from agent.llm_client import MockLLMClient, OpenAILLMClient  # noqa: E402
 from agent.memory import RollingContextCompactor  # noqa: E402
 from agent.scheduler import HomeScheduler  # noqa: E402
 from sim.g1_sim import G1HomeSim  # noqa: E402
-from vision.vision_map import VisionMap  # noqa: E402
+from sim.video_recorder import VideoRecorder  # noqa: E402
+from vision.vision_map import VisionMap, VisionPipeline  # noqa: E402
 
 
 def _make_synth_frame(depth_val: float, cam_pos=None, width: int = 320, height: int = 240):
@@ -144,6 +145,88 @@ def _verify_v51_dynamic_map_and_state(meta: dict) -> None:
     print("  [PASS] V5.1 Multi-view object permanence guards against weaker cross-receptacle overwrite")
 
 
+def _verify_v52_fast_slow_dual_system(sim: G1HomeSim) -> None:
+    """V5.2 快慢双系统离线单测：类别无关防抖聚类、VLM som_id 覆盖清幽灵、冷却/否决抑制与 VideoRecorder 实时回调。"""
+    pipe = VisionPipeline(sim, backend="mock", continuous_monitor=True)
+    pipe.reset_monitor()
+    pipe.vision_map.floor_min_score = 0.22
+    pipe.vision_map.reset()
+    rgb_dummy = np.full((480, 640, 3), 128, dtype=np.uint8)
+    fr_flr = {**_make_synth_frame(depth_val=1.0, cam_pos=[0.10, 0.28, 0.85], width=640, height=480), "rgb": rgb_dummy}
+
+    # G. Class-agnostic geometric floor anomaly temporal debounce (SoapDispenser + Kettle at same spot -> 1 alert)
+    d1 = [{"som_id": 1, "canon_name": "SoapDispenser", "score": 0.36, "dist_m": 1.08, "pos_3d": [0.10, 1.28, 0.06], "box_xyxy": [280, 320, 360, 410]}]
+    al1 = pipe._process_geometric_anomalies(d1, fr_flr, sim_t=1.0)
+    assert not al1 and not pipe.pending_vlm_alerts and d1[0].get("is_anomaly"), f"Hit 1 should debounce, got {al1}"
+    d2 = [{"som_id": 1, "canon_name": "Kettle", "score": 0.39, "dist_m": 1.06, "pos_3d": [0.11, 1.29, 0.06], "box_xyxy": [278, 318, 362, 412]}]
+    al2 = pipe._process_geometric_anomalies(d2, fr_flr, sim_t=1.4)
+    assert len(al2) == 1 and al2[0]["type"] == "FLOOR_ANOMALY_GEO" and al2[0]["priority"] == "P1_FLOOR_DROP", al2
+    assert al2[0]["som_image_b64"] and al2[0]["som_id"] == 1 and al2[0]["hits"] == 2
+    assert len(pipe.pop_pending_alerts()) == 1 and not pipe.pending_vlm_alerts
+    print("  [PASS] V5.2 G: Class-agnostic floor anomaly debounce (SoapDispenser+Kettle -> 1 P1 alert + SoM)")
+
+    # H. VLM bind_som_target semantic rebinding evicts ghost mislabel & locks 3D spot
+    pipe.vision_map.update_from_frame(d1, fr_flr, step=1)
+    assert pipe.vision_map.has_object("SoapDispenser")
+    pipe.vision_map.set_last_som(al2[0]["detections_3d"])
+    bound = pipe.vision_map.bind_som_target(1, "Kettle", step=2)
+    assert bound is not None and bound["name"] == "Kettle"
+    assert not pipe.vision_map.has_object("SoapDispenser"), "Ghost SoapDispenser within 0.18m must be evicted!"
+    pipe.vision_map.update_from_frame(
+        [{"canon_name": "SoapDispenser", "score": 0.90, "dist_m": 1.0, "pos_3d": [0.11, 1.29, 0.06]}],
+        fr_flr,
+        step=3,
+    )
+    assert not pipe.vision_map.has_object("SoapDispenser"), "VLM rebound Kettle must block YOLO SoapDispenser overwrite!"
+    # VLM-bound Kettle@Floor must NOT be overwritten by raw YOLO Kettle@KitchenCounter jump
+    kc_box = pipe.vision_map.meta["receptacles"]["KitchenCounter"]["aabb"]
+    kc_pos = [0.5 * (kc_box[0] + kc_box[1]), 0.5 * (kc_box[2] + kc_box[3]), float(kc_box[5]) + 0.08]
+    pipe.vision_map.update_from_frame(
+        [{"canon_name": "Kettle", "score": 0.92, "dist_m": 0.8, "pos_3d": kc_pos}],
+        fr_flr,
+        step=4,
+    )
+    ek_lock = pipe.vision_map.get_entry("Kettle")
+    assert ek_lock is not None and ek_lock["est_receptacle"] == "Floor", f"VLM rebound Kettle should stay locked on Floor, got {ek_lock}"
+    # Floating high-z point must infer UnknownSurface (NOT Floor)
+    assert pipe.vision_map.infer_receptacle_from_pos(np.array([-1.64, 2.55, 1.64])) == "UnknownSurface"
+    print("  [PASS] V5.2 H: VLM som_id rebinding evicts ghost, locks 3D target & rejects high-z Floor")
+
+    # I. Alert cooldown (45s) & VLM veto cooldown (60s)
+    al3 = pipe._process_geometric_anomalies(d2, fr_flr, sim_t=10.0)
+    assert not al3, f"Alert cooldown should suppress duplicate alert at t=10s, got {al3}"
+    veto_pos = [0.80, 1.30, 0.06]
+    pipe.add_veto_spot(veto_pos, sim_t=10.0, ttl_s=60.0)
+    d_veto = [{"som_id": 2, "canon_name": "Kettle", "score": 0.55, "dist_m": 1.1, "pos_3d": veto_pos, "box_xyxy": [100, 300, 180, 380]}]
+    assert not pipe._process_geometric_anomalies(d_veto, fr_flr, sim_t=15.0)
+    assert not pipe._process_geometric_anomalies(d_veto, fr_flr, sim_t=15.5)
+    print("  [PASS] V5.2 I: Alert cooldown (45s) & VLM veto cooldown (60s) suppress repeats")
+
+    # J. VideoRecorder live vision callback fires BEFORE _compose_pip with zero-lag frame reuse
+    rec = VideoRecorder(sim.m, fps=10, width=720, height=540, cam_mode="pip")
+    cb_calls = []
+
+    def _cb(rgb_arr, sim_t_val):
+        cb_calls.append((rgb_arr.shape, sim_t_val))
+        pipe.vision_map._eval_sys1_overlay_frames += 1
+        rec.set_vision_overlay(
+            [{"canon_name": "Kettle", "box_xyxy": [260, 260, 380, 380], "dist_m": 1.0, "is_anomaly": True}],
+            src_size=(rgb_arr.shape[1], rgb_arr.shape[0]),
+            vision_badge="YOLOE-LIVE+VLM",
+            alert_banner="ALERT->VLM",
+        )
+
+    rec.set_live_vision_callback(_cb, render_size=(640, 480))
+    try:
+        rec.maybe_capture(sim.d, sim_t=0.0, force=True)
+        assert len(cb_calls) == 1 and cb_calls[0][0] == (480, 640, 3), cb_calls
+        assert pipe.vision_map.eval_metrics()["sys1_overlay_frames"] >= 1
+        assert len(rec._frames) == 1 and rec._frames[0].shape == (540, 720, 3)
+        print("  [PASS] V5.2 J: VideoRecorder live 640x480 RGB reuse callback + anomaly red overlay")
+    finally:
+        rec.close()
+
+
 def main() -> None:
     print("=== V5 Vision Agent Offline Verification ===")
     # 1. Test OpenAILLMClient tool_result image extraction format
@@ -255,6 +338,9 @@ def main() -> None:
         step0_anoms = sched_res["run_log"]["log"][0]["tool_result"].get("detected_anomalies") or []
         assert any(a["object"] == "Kettle" and a["priority"] == "P1_FLOOR_DROP" for a in step0_anoms), step0_anoms
         print("  [PASS] V5.1 HomeScheduler autonomous_tidy_patrol (vision+mock, P1/P2 anomalies, Kettle+Juice+Fridge)")
+
+        # 6. V5.2 Fast-Slow Dual-System unit & VideoRecorder live callback checks
+        _verify_v52_fast_slow_dual_system(sim)
     finally:
         sim.close()
 

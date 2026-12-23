@@ -63,6 +63,7 @@ SYSTEM_PROMPT_VISION = SYSTEM_PROMPT + """
 - 【SoM 标注图阅读与 VLM 类别纠偏】工具返回的彩色编号框标注图 `[1] Kettle 1.50m` 与 JSON `detections` 一一对应，结合真实画面核验物体类别、是否掉地、容器门内是否真有目标、电器指示灯是否亮起。检测器偶尔会将外观相近的物体标错类别（例如把冰箱里的黄色果汁瓶标成 HoneyBottle）。你必须亲自观察 SoM 标注图：若图上编号 `[k]` 的物体就是目标（如 Juice），直接传 `som_id=k` 调用 `pickup(object_name='Juice', som_id=k)` 或 `navigate_to(target_name='Juice', som_id=k)`，系统会用 `[k]` 的精确 RGB-D 3D 坐标执行动作！
 - 【诚实物理误差恢复】pickup 前系统会自动用近距 RGB-D 复核 3D 坐标（地面物体会自动短时低头精瞄）；若返回 `NOT_OBSERVED_YET`，请先扫视或打开关闭容器；若返回 `OUT_OF_REACH` 或抓空，请观察附带图像重新 `scan_view` 或调整站位后再试。若对同一物体连续 2 次 pickup 均报 `OUT_OF_REACH`，说明该条目可能是误检幻觉，立即放弃该伪目标并转去处理其余异常，切勿反复重试。
 - 【四维物体状态与自主整理巡检】`list_objects`、`get_object_info` 与 `scan_view` 会返回每个已观测物体的 `pose_state`（upright/fallen_on_floor/tipped_over/inside_container/held）、`expected_home`（常识合理归属位）、`location_status`（normal/misplaced/anomaly_floor）及 `detected_anomalies`。执行巡检或整理任务时，请先扫视并结合生活常识按 **P0 安全隐患（未关的冰箱/微波炉/烤箱/水龙头）> P1 地面跌落（防绊倒捡回台面）> P2 错放归位（如餐桌橙汁放回冰箱 Fridge）** 优先级制定 `update_plan` 并逐项闭环。
+- 【V5.2 快慢双系统（System 1 持续监控 + System 2 异常唤醒）】移动/转头期间本地 `YOLOE-11s-seg + RGB-D` 全程持续监控视野。若在安全节点收到 `system1_anomaly_alerts`（如 `FLOOR_ANOMALY_GEO` 或 `MISPLACED_ANOMALY_GEO`）及随附的 `[k]` SoM 异常抓拍图：YOLO 对侧躺俯视的地面物体可能标错类别（例如把掉落的红水壶标成 `SoapDispenser`），你必须**以图为准**判断真实物体名，然后直接传 `som_id=k` 调用 `navigate_to` / `pickup`（系统会自动绑定精确 3D 掩码坐标并清除旧误标）；用 `som_id=k` 调用 `navigate_to(obj, som_id=k)` 抵达目标点后，直接调用 `pickup(obj)` 抓握即可（系统已锁定精确 3D 坐标，无需再多做 `scan_view`）；若确认为背景误检则忽略即可。执行整理巡检时，在离开出生点前进前应先调用 `scan_view(mode='look_down')` 低头检查过道地面，避免从脚边掉落物旁走过。常见物体外观速查（仅用于看图纠偏 YOLO 误标）：红黑锥形水壶=Kettle、紫白按压泵瓶=SoapDispenser、黄色果汁瓶=Juice、白色竖纹杯=GlassCup、透明棕棒罐=Jar、棕色蜂蜜瓶=HoneyBottle、木碗水果=FruitBowl、黑大理石托盘=Tray、银色大汤锅=Pot。容器操作顺序：若冰箱门本就开着且巡检可能发现需放回冰箱的错放物品（如餐桌果汁），可先完成厨餐两区扫视并把物品放回冰箱后再一次性关门，避免反复开关；若冰箱已关且手持物品，请先放回附近台面(`KitchenCounter`)空手拉门，切勿原地丢地上(`drop`)。
 """
 
 
@@ -283,6 +284,7 @@ def run_agent(
     # --- V5 视觉感知模式参数（默认 oracle 完全向后兼容 V4.2） ---
     perception_mode: str = "oracle",
     vision_backend: str = "grounding_dino",
+    continuous_vision: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """执行一条自然语言指令的完整 V4/V5 LLM Agent 循环。"""
     p_mode = str(perception_mode or "oracle")
@@ -290,16 +292,24 @@ def run_agent(
         raise ValueError(f"不支持的 perception_mode: {p_mode}")
     sim.perception_mode = p_mode
 
+    eff_continuous = False
     if p_mode != "oracle":
+        eff_continuous = (p_mode == "vision" and vision_backend == "yoloe_seg") if continuous_vision is None else bool(continuous_vision)
         from vision.vision_map import VisionPipeline
         if sim.vision_pipeline is None or getattr(sim.vision_pipeline.detector, "backend", None) != vision_backend:
             if sim.vision_pipeline is not None and hasattr(sim.vision_pipeline, "close"):
                 sim.vision_pipeline.close()
-            VisionPipeline(sim, backend=vision_backend)
+            VisionPipeline(sim, backend=vision_backend, continuous_monitor=eff_continuous)
+        elif hasattr(sim.vision_pipeline, "set_continuous_monitor"):
+            sim.vision_pipeline.set_continuous_monitor(eff_continuous)
+        if hasattr(sim.vision_pipeline, "reset_monitor"):
+            sim.vision_pipeline.reset_monitor()
         if sim.vision_map is not None:
             sim.vision_map.reset()
             if hasattr(sim.vision_map, "attach_home_memory"):
                 sim.vision_map.attach_home_memory(persistent_memory)
+        if hasattr(sim, "_sync_recorder_live_vision"):
+            sim._sync_recorder_live_vision()
         if sim.recorder is not None and hasattr(sim.recorder, "set_vision_overlay"):
             sim.recorder.set_vision_overlay([], vision_badge=sim._vision_badge())
 
@@ -506,6 +516,53 @@ def run_agent(
             if memory_enabled:
                 blackboard.update_from_tool_step(step, tool_name, tool_args, result, sim)
 
+            # V5.2 安全中断点：将 System 1 持续监控期间捕获的几何异常告警与 SoM 快照注入当前工具回传
+            if p_mode != "oracle" and sim.vision_pipeline is not None and hasattr(sim.vision_pipeline, "pop_pending_alerts"):
+                sys1_alerts = sim.vision_pipeline.pop_pending_alerts()
+                if sys1_alerts:
+                    compact_alerts = [
+                        {k: v for k, v in al.items() if k not in ("som_image_b64", "detections_3d")}
+                        for al in sys1_alerts
+                    ]
+                    if isinstance(result, dict):
+                        result["system1_anomaly_alerts"] = compact_alerts
+                    for al in sys1_alerts:
+                        blackboard.add_system1_alert(al)
+                    top_al = sys1_alerts[0]
+                    if (image_b64 is None or top_al.get("priority") == "P1_FLOOR_DROP") and top_al.get("som_image_b64"):
+                        image_b64 = top_al["som_image_b64"]
+                        if sim.vision_map is not None and top_al.get("detections_3d") is not None:
+                            sim.vision_map.set_last_som(top_al["detections_3d"])
+                    if verbose:
+                        print(
+                            f"  [step {step}] SYS1 ALERT -> {[a['type'] + ':' + str(a['yolo_label']) for a in compact_alerts]}",
+                            flush=True,
+                        )
+
+            # 连续 2 次 pickup OUT_OF_REACH -> 自动将该伪目标 3D 点加入 System 1 VLM 否决冷却表
+            if (
+                p_mode != "oracle"
+                and tool_name == "pickup"
+                and isinstance(result, dict)
+                and result.get("error") == "OUT_OF_REACH"
+                and sim.vision_pipeline is not None
+                and sim.vision_map is not None
+            ):
+                bad_obj = str(tool_args.get("object_name") or tool_args.get("target_name") or "")
+                oor_cnt = 1 + sum(
+                    1
+                    for item in log
+                    if item.get("tool_name") == "pickup"
+                    and str((item.get("tool_args") or {}).get("object_name") or (item.get("tool_args") or {}).get("target_name") or "") == bad_obj
+                    and isinstance(item.get("tool_result"), dict)
+                    and item["tool_result"].get("error") == "OUT_OF_REACH"
+                )
+                if bad_obj and oor_cnt >= 2:
+                    bad_ent = sim.vision_map.get_entry(bad_obj, allow_stale=True)
+                    if bad_ent is not None and hasattr(sim.vision_pipeline, "add_veto_spot"):
+                        sim.vision_pipeline.add_veto_spot(bad_ent["est_pos"], sim.sim_t, ttl_s=60.0)
+                        bad_ent["stale"] = True
+
             sim._sync_hud(
                 step=f"{step}/{max_steps}",
                 tool=f"{tool_name}({arg_preview})",
@@ -622,6 +679,7 @@ def run_agent(
             "force_fixed_right": bool(force_fixed_right),
             "perception_mode": p_mode,
             "vision_backend": (vision_backend if p_mode != "oracle" else None),
+            "continuous_vision": (bool(eff_continuous) if p_mode != "oracle" else False),
         },
         "ground_truth": gt,
         "robot_stable": sim.is_stable(),

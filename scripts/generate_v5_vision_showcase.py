@@ -98,8 +98,11 @@ def main() -> None:
     ap.add_argument("--only", default="", help="仅运行指定视频 ID")
     ap.add_argument("--model", default="agnes-2.5-flash")
     ap.add_argument("--backend", default="yoloe_seg", choices=["yoloe_seg", "grounding_dino", "mock"])
+    ap.add_argument("--continuous", action="store_true", help="强制开启 V5.2 System 1 实时持续监控")
+    ap.add_argument("--no-continuous", action="store_true", help="强制关闭 V5.2 System 1 实时持续监控")
     ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_showcase"))
     args = ap.parse_args()
+    cont_flag = True if args.continuous else (False if args.no_continuous else None)
 
     os.makedirs(args.out_dir, exist_ok=True)
     scenarios = _make_scenarios()
@@ -137,6 +140,7 @@ def main() -> None:
                 mode=sc["mode"],
                 perception_mode="vision",
                 vision_backend=args.backend,
+                continuous_vision=cont_flag,
                 perturbation_hooks=sc.get("perturbation_hooks"),
             )
             sim.hold_station(0.8, quiet_stance=True, idle_breathe=True)
@@ -148,6 +152,7 @@ def main() -> None:
             row = {
                 "id": sid,
                 "vision_backend": args.backend,
+                "continuous_vision": bool(run_log["config"].get("continuous_vision", False)),
                 "mp4": mp4_path,
                 "keyframes": kfs,
                 "passed": bool(run_log["ground_truth"]["all_passed"]),

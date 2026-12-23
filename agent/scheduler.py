@@ -185,6 +185,7 @@ class HomeScheduler:
         verbose: bool = True,
         perception_mode: str = "oracle",
         vision_backend: str = "grounding_dino",
+        continuous_vision: Optional[bool] = None,
     ) -> Dict[str, Any]:
         rt = self.get_routine(routine_or_id) if isinstance(routine_or_id, str) else dict(routine_or_id)
         if reset_scene:
@@ -214,6 +215,7 @@ class HomeScheduler:
             routine_name=rt["id"],
             perception_mode=perception_mode,
             vision_backend=vision_backend,
+            continuous_vision=continuous_vision,
         )
         return {
             "routine_id": rt["id"],
@@ -234,6 +236,7 @@ class HomeScheduler:
         verbose: bool = True,
         perception_mode: str = "oracle",
         vision_backend: str = "grounding_dino",
+        continuous_vision: Optional[bool] = None,
     ) -> List[Dict[str, Any]]:
         targets = (
             [self.get_routine(rid) for rid in routine_ids]
@@ -261,6 +264,7 @@ class HomeScheduler:
                     verbose=verbose,
                     perception_mode=perception_mode,
                     vision_backend=vision_backend,
+                    continuous_vision=continuous_vision,
                 )
             )
         return results

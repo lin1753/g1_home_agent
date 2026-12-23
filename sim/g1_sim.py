@@ -394,9 +394,22 @@ class G1HomeSim:
                 thought=self._hud_cache["thought"],
             )
 
+    def _sync_recorder_live_vision(self):
+        if self.recorder is not None and hasattr(self.recorder, "set_live_vision_callback"):
+            pipe = self.vision_pipeline
+            if (
+                self.perception_mode != "oracle"
+                and pipe is not None
+                and getattr(pipe, "continuous_monitor", False)
+            ):
+                self.recorder.set_live_vision_callback(pipe.on_live_head_rgb, render_size=(640, 480))
+            else:
+                self.recorder.set_live_vision_callback(None)
+
     def attach_recorder(self, recorder: Optional[VideoRecorder]):
         self.recorder = recorder
         self._sync_hud()
+        self._sync_recorder_live_vision()
         if self.recorder is not None and hasattr(self.recorder, "set_vision_overlay"):
             badge = self._vision_badge()
             self.recorder.set_vision_overlay(
@@ -406,6 +419,13 @@ class G1HomeSim:
             )
 
     def _vision_badge(self) -> str:
+        pipe = self.vision_pipeline
+        if pipe is not None and getattr(pipe, "continuous_monitor", False):
+            backend = getattr(getattr(pipe, "detector", None), "backend", "")
+            if self.perception_mode == "vision":
+                return "YOLOE-LIVE+VLM" if backend == "yoloe_seg" else "SYS1-LIVE+VLM"
+            if self.perception_mode == "vision_no_vlm":
+                return "SYS1-LIVE"
         if self.perception_mode == "vision":
             return "RGB-D+VLM"
         if self.perception_mode == "vision_no_vlm":
@@ -416,6 +436,7 @@ class G1HomeSim:
         self,
         detections: List[Dict[str, Any]],
         src_size: Tuple[int, int] = (640, 480),
+        alert_banner: str = "",
     ):
         self._last_vision_overlay = list(detections or [])
         self._last_vision_src_size = (int(src_size[0]), int(src_size[1]))
@@ -424,6 +445,7 @@ class G1HomeSim:
                 self._last_vision_overlay,
                 src_size=self._last_vision_src_size,
                 vision_badge=self._vision_badge(),
+                alert_banner=str(alert_banner or ""),
             )
 
     def close(self):
@@ -1217,6 +1239,16 @@ class G1HomeSim:
             self._stand_roll_samples.append(math.degrees(roll))
             self._stand_pitch_samples.append(math.degrees(pitch))
 
+        if (
+            self.recorder is None
+            and self.perception_mode != "oracle"
+            and self.vision_pipeline is not None
+            and getattr(self.vision_pipeline, "continuous_monitor", False)
+        ):
+            try:
+                self.vision_pipeline.on_sim_tick_headless(float(self.sim_t))
+            except Exception:
+                pass
         if self.recorder is not None:
             self.recorder.maybe_capture(self.d, self.sim_t)
 
@@ -1321,7 +1353,8 @@ class G1HomeSim:
         timeout_s: float = 30.0,
     ) -> Tuple[bool, Optional[str], str]:
         """沿 A* 航点走至停靠位 (target_xy, target_yaw)，行走期间屏蔽未持握物体防手指误碰移位。"""
-        if self.perception_mode != "oracle":
+        live_sys1 = self.vision_pipeline is not None and getattr(self.vision_pipeline, "continuous_monitor", False)
+        if self.perception_mode != "oracle" and not live_sys1:
             self.set_vision_overlay([])
         held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
         single_held = [oname for oname in self.held_objects()] if self.held_bimanual is None else []
@@ -3798,7 +3831,8 @@ class G1HomeSim:
 
     def execute_container(self, rec_name: str, open_it: bool = True, side: str = "auto") -> Tuple[bool, Optional[str], str]:
         """用物理五指按人体工学选抓住被动门/抽屉/房门把手，操作期间屏蔽未持握物体防手指/腕部误碰扫落。"""
-        if self.perception_mode != "oracle":
+        live_sys1 = self.vision_pipeline is not None and getattr(self.vision_pipeline, "continuous_monitor", False)
+        if self.perception_mode != "oracle" and not live_sys1:
             self.set_vision_overlay([])
         held_all = set(self.held_objects()) | {n for n, _, _ in self.tray_passengers}
         shield_objs = [oname for oname in self.meta["objects"] if oname not in held_all]
@@ -3835,6 +3869,12 @@ class G1HomeSim:
 
         # 预处理起手停靠位（含关大角度外摆门、Drawer、Oven 与双侧穿行 BedroomDoor）
         q_now = float(self.d.qpos[q_adr])
+        if rec_name == "Fridge" and open_it and q_now < 0.3:
+            cx0, cy0, _, cyaw0 = self.robot_pose()
+            dx0, dy0, dyaw0 = float(rec["dock_pose"][0]), float(rec["dock_pose"][1]), float(rec["dock_pose"][2])
+            if math.hypot(cx0 - dx0, cy0 - dy0) > 0.14 or abs(_wrap_pi(cyaw0 - dyaw0)) > 0.25:
+                if not self.hold_station(0.65, hold_xy=(dx0, dy0), hold_yaw=dyaw0, precise=True, quiet_stance=False):
+                    return False, "ROBOT_FALLEN", "打开冰箱前对正站位时失稳"
         if rec_name == "Fridge" and not open_it and q_now > 0.8:
             if self.held_object is not None:
                 ok_pre, err_c, det = self.walk_to_pose(
@@ -4212,12 +4252,20 @@ class G1HomeSim:
                 target_dock = rec["open_dock_pose"] if open_it else rec["dock_pose"]
                 dx_d, dy_d, dyaw_d = float(target_dock[0]), float(target_dock[1]), float(target_dock[2])
                 if math.hypot(cx - dx_d, cy - dy_d) > 0.12 or abs(_wrap_pi(cyaw - dyaw_d)) > 0.25:
-                    wps = self.planner.plan(
-                        (cx, cy), (dx_d, dy_d),
-                        obstacle_pos=self.obstacle_pos(),
-                        open_states=self.open_states(),
-                    ) or [(dx_d, dy_d)]
-                    ok_back, err_c, det = self.walk_to_pose((dx_d, dy_d), dyaw_d, wps, timeout_s=10.0)
+                    if rec_name == "Fridge" and open_it and cx > 2.55 and self.held_object is not None:
+                        # 持物拉开右铰链冰箱门后位于门扇南东侧，强制绕门扇外缘弧线回位，避免直穿开门区卡死
+                        wps = [(2.70, 1.12), (2.32, 1.26), (dx_d, dy_d)]
+                        t_back = 14.0
+                    else:
+                        wps = self.planner.plan(
+                            (cx, cy), (dx_d, dy_d),
+                            obstacle_pos=self.obstacle_pos(),
+                            open_states=self.open_states(),
+                        )
+                        if wps is None:
+                            wps = [(2.70, 1.12), (2.32, 1.26), (dx_d, dy_d)] if (rec_name == "Fridge" and open_it and cx > 2.55) else [(dx_d, dy_d)]
+                        t_back = 14.0 if (rec_name == "Fridge" and open_it) else 10.0
+                    ok_back, err_c, det = self.walk_to_pose((dx_d, dy_d), dyaw_d, wps, timeout_s=t_back)
                     if not ok_back:
                         return False, err_c, det
 
@@ -4480,6 +4528,60 @@ class G1HomeSim:
         fx = fy
         return {
             "rgb": rgb,
+            "depth": depth,
+            "width": w,
+            "height": h,
+            "fx": float(fx),
+            "fy": float(fy),
+            "cx": float(w * 0.5),
+            "cy": float(h * 0.5),
+            "fovy_deg": fovy_deg,
+            "cam_pos": cam_pos,
+            "R_cam": R_cam,
+            "room": self.current_room(),
+            "robot_pose": list(self.robot_pose()),
+            "held_objects": self.held_objects(),
+            "closed_containers": [
+                rname for rname, rec in self.meta.get("receptacles", {}).items()
+                if rec.get("openable") and not rec.get("is_room_door") and not self.is_container_open(rname)
+            ],
+            "sim_t": float(self.sim_t),
+        }
+
+    def render_head_cam_depth_only(
+        self,
+        width: int = 640,
+        height: int = 480,
+        rgb: Optional[np.ndarray] = None,
+    ) -> Dict[str, Any]:
+        """复用持久化渲染器仅执行一次 Depth 渲染（复用外部已渲染 RGB，避免双倍 EGL 开销）。"""
+        w, h = int(width), int(height)
+        if (
+            self._rgbd_renderer is None
+            or int(self._rgbd_renderer.width) != w
+            or int(self._rgbd_renderer.height) != h
+        ):
+            if self._rgbd_renderer is not None:
+                try:
+                    self._rgbd_renderer.close()
+                except Exception:
+                    pass
+            self._rgbd_renderer = mujoco.Renderer(self.m, height=h, width=w)
+        r = self._rgbd_renderer
+        mujoco.mj_forward(self.m, self.d)
+        r.enable_depth_rendering()
+        r.update_scene(self.d, camera="head_cam")
+        depth = np.asarray(r.render(), dtype=np.float32).copy()
+        r.disable_depth_rendering()
+
+        cid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
+        cam_pos = self.d.cam_xpos[cid].copy()
+        R_cam = self.d.cam_xmat[cid].reshape(3, 3).copy()
+        fovy_deg = float(self.m.cam_fovy[cid])
+        fy = 0.5 * h / math.tan(math.radians(fovy_deg) * 0.5)
+        fx = fy
+        return {
+            "rgb": rgb if rgb is not None else np.zeros((h, w, 3), dtype=np.uint8),
             "depth": depth,
             "width": w,
             "height": h,

@@ -148,6 +148,19 @@ class WorkingBlackboard:
             if len(self.world_change_alerts) > 8:
                 self.world_change_alerts = self.world_change_alerts[-8:]
 
+    def add_system1_alert(self, alert: Dict[str, Any]):
+        """写入来自 System 1 持续视觉监控的异步几何异常告警。"""
+        prio = str(alert.get("priority") or "P1_FLOOR_DROP")
+        lbl = str(alert.get("yolo_label") or "?")
+        sid = alert.get("som_id")
+        rec = str(alert.get("est_receptacle") or "Floor")
+        rm = str(alert.get("room") or "Unknown")
+        pos = alert.get("est_pos")
+        self._add_alert(
+            f"[System1 {prio}] 异步视觉捕获 [som_id={sid}] 暂标={lbl} 位于 {rec}({rm}) pos={pos}，"
+            f"请看图核实真实物品并直接传 som_id={sid} 拾取归位(若为误检可忽略)"
+        )
+
     def _sync_belief_item(
         self,
         category: str,
@@ -788,6 +801,13 @@ class GoalAuditor:
                 )
 
         is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
+        if not is_oracle:
+            pipe = getattr(sim, "vision_pipeline", None)
+            pend = getattr(pipe, "pending_vlm_alerts", None) if pipe is not None else None
+            if pend:
+                issues.append(
+                    f"System 1 实时告警尚未核实: 仍有 {len(pend)} 条待处理视觉异常，请先查看图像并处理或忽略"
+                )
         for cname in ("Fridge", "Oven", "Microwave"):
             if cname not in sim.meta["receptacles"]:
                 continue

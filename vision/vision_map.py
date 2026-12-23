@@ -21,9 +21,15 @@ from vision.som_annotator import annotate_som_image
 class VisionMap:
     """跨帧持久 3D 语义物体地图（严格只消费相机观测与固定家具 AABB 先验，严禁向 Agent 泄露真值）。"""
 
-    def __init__(self, meta: Dict[str, Any], home_memory: Optional[Any] = None):
+    def __init__(
+        self,
+        meta: Dict[str, Any],
+        home_memory: Optional[Any] = None,
+        floor_min_score: float = 0.40,
+    ):
         self.meta = meta
         self.home_memory = home_memory
+        self.floor_min_score = float(floor_min_score)
         self.objects: Dict[str, Dict[str, Any]] = {}
         self._pending_moves: Dict[str, Dict[str, Any]] = {}
         self.events: List[Dict[str, Any]] = []
@@ -35,6 +41,9 @@ class VisionMap:
         self._eval_latencies_ms: List[float] = []
         self._eval_total_frames: int = 0
         self._eval_vlm_images_sent: int = 0
+        self._eval_sys1_overlay_frames: int = 0
+        self._eval_sys1_3d_frames: int = 0
+        self._eval_sys1_alerts_triggered: int = 0
 
     def reset(self) -> None:
         self.objects = {}
@@ -47,6 +56,9 @@ class VisionMap:
         self._eval_latencies_ms = []
         self._eval_total_frames = 0
         self._eval_vlm_images_sent = 0
+        self._eval_sys1_overlay_frames = 0
+        self._eval_sys1_3d_frames = 0
+        self._eval_sys1_alerts_triggered = 0
 
     def attach_home_memory(self, home_memory: Optional[Any]) -> None:
         self.home_memory = home_memory
@@ -88,14 +100,25 @@ class VisionMap:
                 "anomaly_reason": f"{cn_lbl}掉落在地面({entry.get('est_room')})，应捡起放回 {exp_home}",
             }
 
+        if rec == "UnknownSurface":
+            return {
+                "pose_state": "upright",
+                "expected_home": exp_home,
+                "location_status": "normal",
+                "anomaly_reason": "",
+            }
+
         if rec_meta.get("openable"):
             pose_state = "inside_container"
         else:
             upright_h = float(OBJECT_UPRIGHT_HEIGHT_HINT.get(cn, 0.14))
             est_h = entry.get("est_height_m")
             est_span = entry.get("est_span_m") or entry.get("est_width_m")
+            last_d = float(entry.get("last_dist_m", 9.9))
             if (
-                est_h is not None
+                cn in ("Kettle", "Juice", "HoneyBottle", "GlassCup", "Pitcher", "Jar")
+                and last_d < 1.35
+                and est_h is not None
                 and upright_h >= 0.12
                 and 0.01 < float(est_h) < 0.58 * upright_h
                 and est_span is not None
@@ -132,7 +155,8 @@ class VisionMap:
             conf = float(e.get("confidence", 0.0))
             obs_n = int(e.get("obs_count", 0))
             if ls == "anomaly_floor":
-                if conf < 0.45 and obs_n < 2:
+                floor_thr = min(float(self.floor_min_score), 0.45)
+                if conf < floor_thr and obs_n < 2:
                     continue
                 items.append({
                     "priority": "P1_FLOOR_DROP",
@@ -192,7 +216,7 @@ class VisionMap:
             "last_seen_step": int(step),
             "last_dist_m": float(det.get("dist_m", 0.8)),
             "min_obs_dist_m": float(det.get("dist_m", 0.8)),
-            "obs_count": 1,
+            "obs_count": 3,
             "miss_count": 0,
             "stale": False,
             "ever_on_surface": (rec_new != "Floor"),
@@ -201,6 +225,16 @@ class VisionMap:
         self._refresh_state_fields(entry)
         self.objects[str(object_name)] = entry
         self._pending_moves.pop(str(object_name), None)
+        # VLM 语义重绑定具有最高权威：清理同 3D 空间 (<=0.18m) 内 YOLO 错标的幽灵旧条目
+        for other_cn in list(self.objects.keys()):
+            if other_cn == str(object_name):
+                continue
+            oe = self.objects[other_cn]
+            if oe.get("est_receptacle") == "HeldByRobot":
+                continue
+            if float(np.linalg.norm(pos_3d - np.asarray(oe["est_pos"], dtype=float))) <= 0.18:
+                self.objects.pop(other_cn, None)
+                self._pending_moves.pop(other_cn, None)
         return entry
 
     def infer_receptacle_from_pos(self, pos_3d: np.ndarray, tol_xy: float = 0.08) -> str:
@@ -208,7 +242,7 @@ class VisionMap:
         x, y, z = float(pos_3d[0]), float(pos_3d[1]), float(pos_3d[2])
         if z < 0.24:
             return "Floor"
-        best_name = "Floor"
+        best_name = "UnknownSurface"
         best_score = 1e9
         for rname, rec in self.meta.get("receptacles", {}).items():
             if rec.get("is_room_door"):
@@ -267,6 +301,9 @@ class VisionMap:
         for cn, det in seen_this_frame.items():
             pos_new = np.asarray(det["pos_3d"], dtype=float)
             rec_new = self.infer_receptacle_from_pos(pos_new)
+            # 过滤高位背景误检（如油烟机/高柜门被误识为托盘并落入未知表面）
+            if float(pos_new[2]) > 1.55 and rec_new == "UnknownSurface":
+                continue
             # 物理遮挡过滤：若检测框 3D 坐标落在当前关闭容器的腔体内（如隔着微波炉玻璃门透视），不作为可直接抓握物体入图
             closed_check = frame.get("closed_containers")
             if closed_check and rec_new in closed_check:
@@ -275,15 +312,18 @@ class VisionMap:
             d_m = float(det["dist_m"])
             w_new = float(det["_w"])
 
-            # 3D 空间互斥门控：若同一 3D 体积内已存在更强非过期物体标签，压制较弱竞争标签
+            # 3D 空间互斥门控：VLM 重绑定标签拥有绝对权威；否则若同一 3D 体积内已存在更强非过期物体标签，压制较弱竞争标签
             suppressed_by_other = False
             for other_cn, other_e in self.objects.items():
                 if other_cn == cn or other_e.get("stale") or other_e.get("est_receptacle") == "HeldByRobot":
                     continue
-                if float(np.linalg.norm(pos_new - np.asarray(other_e["est_pos"], dtype=float))) < 0.14:
-                    if float(other_e.get("confidence", 0.0)) >= float(det["score"]) + 0.04:
-                        suppressed_by_other = True
-                        break
+                d_other = float(np.linalg.norm(pos_new - np.asarray(other_e["est_pos"], dtype=float)))
+                if other_e.get("vlm_rebound_from") and d_other < 0.18:
+                    suppressed_by_other = True
+                    break
+                if d_other < 0.14 and float(other_e.get("confidence", 0.0)) >= float(det["score"]) + 0.04:
+                    suppressed_by_other = True
+                    break
             if suppressed_by_other:
                 continue
 
@@ -311,7 +351,7 @@ class VisionMap:
                 if (
                     rec_new == "Floor"
                     and float(pos_new[2]) < 0.22
-                    and float(det["score"]) >= 0.40
+                    and float(det["score"]) >= self.floor_min_score
                     and (not self._inside_furniture_footprint(float(pos_new[0]), float(pos_new[1])))
                 ):
                     ev = {
@@ -329,6 +369,13 @@ class VisionMap:
                 prev_rec = prev_e.get("est_receptacle")
                 jump = float(np.linalg.norm(pos_new - prev_pos))
                 if jump > 0.32 or prev_e.get("stale") or prev_rec == "HeldByRobot":
+                    # VLM 语义重绑定锁定：在被抓起或深度射线清空过期前，严禁原始 YOLO 跳变覆盖其 3D 坐标
+                    if (
+                        prev_e.get("vlm_rebound_from")
+                        and (not prev_e.get("stale"))
+                        and prev_rec not in (None, "HeldByRobot")
+                    ):
+                        continue
                     # 多视角物体持久性门控：已被多帧稳定观测的在场物体，不能被另一载体上更弱的检测框凭空瞬移覆盖
                     if (
                         (not prev_e.get("stale"))
@@ -357,9 +404,15 @@ class VisionMap:
 
                     fused_pos = pos_new.copy()
                     w_sum = w_new
+                    skip_low_floor_move = (
+                        prev_rec == "Floor"
+                        and float(prev_e.get("confidence", 0.0)) < 0.45
+                        and (not prev_e.get("vlm_rebound_from"))
+                    )
                     if (
                         (not prev_e.get("stale"))
                         and prev_rec not in (None, "HeldByRobot", rec_new)
+                        and (not skip_low_floor_move)
                     ):
                         mv_ev = {
                             "type": "OBJECT_MOVED_VISUAL",
@@ -374,7 +427,7 @@ class VisionMap:
                     if (
                         rec_new == "Floor"
                         and float(pos_new[2]) < 0.22
-                        and float(det["score"]) >= 0.40
+                        and float(det["score"]) >= self.floor_min_score
                         and (not self._inside_furniture_footprint(float(pos_new[0]), float(pos_new[1])))
                         and prev_rec not in ("Floor", "HeldByRobot")
                     ):
@@ -557,9 +610,14 @@ class VisionMap:
         errs = [s["err_cm"] for s in self._eval_err_samples]
         near_errs = [s["err_cm"] for s in self._eval_err_samples if float(s["dist_m"]) < 1.0]
         lats = self._eval_latencies_ms
+        total_obs_frames = self._eval_total_frames + self._eval_sys1_overlay_frames
         return {
             "total_frames": int(self._eval_total_frames),
             "vlm_images_sent": int(self._eval_vlm_images_sent),
+            "sys1_overlay_frames": int(self._eval_sys1_overlay_frames),
+            "sys1_3d_frames": int(self._eval_sys1_3d_frames),
+            "sys1_alerts_triggered": int(self._eval_sys1_alerts_triggered),
+            "vlm_call_ratio": round(float(self._eval_vlm_images_sent) / max(total_obs_frames, 1), 4),
             "unique_objects_observed": len(self.objects),
             "avg_latency_ms": round(float(np.mean(lats)), 1) if lats else None,
             "n_3d_samples": len(errs),
@@ -572,7 +630,7 @@ class VisionMap:
 
 
 class VisionPipeline:
-    """整合 RGB-D 渲染、开放词汇检测、3D 反投影、SoM 标注与 VisionMap 更新的统一入口。"""
+    """整合 RGB-D 渲染、开放词汇检测、3D 反投影、SoM 标注、VisionMap 与 V5.2 快慢双系统持续监控。"""
 
     def __init__(
         self,
@@ -580,6 +638,9 @@ class VisionPipeline:
         backend: str = "grounding_dino",
         box_threshold: Optional[float] = None,
         text_threshold: float = 0.20,
+        continuous_monitor: bool = False,
+        overlay_interval_s: float = 0.15,
+        grounding_interval_s: float = 0.35,
     ):
         self.sim = sim
         self.detector = OpenVocabDetectorClient(
@@ -587,9 +648,284 @@ class VisionPipeline:
             box_threshold=box_threshold,
             text_threshold=text_threshold,
         )
-        self.vision_map = VisionMap(sim.meta)
+        floor_thr = 0.22 if backend == "yoloe_seg" else 0.40
+        self.vision_map = VisionMap(sim.meta, floor_min_score=floor_thr)
+        self.continuous_monitor = bool(continuous_monitor)
+        self.overlay_interval_s = float(overlay_interval_s)
+        self.grounding_interval_s = float(grounding_interval_s)
+        self._last_overlay_t: float = -1e9
+        self._last_grounding_t: float = -1e9
+        self._alert_flash_until_t: float = -1e9
+        self._anomaly_tracks: List[Dict[str, Any]] = []
+        self._alerted_spots: List[Tuple[np.ndarray, float]] = []
+        self._vetoed_spots: List[Tuple[np.ndarray, float]] = []
+        self.pending_vlm_alerts: List[Dict[str, Any]] = []
+        self._alert_seq: int = 0
         sim.vision_pipeline = self
         sim.vision_map = self.vision_map
+        if hasattr(sim, "_sync_recorder_live_vision"):
+            sim._sync_recorder_live_vision()
+
+    def reset_monitor(self) -> None:
+        self._last_overlay_t = -1e9
+        self._last_grounding_t = -1e9
+        self._alert_flash_until_t = -1e9
+        self._anomaly_tracks = []
+        self._alerted_spots = []
+        self._vetoed_spots = []
+        self.pending_vlm_alerts = []
+        self._alert_seq = 0
+
+    def set_continuous_monitor(self, enabled: bool) -> None:
+        self.continuous_monitor = bool(enabled)
+        if hasattr(self.sim, "_sync_recorder_live_vision"):
+            self.sim._sync_recorder_live_vision()
+
+    def add_veto_spot(self, pos_3d: Any, sim_t: float, ttl_s: float = 60.0) -> None:
+        p = np.asarray(pos_3d, dtype=float).copy()
+        self._vetoed_spots.append((p, float(sim_t) + float(ttl_s)))
+        self.clear_spot_around(p, radius=0.25, clear_alerted=False)
+
+    def clear_spot_around(self, pos_3d: Any, radius: float = 0.25, clear_alerted: bool = True) -> None:
+        p = np.asarray(pos_3d, dtype=float)
+        r = float(radius)
+        self._anomaly_tracks = [
+            tr for tr in self._anomaly_tracks
+            if float(np.linalg.norm(tr["pos"] - p)) > r
+        ]
+        if clear_alerted:
+            self._alerted_spots = [
+                (sp, exp) for sp, exp in self._alerted_spots
+                if float(np.linalg.norm(sp - p)) > r
+            ]
+        self.pending_vlm_alerts = [
+            al for al in self.pending_vlm_alerts
+            if float(np.linalg.norm(np.asarray(al["est_pos"], dtype=float) - p)) > r
+        ]
+
+    def pop_pending_alerts(self) -> List[Dict[str, Any]]:
+        if not self.pending_vlm_alerts:
+            return []
+        alerts = list(self.pending_vlm_alerts)
+        self.pending_vlm_alerts = []
+        alerts.sort(key=lambda a: (0 if a.get("priority") == "P1_FLOOR_DROP" else 1, -float(a.get("score", 0.0))))
+        return alerts
+
+    def _is_spot_suppressed(self, pos_3d: np.ndarray, sim_t: float) -> bool:
+        self._vetoed_spots = [(sp, exp) for sp, exp in self._vetoed_spots if exp > sim_t]
+        self._alerted_spots = [(sp, exp) for sp, exp in self._alerted_spots if exp > sim_t]
+        for sp, _ in self._vetoed_spots:
+            if float(np.linalg.norm(pos_3d - sp)) <= 0.25:
+                return True
+        for sp, _ in self._alerted_spots:
+            if float(np.linalg.norm(pos_3d - sp)) <= 0.25:
+                return True
+        for oe in self.vision_map.objects.values():
+            if oe.get("stale") or oe.get("est_receptacle") == "HeldByRobot":
+                continue
+            if oe.get("vlm_rebound_from") and float(np.linalg.norm(pos_3d - np.asarray(oe["est_pos"], dtype=float))) <= 0.25:
+                return True
+        return False
+
+    def _process_geometric_anomalies(
+        self,
+        dets_3d: List[Dict[str, Any]],
+        frame: Dict[str, Any],
+        sim_t: float,
+    ) -> List[Dict[str, Any]]:
+        """System 1 类别无关几何异常检测 + 多帧时空防抖 + 触发带 SoM 快照的 System 2 告警。"""
+        held = set(frame.get("held_objects") or [])
+        closed_c = set(frame.get("closed_containers") or [])
+        self._anomaly_tracks = [tr for tr in self._anomaly_tracks if (sim_t - float(tr["last_t"])) <= 4.0]
+        promoted: List[Dict[str, Any]] = []
+
+        for det in dets_3d:
+            cn = str(det.get("canon_name") or "")
+            if not cn or cn in held:
+                continue
+            pos = np.asarray(det["pos_3d"], dtype=float)
+            rec = self.vision_map.infer_receptacle_from_pos(pos)
+            if closed_c and rec in closed_c:
+                continue
+            sc = float(det.get("score", 0.0))
+            dm = float(det.get("dist_m", 9.9))
+
+            atype = ""
+            prio = ""
+            if (
+                rec == "Floor"
+                and 0.02 <= float(pos[2]) < 0.22
+                and (not self.vision_map._inside_furniture_footprint(float(pos[0]), float(pos[1]), margin=0.05))
+                and 0.35 <= dm <= 2.40
+                and sc >= float(self.vision_map.floor_min_score)
+            ):
+                atype = "FLOOR_ANOMALY_GEO"
+                prio = "P1_FLOOR_DROP"
+            else:
+                ent = self.vision_map.get_entry(cn, allow_stale=False)
+                if (
+                    ent is not None
+                    and ent.get("location_status") == "misplaced"
+                    and rec != "Stove"
+                    and sc >= 0.55
+                    and dm <= 2.80
+                ):
+                    atype = "MISPLACED_ANOMALY_GEO"
+                    prio = "P2_MISPLACED"
+
+            if not atype:
+                continue
+            det["is_anomaly"] = True
+            if self._is_spot_suppressed(pos, sim_t):
+                continue
+
+            # 地板异常采用严格类别无关空间聚类（合并同一位置上 SoapDispenser / Kettle 等跳变标签）
+            matched = None
+            for tr in self._anomaly_tracks:
+                if tr["type"] != atype:
+                    continue
+                if atype != "FLOOR_ANOMALY_GEO" and tr["yolo_label"] != cn:
+                    continue
+                if float(np.linalg.norm(tr["pos"] - pos)) < 0.22:
+                    matched = tr
+                    break
+
+            if matched is None:
+                matched = {
+                    "type": atype,
+                    "priority": prio,
+                    "yolo_label": cn,
+                    "pos": pos.copy(),
+                    "hits": 1,
+                    "last_t": float(sim_t),
+                    "best_score": sc,
+                    "best_dist": dm,
+                    "best_det": dict(det),
+                    "best_rec": rec,
+                    "best_frame": frame,
+                    "best_dets_3d": [dict(d) for d in dets_3d],
+                    "promoted": False,
+                }
+                self._anomaly_tracks.append(matched)
+            else:
+                matched["hits"] = int(matched["hits"]) + 1
+                matched["last_t"] = float(sim_t)
+                matched["pos"] = 0.5 * matched["pos"] + 0.5 * pos
+                if sc > float(matched["best_score"]) or (abs(sc - float(matched["best_score"])) < 0.05 and dm < float(matched["best_dist"])):
+                    matched["yolo_label"] = cn
+                    matched["best_score"] = sc
+                    matched["best_dist"] = dm
+                    matched["best_det"] = dict(det)
+                    matched["best_rec"] = rec
+                    matched["best_frame"] = frame
+                    matched["best_dets_3d"] = [dict(d) for d in dets_3d]
+
+            should_promote = (not matched["promoted"]) and (
+                int(matched["hits"]) >= 2
+                or (atype == "MISPLACED_ANOMALY_GEO" and sc >= 0.65 and dm <= 2.60)
+            )
+            if should_promote:
+                matched["promoted"] = True
+                self._alert_seq += 1
+                b_det = matched["best_det"]
+                b_pos = np.asarray(b_det["pos_3d"], dtype=float)
+                b_fr = matched["best_frame"]
+                b_d3 = matched["best_dets_3d"]
+                b_som_id = int(b_det.get("som_id") or 1)
+                b_room = get_room_name(self.vision_map.meta, float(b_pos[0]), float(b_pos[1]))
+                b_lbl = str(matched["yolo_label"])
+                b_rec = str(matched["best_rec"])
+                if atype == "FLOOR_ANOMALY_GEO":
+                    reason = (
+                        f"System 1 实时检测到地面掉落物 [som_id={b_som_id}] (距离 {float(matched['best_dist']):.2f}m；"
+                        f"YOLO 对倒地物体极易标错为 {b_lbl}，切勿盲信该暂标，请严格按截图颜色与外形辨认真实英文名如红黑水壶=Kettle，"
+                        f"然后用 som_id={b_som_id} 立即导航并直接 pickup 归位)"
+                    )
+                else:
+                    exp_home = (self.vision_map.get_entry(b_lbl, allow_stale=True) or {}).get("expected_home") or "合理位置"
+                    reason = (
+                        f"System 1 实时检测到疑似错放物品 [som_id={b_som_id}] {b_lbl} 位于 {b_rec}，"
+                        f"按生活常识应归位至 {exp_home}"
+                    )
+                _, img_b64 = annotate_som_image(
+                    b_fr["rgb"],
+                    b_d3,
+                    title_tag=f"SYS1-ALERT:{atype}",
+                )
+                al = {
+                    "alert_id": f"sys1_{self._alert_seq}",
+                    "priority": prio,
+                    "type": atype,
+                    "yolo_label": b_lbl,
+                    "som_id": b_som_id,
+                    "est_pos": [round(float(v), 3) for v in b_pos],
+                    "est_receptacle": b_rec,
+                    "room": b_room,
+                    "score": round(float(matched["best_score"]), 3),
+                    "dist_m": round(float(matched["best_dist"]), 2),
+                    "hits": int(matched["hits"]),
+                    "reason": reason,
+                    "som_image_b64": img_b64,
+                    "detections_3d": b_d3,
+                }
+                self.pending_vlm_alerts.append(al)
+                promoted.append(al)
+                self._alerted_spots.append((b_pos.copy(), float(sim_t) + 45.0))
+                self._alert_flash_until_t = float(sim_t) + 2.0
+                self.vision_map._eval_sys1_alerts_triggered += 1
+
+        return promoted
+
+    def on_live_head_rgb(self, rgb: np.ndarray, sim_t: float) -> None:
+        """供 VideoRecorder 复用同一帧 head_cam RGB 执行实时 System 1 检测与异步 3D 异常监控。"""
+        if not self.continuous_monitor or self.detector.backend == "mock":
+            return
+        if (sim_t - self._last_overlay_t) < self.overlay_interval_s - 1e-6:
+            return
+        self._last_overlay_t = float(sim_t)
+        h, w = rgb.shape[:2]
+        dets_2d, lat_ms = self.detector.detect_rgb(rgb)
+        self.vision_map._eval_sys1_overlay_frames += 1
+
+        overlay_dets: List[Dict[str, Any]] = dets_2d
+        if dets_2d and (sim_t - self._last_grounding_t) >= self.grounding_interval_s - 1e-6:
+            self._last_grounding_t = float(sim_t)
+            frame = self.sim.render_head_cam_depth_only(width=w, height=h, rgb=rgb)
+            frame["view_tag"] = "sys1_live"
+            dets_3d = backproject_frame_detections(dets_2d, frame)
+            self.vision_map.update_from_frame(
+                dets_3d,
+                frame,
+                latency_ms=lat_ms,
+                eval_gt_provider=(lambda nm: self.sim.object_pos(nm) if nm in self.sim.meta["objects"] else None),
+            )
+            self.vision_map._eval_sys1_3d_frames += 1
+            self._process_geometric_anomalies(dets_3d, frame, float(sim_t))
+            overlay_dets = dets_3d
+
+        banner = "ALERT->VLM" if sim_t <= self._alert_flash_until_t else ""
+        self.sim.set_vision_overlay(overlay_dets, src_size=(w, h), alert_banner=banner)
+
+    def on_sim_tick_headless(self, sim_t: float) -> None:
+        """无 VideoRecorder 模式下以 grounding_interval_s 低频执行 System 1 持续监控。"""
+        if not self.continuous_monitor or self.detector.backend == "mock":
+            return
+        if (sim_t - self._last_grounding_t) < self.grounding_interval_s - 1e-6:
+            return
+        self._last_grounding_t = float(sim_t)
+        frame = self.sim.render_head_cam_rgbd(width=640, height=480)
+        frame["view_tag"] = "sys1_live"
+        dets_2d, lat_ms = self.detector.detect_rgb(frame["rgb"])
+        self.vision_map._eval_sys1_overlay_frames += 1
+        dets_3d = backproject_frame_detections(dets_2d, frame)
+        self.vision_map.update_from_frame(
+            dets_3d,
+            frame,
+            latency_ms=lat_ms,
+            eval_gt_provider=(lambda nm: self.sim.object_pos(nm) if nm in self.sim.meta["objects"] else None),
+        )
+        self.vision_map._eval_sys1_3d_frames += 1
+        self._process_geometric_anomalies(dets_3d, frame, float(sim_t))
 
     def perceive_frame(
         self,
@@ -684,7 +1020,7 @@ class VisionPipeline:
             best_score = (-1, -1)
             pick_idx = len(frames) - 1
             for idx, pv in enumerate(per_view):
-                has_fl = 1 if any(d["name"] in floor_tags for d in pv["detections"]) else 0
+                has_fl = 1 if any(d["name"] in floor_tags or d.get("est_receptacle") == "Floor" for d in pv["detections"]) else 0
                 sc = (has_fl, len(pv["detections"]))
                 if sc > best_score:
                     best_score = sc

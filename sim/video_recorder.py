@@ -81,17 +81,35 @@ class VideoRecorder:
         self._vision_detections: List[Dict[str, Any]] = []
         self._vision_src_size = (640, 480)
         self._vision_badge: str = ""
+        self._vision_alert_banner: str = ""
+        self._live_vision_cb: Optional[Any] = None
+        self._live_render_size = (640, 480)
+
+    def set_live_vision_callback(self, cb: Optional[Any], render_size=(640, 480)):
+        """绑定/解绑 System 1 实时视觉回调；绑定时头部小窗按 render_size 渲染以复用同一帧 RGB 零冗余。"""
+        self._live_vision_cb = cb
+        new_size = (max(160, int(render_size[0])), max(120, int(render_size[1])))
+        if new_size != self._live_render_size or (cb is None) != (self._head_renderer is None):
+            self._live_render_size = new_size
+            if self._head_renderer is not None:
+                try:
+                    self._head_renderer.close()
+                except Exception:
+                    pass
+                self._head_renderer = None
 
     def set_vision_overlay(
         self,
         detections: List[Dict[str, Any]],
         src_size=(640, 480),
         vision_badge: str = "",
+        alert_banner: str = "",
     ):
         """设置右上角 HEAD CAM PiP 实时视觉检测框叠画信息。"""
         self._vision_detections = list(detections or [])
         self._vision_src_size = (max(1, int(src_size[0])), max(1, int(src_size[1])))
         self._vision_badge = str(vision_badge or "")
+        self._vision_alert_banner = str(alert_banner or "")
 
     def set_hud(
         self,
@@ -132,9 +150,13 @@ class VideoRecorder:
         if self._renderer is None:
             self._renderer = mujoco.Renderer(self.m, height=self.height, width=self.width)
         if self.cam_mode == "pip" and self._head_renderer is None:
-            hw = max(160, int(round(self.width * 0.28)))
-            hh = max(120, int(round(self.height * 0.28)))
-            self._head_renderer = mujoco.Renderer(self.m, height=hh, width=hw)
+            if self._live_vision_cb is not None:
+                rw, rh = self._live_render_size
+                self._head_renderer = mujoco.Renderer(self.m, height=rh, width=rw)
+            else:
+                hw = max(160, int(round(self.width * 0.28)))
+                hh = max(120, int(round(self.height * 0.28)))
+                self._head_renderer = mujoco.Renderer(self.m, height=hh, width=hw)
 
     def _update_camera(self, d: mujoco.MjData):
         mujoco.mjv_defaultFreeCamera(self.m, self._cam)
@@ -211,23 +233,34 @@ class VideoRecorder:
                 by2 = y0 + max(0, min(hh - 1, int(round(float(box[3]) * sy))))
                 if bx2 <= bx1 + 2 or by2 <= by1 + 2:
                     continue
-                col = palette[idx % len(palette)]
-                draw.rectangle([bx1, by1, bx2, by2], outline=col, width=2)
+                col = (255, 65, 54, 245) if det.get("is_anomaly") else palette[idx % len(palette)]
+                box_w = 3 if det.get("is_anomaly") else 2
+                draw.rectangle([bx1, by1, bx2, by2], outline=col, width=box_w)
+                raw_name = str(det.get("canon_name") or det.get("label", "?"))
+                if det.get("is_anomaly"):
+                    raw_name = f"! {raw_name}"
                 lbl = _ascii_safe(
-                    f"{det.get('canon_name') or det.get('label', '?')} {float(det.get('dist_m', 0.0)):.1f}m"
+                    f"{raw_name} {float(det.get('dist_m', 0.0)):.1f}m"
                     if det.get("dist_m") is not None
-                    else str(det.get("canon_name") or det.get("label", "?")),
-                    18,
+                    else raw_name,
+                    20,
                 )
                 ty = max(y0 + 18, by1 - 12)
                 lw = min(hw - (bx1 - x0), max(28, len(lbl) * 6 + 4))
                 draw.rectangle([bx1, ty, bx1 + lw, ty + 12], fill=(12, 18, 24, 195))
                 draw.text((bx1 + 2, ty + 1), lbl, fill=col, font=self._font_sm)
-        cam_label = f"HEAD CAM [{_ascii_safe(self._vision_badge, 14)}]" if self._vision_badge else "G1 HEAD CAM"
+        cam_label = f"HEAD CAM [{_ascii_safe(self._vision_badge, 16)}]" if self._vision_badge else "G1 HEAD CAM"
         lbl_w = max(96, len(cam_label) * 7 + 10)
         draw.rectangle([x0, y0, min(x0 + hw, x0 + lbl_w), y0 + 18], fill=(18, 22, 28, 205))
         lbl_col = (120, 245, 190, 255) if self._vision_badge else (245, 248, 255, 255)
         draw.text((x0 + 5, y0 + 2), cam_label, fill=lbl_col, font=self._font_sm)
+        if self._vision_alert_banner:
+            ab_txt = _ascii_safe(self._vision_alert_banner, 18)
+            ab_w = max(64, len(ab_txt) * 7 + 10)
+            ax0 = max(x0, x0 + hw - ab_w - 2)
+            ay0 = y0 + hh - 18
+            draw.rectangle([ax0, ay0, ax0 + ab_w, ay0 + 16], fill=(210, 42, 36, 230))
+            draw.text((ax0 + 5, ay0 + 2), ab_txt, fill=(255, 255, 255, 255), font=self._font_sm)
 
         # 底部半透明状态与推理字幕栏
         plan_txt = _ascii_safe(self._hud["plan"], 58)
@@ -283,7 +316,18 @@ class VideoRecorder:
             self._renderer.update_scene(d, camera=self._cam)
             main_rgb = self._renderer.render().copy()
             self._head_renderer.update_scene(d, camera="head_cam")
-            head_rgb = self._head_renderer.render().copy()
+            head_rgb_raw = self._head_renderer.render().copy()
+            if self._live_vision_cb is not None:
+                try:
+                    self._live_vision_cb(head_rgb_raw, float(sim_t))
+                except Exception:
+                    pass
+            hw = max(160, int(round(self.width * 0.28)))
+            hh = max(120, int(round(self.height * 0.28)))
+            if head_rgb_raw.shape[0] != hh or head_rgb_raw.shape[1] != hw:
+                head_rgb = np.asarray(Image.fromarray(head_rgb_raw).resize((hw, hh), Image.BILINEAR))
+            else:
+                head_rgb = head_rgb_raw
             self._frames.append(self._compose_pip(main_rgb, head_rgb, float(sim_t)))
         else:
             self._update_camera(d)

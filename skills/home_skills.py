@@ -453,6 +453,8 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Op
     px, py, _, _ = sim.robot_pose()
     ost = sim.open_states()
     dock_hand = hand
+    locked_via_som = False
+    locked_rec_name = ""
 
     if canon in sim.meta["objects"]:
         if _is_vision_mode(sim):
@@ -461,6 +463,9 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Op
                 bound = vmap.bind_som_target(int(som_id), canon)
                 if bound is None:
                     return _err("BAD_ARGS", f"当前最新 SoM 帧中不存在编号 som_id={som_id}，请先 inspect_view/scan_view 查看编号")
+                locked_via_som = True
+                if getattr(sim, "vision_pipeline", None) is not None and hasattr(sim.vision_pipeline, "clear_spot_around"):
+                    sim.vision_pipeline.clear_spot_around(bound["est_pos"], radius=0.25)
             ent = vmap.get_entry(canon, allow_stale=False) if vmap is not None else None
             if ent is None:
                 unexp = _unexplored_containers(sim)
@@ -473,6 +478,7 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Op
             ometa = sim.meta["objects"][canon]
             obj_pos = np.asarray(ent["est_pos"], dtype=float)
             rec_name = str(ent.get("est_receptacle") or "Floor")
+            locked_rec_name = rec_name
         else:
             if not sim.is_object_visible(canon):
                 unexp = _unexplored_containers(sim)
@@ -544,6 +550,8 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Op
             gx, gy, gyaw = (1.01, 1.50, math.pi / 2.0)
         else:
             gx, gy, gyaw = compute_dock_pose(sim.meta, canon, open_states=ost, robot_xy=(px, py))
+            if canon == "Fridge" and (not sim.is_container_open("Fridge")) and sim.held_object is not None:
+                gy = min(float(gy), 1.35)
     else:
         dock_hand = hand if hand in ("right", "left") else "right"
         gx, gy, gyaw = compute_dock_pose(sim.meta, canon, hand=dock_hand, open_states=ost, robot_xy=(px, py))
@@ -599,14 +607,21 @@ def navigate_to(sim: G1HomeSim, target_name: str, hand: str = "auto", som_id: Op
     npx, npy, _, nyaw = sim.robot_pose()
     extra_nav: Dict[str, Any] = {}
     if _is_vision_mode(sim):
-        v_res = _quick_vision_refresh(sim, annotate=False)
-        if v_res is not None:
-            extra_nav["in_view_detected"] = [
-                {"name": d["name"], "dist_m": d["dist_m"], "est_receptacle": d["est_receptacle"]}
-                for d in v_res["detections"]
-            ]
-            if v_res["events"]:
-                extra_nav["vision_events"] = v_res["events"]
+        if locked_via_som:
+            extra_nav["target_3d_locked"] = True
+            extra_nav["locked_receptacle"] = locked_rec_name
+            extra_nav["next_hint"] = (
+                f"已抵达视觉锁定目标 '{canon}' ({locked_rec_name}) 正前方，请立即直接调用 pickup('{canon}') 执行抓取，无需再调用 scan_view"
+            )
+        else:
+            v_res = _quick_vision_refresh(sim, annotate=False)
+            if v_res is not None:
+                extra_nav["in_view_detected"] = [
+                    {"name": d["name"], "dist_m": d["dist_m"], "est_receptacle": d["est_receptacle"]}
+                    for d in v_res["detections"]
+                ]
+                if v_res["events"]:
+                    extra_nav["vision_events"] = v_res["events"]
     return _ok(
         target=canon,
         current_room=sim.current_room(),
@@ -651,6 +666,13 @@ def _toggle_container(sim: G1HomeSim, container_name: str, open_it: bool, hand: 
             hand=hand,
             held_right=sim.held["right"],
             held_left=sim.held["left"],
+        )
+    if canon == "Fridge" and open_it and sim.held["right"] is not None:
+        return _err(
+            "HANDS_BUSY",
+            f"冰箱门向右大角度外摆，右手持握 '{sim.held['right']}' 时拉门易失稳；请先就近 put_down('KitchenCounter') 暂放 '{sim.held['right']}'，空手打开 Fridge 后再放入",
+            container="Fridge",
+            held_right=sim.held["right"],
         )
 
     px, py, _, _ = sim.robot_pose()
@@ -720,6 +742,8 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto", som_id: Optiona
             bound = vmap.bind_som_target(int(som_id), canon)
             if bound is None:
                 return _err("BAD_ARGS", f"当前最新 SoM 帧中不存在编号 som_id={som_id}，请先 inspect_view/scan_view 查看编号")
+            if getattr(sim, "vision_pipeline", None) is not None and hasattr(sim.vision_pipeline, "clear_spot_around"):
+                sim.vision_pipeline.clear_spot_around(bound["est_pos"], radius=0.25)
         ent = vmap.get_entry(canon, allow_stale=False) if vmap is not None else None
         if ent is None:
             unexp = _unexplored_containers(sim)
@@ -899,6 +923,9 @@ def pickup(sim: G1HomeSim, object_name: str, hand: str = "auto", som_id: Optiona
         return _err(err_code, detail, object=canon, hand=use_side, **err_extra)
 
     if vis_mode and getattr(sim, "vision_map", None) is not None:
+        prev_held_ent = sim.vision_map.get_entry(canon, allow_stale=True)
+        if prev_held_ent is not None and getattr(sim, "vision_pipeline", None) is not None and hasattr(sim.vision_pipeline, "clear_spot_around"):
+            sim.vision_pipeline.clear_spot_around(prev_held_ent["est_pos"], radius=0.25)
         sim.vision_map.mark_held(canon, sim.current_room())
 
     extra: Dict[str, Any] = {"squat_pickup": bool(rec_name == "Floor" or float(obj_pos[2]) < 0.26)}
