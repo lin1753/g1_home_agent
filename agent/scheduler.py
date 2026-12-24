@@ -141,7 +141,7 @@ AUTONOMOUS_TIDY_ROUTINE: Dict[str, Any] = {
         {"action": "drop_to_floor", "object": "Kettle", "xy_pos": [0.10, 1.28], "sideways": True},
         {"action": "relocate_object", "object": "Juice", "receptacle": "DiningTable", "slot_idx": 0},
     ],
-    "max_steps": 24,
+    "max_steps": 30,
     "predicates": [
         {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
         {"type": "on_receptacle", "object": "Juice", "receptacle": "Fridge"},
@@ -151,7 +151,7 @@ AUTONOMOUS_TIDY_ROUTINE: Dict[str, Any] = {
     ],
 }
 
-DEFAULT_DAILY_SCHEDULE.append(AUTONOMOUS_TIDY_ROUTINE)
+VISION_DAILY_SCHEDULE: List[Dict[str, Any]] = list(DEFAULT_DAILY_SCHEDULE) + [AUTONOMOUS_TIDY_ROUTINE]
 
 
 class HomeScheduler:
@@ -169,10 +169,10 @@ class HomeScheduler:
 
     def get_routine(self, routine_id: str) -> Dict[str, Any]:
         rid = (routine_id or "").strip().lower()
-        for rt in self.routines:
+        for rt in self.routines + [AUTONOMOUS_TIDY_ROUTINE]:
             if rt["id"].lower() == rid or rt["sim_clock"] == rid:
                 return rt
-        raise KeyError(f"未知定时例程 '{routine_id}'，可选: {[r['id'] for r in self.routines]}")
+        raise KeyError(f"未知定时例程 '{routine_id}'，可选: {[r['id'] for r in self.routines] + [AUTONOMOUS_TIDY_ROUTINE['id']]}")
 
     def run_routine(
         self,
@@ -241,7 +241,7 @@ class HomeScheduler:
         targets = (
             [self.get_routine(rid) for rid in routine_ids]
             if routine_ids
-            else list(self.routines)
+            else (list(VISION_DAILY_SCHEDULE) if perception_mode != "oracle" else list(self.routines))
         )
         results = []
         for rt in targets:

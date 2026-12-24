@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agent.agent_loop import run_agent  # noqa: E402
 from agent.llm_client import create_llm_client  # noqa: E402
 from agent.memory import PersistentHomeMemory  # noqa: E402
-from agent.scheduler import HomeScheduler  # noqa: E402
+from agent.scheduler import HomeScheduler, VISION_DAILY_SCHEDULE  # noqa: E402
 from sim.common import OUT, render_offscreen, save_png  # noqa: E402
 from sim.g1_sim import G1HomeSim  # noqa: E402
 from sim.video_recorder import VideoRecorder  # noqa: E402
@@ -25,6 +25,7 @@ from skills.home_skills import (  # noqa: E402
     open_container,
     pickup,
     put_down,
+    scan_view,
     toggle_appliance,
     transfer_hand,
 )
@@ -58,6 +59,9 @@ def _handle_slash(sim: G1HomeSim, line: str, ctx: dict) -> bool:
         res = get_object_info(sim, arg)
     elif cmd == "/inspect":
         res = inspect_view(sim, include_image=(arg.lower() == "image"))
+        res.pop("_image_b64", None)
+    elif cmd == "/scan":
+        res = scan_view(sim, mode=(arg or "pan"))
         res.pop("_image_b64", None)
     elif cmd == "/nav":
         res = navigate_to(sim, arg, hand=(parts[2] if len(parts) > 2 else "auto"))
@@ -94,29 +98,46 @@ def _handle_slash(sim: G1HomeSim, line: str, ctx: dict) -> bool:
                 llm_client=client, mode="goal",
                 memory_enabled=(not ctx.get("no_memory")),
                 persistent_memory=pmem, verbose=True,
+                perception_mode=ctx.get("perception_mode", "oracle"),
+                vision_backend=ctx.get("vision_backend", "yoloe_seg"),
+                continuous_vision=ctx.get("continuous_vision"),
             )
             print(f"[Goal] steps={res['steps']} text={res['final_text']}", flush=True)
             return True
     elif cmd == "/schedule":
         sched = HomeScheduler(sim, memory_store_path=ctx.get("memory_store"))
         ids = [arg] if arg else None
+        rt_pool = VISION_DAILY_SCHEDULE if ctx.get("perception_mode", "oracle") != "oracle" else sched.routines
         mock_map = (
-            {rt["id"]: _default_mock_script(rt["instruction"]) for rt in sched.routines}
+            {rt["id"]: _default_mock_script(rt["instruction"]) for rt in rt_pool}
             if ctx.get("mock") else None
         )
         res = sched.run_schedule(
             routine_ids=ids, provider=ctx.get("provider", "anthropic"),
             model=ctx.get("model"), mock_map=mock_map, verbose=True,
+            perception_mode=ctx.get("perception_mode", "oracle"),
+            vision_backend=ctx.get("vision_backend", "yoloe_seg"),
+            continuous_vision=ctx.get("continuous_vision"),
         )
     elif cmd == "/patrol":
         sched = HomeScheduler(sim, memory_store_path=ctx.get("memory_store"))
+        rid = "autonomous_tidy_patrol" if ctx.get("perception_mode", "oracle") != "oracle" else "bedtime_patrol"
         client = (
-            create_llm_client(provider="mock", mock_responses=_default_mock_script("bedtime_patrol"))
-            if ctx.get("mock") else create_llm_client(provider=ctx.get("provider", "anthropic"), model=ctx.get("model"))
+            create_llm_client(provider="mock", mock_responses=_default_mock_script(rid))
+            if ctx.get("mock") else None
         )
-        res = sched.run_routine("bedtime_patrol", llm_client=client, verbose=True)
+        res = sched.run_routine(
+            rid,
+            llm_client=client,
+            provider=ctx.get("provider", "anthropic"),
+            model=ctx.get("model"),
+            verbose=True,
+            perception_mode=ctx.get("perception_mode", "oracle"),
+            vision_backend=ctx.get("vision_backend", "yoloe_seg"),
+            continuous_vision=ctx.get("continuous_vision"),
+        )
     elif cmd == "/reset":
-        sim.reset()
+        sim.reset(perception_mode=ctx.get("perception_mode", "oracle"))
         res = {"success": True, "note": "scene reset"}
     elif cmd == "/obstacle":
         if arg.lower() == "clear":
@@ -139,8 +160,8 @@ def _handle_slash(sim: G1HomeSim, line: str, ctx: dict) -> bool:
         res = {
             "commands": [
                 "/goal <task>", "/schedule [routine_id]", "/patrol", "/memory",
-                "/list [room]", "/info <name>", "/inspect [image]", "/nav <name> [hand]",
-                "/open <name> [hand]", "/close <name> [hand]", "/pickup <name> [hand]",
+                "/list [room]", "/info <name>", "/inspect [image]", "/scan [front|pan|look_down|full]",
+                "/nav <name> [hand]", "/open <name> [hand]", "/close <name> [hand]", "/pickup <name> [hand]",
                 "/put <name> [hand]", "/transfer [from] [to]", "/toggle <app> [on|off]",
                 "/drop", "/obstacle <x> <y>|clear", "/reset", "/snap [file.png]", "/quit",
             ]
@@ -167,12 +188,17 @@ def main():
     ap.add_argument("--log", default=None, help="保存运行日志 JSON 路径")
     ap.add_argument("--provider", choices=["anthropic", "openai"], default="anthropic")
     ap.add_argument("--model", default=None)
+    ap.add_argument("--perception-mode", choices=["oracle", "vision", "vision_no_vlm"], default="oracle")
+    ap.add_argument("--vision-backend", choices=["yoloe_seg", "grounding_dino", "hybrid", "mock"], default="yoloe_seg")
+    ap.add_argument("--continuous-vision", action="store_true", help="开启 V5.2/V5.3 System 1 持续视觉监控")
+    ap.add_argument("--no-continuous-vision", action="store_true", help="关闭 System 1 持续视觉监控")
     ap.add_argument("--mock", action="store_true", help="使用离线 MockLLMClient（不联网）")
     args = ap.parse_args()
+    cont_flag = True if args.continuous_vision else (False if args.no_continuous_vision else None)
 
     obs_pos = _parse_obstacle(args.obstacle) if args.obstacle else None
-    sim = G1HomeSim()
-    sim.reset(obstacle_pos=obs_pos, partial_obs=bool(args.partial_obs))
+    sim = G1HomeSim(perception_mode=args.perception_mode)
+    sim.reset(obstacle_pos=obs_pos, partial_obs=bool(args.partial_obs), perception_mode=args.perception_mode)
 
     rec = None
     if args.record:
@@ -189,26 +215,31 @@ def main():
         "max_steps": args.max_steps,
         "memory_store": args.memory_store,
         "no_memory": args.no_memory,
+        "perception_mode": args.perception_mode,
+        "vision_backend": args.vision_backend,
+        "continuous_vision": cont_flag,
     }
 
     try:
         if args.schedule is not None:
             sched = HomeScheduler(sim, memory_store_path=args.memory_store)
             rids = None if args.schedule == "all" else [s.strip() for s in args.schedule.split(",") if s.strip()]
+            rt_pool = VISION_DAILY_SCHEDULE if args.perception_mode != "oracle" else sched.routines
             mock_map = (
-                {rt["id"]: _default_mock_script(rt["instruction"]) for rt in sched.routines}
+                {rt["id"]: _default_mock_script(rt["instruction"]) for rt in rt_pool}
                 if args.mock else None
             )
             results = sched.run_schedule(
-                routine_ids=rids, provider=args.provider, model=args.model, mock_map=mock_map, verbose=True
+                routine_ids=rids, provider=args.provider, model=args.model, mock_map=mock_map, verbose=True,
+                perception_mode=args.perception_mode, vision_backend=args.vision_backend, continuous_vision=cont_flag,
             )
             for row in results:
                 print(f"[Schedule {row['sim_clock']} {row['routine_id']}] passed={row['passed']}")
         elif args.instruction is not None:
             client = (
-                create_llm_client(provider="mock", mock_responses=_default_mock_script(args.instruction))
+                create_llm_client(provider="mock", mock_responses=_default_mock_script(args.instruction), supports_vision=(args.perception_mode == "vision"))
                 if args.mock
-                else create_llm_client(provider=args.provider, model=args.model)
+                else (create_llm_client(provider=args.provider, model=args.model) if args.perception_mode == "oracle" else None)
             )
             run_log = run_agent(
                 sim,
@@ -219,13 +250,18 @@ def main():
                 error_detail=bool(args.error_detail),
                 max_tool_retries=args.max_tool_retries,
                 llm_client=client,
+                provider=args.provider,
+                model=args.model,
                 mode=args.mode,
                 memory_enabled=(not args.no_memory),
                 persistent_memory=pmem,
+                perception_mode=args.perception_mode,
+                vision_backend=args.vision_backend,
+                continuous_vision=cont_flag,
             )
             print(f"\n[Final] steps={run_log['steps']} stable={run_log['robot_stable']} text={run_log['final_text']}")
         else:
-            print("进入 V4 G1 居家任务交互模式：输入自然语言指令，或 '/' 前缀命令（/goal /schedule /patrol /help /quit）。")
+            print("进入 V5.3 G1 居家任务交互模式：输入自然语言指令，或 '/' 前缀命令（/goal /schedule /patrol /scan /help /quit）。")
             while True:
                 try:
                     line = input("\nG1> ").strip()
@@ -238,9 +274,9 @@ def main():
                         break
                     continue
                 client = (
-                    create_llm_client(provider="mock", mock_responses=_default_mock_script(line))
+                    create_llm_client(provider="mock", mock_responses=_default_mock_script(line), supports_vision=(args.perception_mode == "vision"))
                     if args.mock
-                    else create_llm_client(provider=args.provider, model=args.model)
+                    else (create_llm_client(provider=args.provider, model=args.model) if args.perception_mode == "oracle" else None)
                 )
                 run_log = run_agent(
                     sim,
@@ -250,9 +286,14 @@ def main():
                     error_detail=bool(args.error_detail),
                     max_tool_retries=args.max_tool_retries,
                     llm_client=client,
+                    provider=args.provider,
+                    model=args.model,
                     mode=args.mode,
                     memory_enabled=(not args.no_memory),
                     persistent_memory=pmem,
+                    perception_mode=args.perception_mode,
+                    vision_backend=args.vision_backend,
+                    continuous_vision=cont_flag,
                 )
                 print(f"[Agent] {run_log['final_text']}")
     finally:

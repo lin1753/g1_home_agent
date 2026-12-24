@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""scripts/generate_v5_vision_showcase.py — 生成 3 条 V5 真视觉闭环 (RGB-D + GroundingDINO RTX 4060 + Agnes VLM) 高清演示视频。"""
+"""scripts/generate_v5_vision_showcase.py — 生成 V5 真视觉闭环 (RGB-D + YOLOE / GroundingDINO / Hybrid RTX 4060 + Agnes VLM) 高清演示视频。"""
 from __future__ import annotations
 
 import argparse
@@ -97,7 +97,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="仅运行指定视频 ID")
     ap.add_argument("--model", default="agnes-2.5-flash")
-    ap.add_argument("--backend", default="yoloe_seg", choices=["yoloe_seg", "grounding_dino", "mock"])
+    ap.add_argument("--backend", default="yoloe_seg", choices=["yoloe_seg", "grounding_dino", "hybrid", "mock"])
     ap.add_argument("--continuous", action="store_true", help="强制开启 V5.2 System 1 实时持续监控")
     ap.add_argument("--no-continuous", action="store_true", help="强制关闭 V5.2 System 1 实时持续监控")
     ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_showcase"))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import threading
 import time
 import urllib.error
@@ -221,15 +222,37 @@ class AnthropicLLMClient:
                     pass
                 last_err = f"HTTPError {e.code}: {err_body or e.reason}"
                 if e.code in (400, 422) and _has_image_blocks(cur_messages):
-                    self.supports_vision = False
+                    eb_low = (err_body or "").lower()
+                    is_vision_unsupported = any(
+                        k in eb_low
+                        for k in ("vision", "multimodal", "image_url", "does not support image", "unsupported media", "content block type", "image input")
+                    )
+                    print(
+                        f"[WARN][{type(self).__name__}] HTTP {e.code} with images (permanent_disable={is_vision_unsupported}): {last_err[:160]}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if is_vision_unsupported:
+                        self.supports_vision = False
                     cur_messages = _strip_image_blocks(cur_messages)
                     continue
                 if attempt < self.retries - 1:
                     time.sleep(30 if e.code == 429 else 2 * (attempt + 1))
             except Exception as e:
                 last_err = f"{type(e).__name__}: {e}"
-                if _has_image_blocks(cur_messages) and any(k in last_err.lower() for k in ("image", "vision", "multimodal", "400", "422")):
-                    self.supports_vision = False
+                le_low = last_err.lower()
+                if _has_image_blocks(cur_messages) and any(k in le_low for k in ("image", "vision", "multimodal", "400", "422")):
+                    is_vision_unsupported = any(
+                        k in le_low
+                        for k in ("does not support image", "unsupported media", "content block type", "image input", "not a multimodal", "not support vision", "invalid image")
+                    )
+                    print(
+                        f"[WARN][{type(self).__name__}] Exception with images (permanent_disable={is_vision_unsupported}): {last_err[:160]}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if is_vision_unsupported:
+                        self.supports_vision = False
                     cur_messages = _strip_image_blocks(cur_messages)
                     continue
                 if attempt < self.retries - 1:
@@ -257,6 +280,7 @@ class OpenAILLMClient:
         env_base = (
             base_url
             or os.environ.get("OPENAI_BASE_URL")
+            or os.environ.get("AGNES_BASE_URL")
             or os.environ.get("ANTHROPIC_BASE_URL")
             or ("https://apihub.agnes-ai.com" if ("agnes" in self.model.lower() or os.environ.get("AGNES_API_KEY")) else "https://api.openai.com")
         )
@@ -438,15 +462,37 @@ class OpenAILLMClient:
                     pass
                 last_err = f"HTTPError {e.code}: {err_body or e.reason}"
                 if e.code in (400, 422) and _has_image_blocks(cur_messages):
-                    self.supports_vision = False
+                    eb_low = (err_body or "").lower()
+                    is_vision_unsupported = any(
+                        k in eb_low
+                        for k in ("vision", "multimodal", "image_url", "does not support image", "unsupported media", "content block type", "image input")
+                    )
+                    print(
+                        f"[WARN][{type(self).__name__}] HTTP {e.code} with images (permanent_disable={is_vision_unsupported}): {last_err[:160]}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if is_vision_unsupported:
+                        self.supports_vision = False
                     cur_messages = _strip_image_blocks(cur_messages)
                     continue
                 if attempt < self.retries - 1:
                     time.sleep(30 if e.code == 429 else 2 * (attempt + 1))
             except Exception as e:
                 last_err = f"{type(e).__name__}: {e}"
-                if _has_image_blocks(cur_messages) and any(k in last_err.lower() for k in ("image", "vision", "multimodal")):
-                    self.supports_vision = False
+                le_low = last_err.lower()
+                if _has_image_blocks(cur_messages) and any(k in le_low for k in ("image", "vision", "multimodal")):
+                    is_vision_unsupported = any(
+                        k in le_low
+                        for k in ("does not support image", "unsupported media", "content block type", "image input", "not a multimodal", "not support vision", "invalid image")
+                    )
+                    print(
+                        f"[WARN][{type(self).__name__}] Exception with images (permanent_disable={is_vision_unsupported}): {last_err[:160]}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if is_vision_unsupported:
+                        self.supports_vision = False
                     cur_messages = _strip_image_blocks(cur_messages)
                     continue
                 if attempt < self.retries - 1:

@@ -86,17 +86,23 @@ class VideoRecorder:
         self._live_render_size = (640, 480)
 
     def set_live_vision_callback(self, cb: Optional[Any], render_size=(640, 480)):
-        """绑定/解绑 System 1 实时视觉回调；绑定时头部小窗按 render_size 渲染以复用同一帧 RGB 零冗余。"""
+        """绑定/解绑 System 1 实时视觉回调；按实际 _head_renderer 尺寸与目标期望尺寸比对重建，避免低分辨率退化。"""
         self._live_vision_cb = cb
         new_size = (max(160, int(render_size[0])), max(120, int(render_size[1])))
-        if new_size != self._live_render_size or (cb is None) != (self._head_renderer is None):
-            self._live_render_size = new_size
-            if self._head_renderer is not None:
-                try:
-                    self._head_renderer.close()
-                except Exception:
-                    pass
-                self._head_renderer = None
+        self._live_render_size = new_size
+        if cb is not None:
+            tw, th = new_size
+        else:
+            tw = max(160, int(round(self.width * 0.28)))
+            th = max(120, int(round(self.height * 0.28)))
+        if self._head_renderer is not None and (
+            int(self._head_renderer.width) != tw or int(self._head_renderer.height) != th
+        ):
+            try:
+                self._head_renderer.close()
+            except Exception:
+                pass
+            self._head_renderer = None
 
     def set_vision_overlay(
         self,
@@ -320,8 +326,16 @@ class VideoRecorder:
             if self._live_vision_cb is not None:
                 try:
                     self._live_vision_cb(head_rgb_raw, float(sim_t))
-                except Exception:
-                    pass
+                except Exception as e:
+                    cb_self = getattr(self._live_vision_cb, "__self__", None)
+                    vmap = getattr(cb_self, "vision_map", None)
+                    if vmap is not None:
+                        vmap._eval_sys1_errors = int(getattr(vmap, "_eval_sys1_errors", 0)) + 1
+                    last_warn = float(getattr(self, "_last_sys1_warn_t", -1e9))
+                    if (float(sim_t) - last_warn) >= 5.0:
+                        self._last_sys1_warn_t = float(sim_t)
+                        import sys as _sys
+                        print(f"[WARN][VideoRecorder live_vision_cb @ t={sim_t:.1f}s] {type(e).__name__}: {e}", file=_sys.stderr, flush=True)
             hw = max(160, int(round(self.width * 0.28)))
             hh = max(120, int(round(self.height * 0.28)))
             if head_rgb_raw.shape[0] != hh or head_rgb_raw.shape[1] != hw:

@@ -1,6 +1,6 @@
-# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统 (V5.2)
+# g1_home_agent — 基于大模型 Agent 的人形机器人 MuJoCo 居家仿真系统 (V5.3)
 
-面向 **100.8 m² 六区全功能真实感家居公寓**（开放式厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关）的纯 MuJoCo 毕业设计仿真系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成 50Hz 官方强化学习步态策略 `motion.pt`、双足静立与深蹲捡物、五次多项式最小急动度 + Catmull-Rom 连续样条自然动作、双肩人体工学左右手与门铰链顺手侧自动决策、16-DoF 胸前空中换手交接（`transfer_hand`）与纯物理水平双臂端持托盘（`Tray`）、**7 处纯被动零电机**（`nu=47`）房门/抽屉/柜门/家电门物理推拉、8 种交互光效电器、三层 Embodied Agent 记忆与上下文压缩、`/goal` 长程目标审计与 `/schedule` 定时自主巡检，以及 **V5.0–V5.2 真 RGB-D 视觉感知与快慢双系统**（本地 RTX 4060 `YOLOE-11s-seg` / `GroundingDINO-Tiny` + 云端 `Agnes VLM` Set-of-Mark 闭环）。
+面向 **100.8 m² 六区全功能真实感家居公寓**（开放式厨房 / 餐厅 / 客厅 / 主卧 / 书房 / 玄关）的纯 MuJoCo 毕业设计仿真系统：以 **宇树 G1（29-DoF）+ 双因时 Inspire DFQ 五指灵巧手** 为本体，集成 50Hz 官方强化学习步态策略 `motion.pt`、双足静立与深蹲捡物、五次多项式最小急动度 + Catmull-Rom 连续样条自然动作、双肩人体工学左右手与门铰链顺手侧自动决策、16-DoF 胸前空中换手交接（`transfer_hand`）与纯物理水平双臂端持托盘（`Tray`）、**7 处纯被动零电机**（`nu=47`）房门/抽屉/柜门/家电门物理推拉、8 种交互光效电器、三层 Embodied Agent 记忆与上下文压缩、`/goal` 长程目标审计与 `/schedule` 定时自主巡检，以及 **V5.0–V5.3 真 RGB-D 视觉感知、感知-执行契约解耦与 Hybrid 快慢双系统**（本地 RTX 4060 `YOLOE-11s-seg` / `GroundingDINO-Tiny` / `hybrid` 混合路由 + 云端 `Agnes VLM` 全局单调 Set-of-Mark 闭环）。
 
 > 代码审查指南：面向独立评审的完整清单见 [docs/REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md)。
 
@@ -12,7 +12,7 @@
 | `models/` | V4.2 六区大宅 MJCF 模型与场景元数据（`g1_29dof_inspire_dfq.xml`, `home_kitchen.xml`, `home_kitchen_meta.json`，`14` 物品、`18` 承载体/门、`8` 电器、`7` 纯被动门/抽屉） |
 | `sim/` | 公共布局守卫、PiP 思维/实时视觉 HUD 渲染（`video_recorder.py` 支持同帧 `640×480` RGB 复用）、`head_cam` RGB-D 与 depth-only 渲染、Catmull-Rom 连续样条 5/16-DoF IK 与稳态步态/深蹲封装 |
 | `vision/` | V5.0–V5.2 开放词汇视觉感知栈（7 文件）：`detector_client.py`、`detector_worker.py`（GroundingDINO-Tiny）、`yoloe_worker.py`（YOLOE-11s-seg）、`grounding_3d.py`（掩码级 3D 反投影）、`lexicon.py`、`som_annotator.py`、`vision_map.py`（四维语义 `VisionMap` + 动态雕刻 + 快慢双系统 `VisionPipeline`） |
-| `skills/` | 12 项以机器人本体为中心的技能原语（含房间过滤 `list_objects`、人体工学手别 `pickup`/`open_container`、`transfer_hand`、`inspect_view`、`scan_view`、`update_plan`、SoM 绑定 `som_id`） |
+| `skills/` | **13 项**以机器人本体为中心的技能原语 + `world_provider.py` 感知-执行契约解耦层（含房间过滤 `list_objects`、人体工学手别 `pickup`/`open_container`、`transfer_hand`、`inspect_view`、`scan_view`、`update_plan`、全局 `som_id` 绑定） |
 | `agent/` | 三层 Embodied 记忆与滑动图像窗口压缩（`memory.py` + `GoalAuditor`）、定时例程与 `autonomous_tidy_patrol`（`scheduler.py`）、OpenAI/Anthropic/Mock 客户端（`llm_client.py`）、`/goal` & `react` & `vision` 主循环（`agent_loop.py`） |
 | `eval/` | 29 任务 V4 基准（`C1–C11`）、双手人体工学消融（Ablation 1）、记忆/压缩/目标审计消融（Ablation 2）、V5 视觉消融入口（`--ablation-vision`）及图表分析脚本 |
 | `docs/` | `experiment_report.md`（V1 96-Episode 基线，冻结）、`v3_experiment_report.md`（V3 80-Episode 消融，冻结）、`REVIEW_CHECKLIST.md`（V5.2 独立 Review 清单） |
@@ -25,7 +25,7 @@
 - **主仿真环境（保持只读未改）**：`/home/mikuhhn/project/g1_humanoid/.venv-g1/bin/python`（`mujoco==3.15.0`、`torch==2.14.1+cpu`，详见 `constraints.txt`）
 - **独立 GPU 视觉 Worker 环境**：`/home/mikuhhn/project/g1_home_agent/.venv-vision/bin/python`（RTX 4060 CUDA FP16，`transformers`、`ultralytics`；权重缓存于 `.venv-vision/weights/`：`yoloe-11s-seg.pt`、`mobileclip_blt.ts`，不入 git），通过 JSON-Lines stdin/stdout IPC 与主进程解耦通信。
 
-## 核心特性总览（V4.0 – V5.2）
+## 核心特性总览（V4.0 – V5.3）
 
 1. **六区 `100.8 m²` 全景公寓 + 零穿模物理场景（V4.0–V4.2）**：涵盖厨房、餐厅、客厅、带全封闭门洞的主卧（`BedroomDoor` 阻塞自动恢复）、书房与玄关；14 个可交互物体、18 个承载体/门、7 处纯被动零电机关节、8 个可交互光效电器。
 2. **双足静立、深蹲捡物与人体工学全身动作（V4.0–V4.2）**：双足静立支撑 + 呼吸微动、物理深蹲拾回地面掉落物体、纯物理水平双臂端持托盘（静态倾角 `1.83°`、双手高差 `0.0065 m`）、单手自然屈肘携带、跨体率由固定右手基线的 `100%` 降至 `0%`、胸前空中换手交接 `transfer_hand`。
@@ -34,21 +34,26 @@
 5. **双后端实例掩码 3D 反投影与四维动态 `VisionMap`（V5.1）**：新增 `YOLOE-11s-seg` 后端并保留 `GroundingDINO-Tiny`；支持掩码级 3D 反投影、四维物体状态（`pose_state` / `expected_home` / `location_status` / `anomaly_reason`）、深度射线 **Free-space Carving**（空台面单帧 `depth_freed` 标 `stale`）、近距遮挡防误杀、跳变防误检（`OBJECT_MOVED_VISUAL`）、3D 空间互斥与多视角物体持久性门控；新增 `autonomous_tidy_patrol` 常驻整理巡检例程，并修复 `Fridge` `execute_put_down` 的 `open_dock_pose` 对位（误差 `<1 cm`）。
 6. **快慢双系统持续监控与异常唤醒（V5.2）**：
    - **System 1（本地持续监控）**：`VideoRecorder` 同帧复用 `640×480` 头部 RGB 执行实时画框（`~6.7 Hz`，行走/开关门期间持续贴合跟踪），仅在有检出时按 `0.35 s` 间隔调用 `render_head_cam_depth_only` 做 3D 反投影；类别无关 `FLOOR_ANOMALY_GEO` 多帧防抖聚类 + `45 s / 60 s` 告警与 VLM 否决冷却 + `UnknownSurface` 高位背景误检过滤。
-   - **System 2（安全节点与异常唤醒）**：在工具安全返回点注入 `system1_anomaly_alerts` + 抓拍 SoM 图（`v5_4` 实测仅 **`1.37%`** 帧调用云端 VLM），`GoalAuditor` 拦截未核实告警；VLM 通过 `som_id` 纠偏后锁定 3D 坐标并清除旧幽灵误标；右手持物拉右摆冰箱门时返回清晰 `HANDS_BUSY` 安全提示。
+   - **System 2（安全节点与异常唤醒）**：在工具安全返回点注入 `system1_anomaly_alerts` + 抓拍 SoM 图（`v5_4` `hybrid` 实测仅 **`1.87%`** 观测帧调用云端 VLM：`15/803`），`GoalAuditor` 拦截未核实告警；VLM 通过 `som_id` 纠偏后锁定 3D 坐标并清除旧幽灵误标；右手持物拉右摆冰箱门时返回清晰 `HANDS_BUSY` 安全提示。
 
-## 双后端 13 视角感知对比（RTX 4060 FP16）
+## 三后端 13 视角感知对比（RTX 4060 FP16）
 
 数据来源：`outputs/v5_vision_audit/backend_comparison.json`（复现：`scripts/verify_vision_perception.py --compare`）
 
-| 指标 | `GroundingDINO-Tiny` (`box_thr=0.25`) | `YOLOE-11s-seg` (`box_thr=0.14`, 35 类) |
-| --- | :---: | :---: |
-| Recall | **66.7%** (18/27) | 44.4% (12/27) |
-| Precision | 51.4% (FP=17) | **66.7%** (FP=6) |
-| 单帧延迟 (avg / median) | 134.2 ms / 122.0 ms | **46.2 ms / 40.1 ms**（~3.0× 加速） |
-| 显存 VRAM | 368.8 MB | **112.9 MB**（~3.3× 降低） |
-| 实例掩码比例 (`mask_ratio`) | 0.0 | **1.0** |
-| 3D 误差 (all, mean / median) | 6.89 cm / 3.13 cm | **4.69 cm / 2.01 cm** |
-| 3D 误差 (`<1.1 m`, mean / median) | **3.90 cm** / 3.02 cm | 4.75 cm / **2.01 cm** |
+| 指标 | `GroundingDINO-Tiny` (`box_thr=0.25`) | `YOLOE-11s-seg` (`box_thr=0.14`, 35 类) | `hybrid` (YOLOE + GDINO 融合) |
+| --- | :---: | :---: | :---: |
+| Recall | 66.7% (18/27) | 44.4% (12/27) | **74.1%** (20/27) |
+| Precision | 51.4% (FP=17) | **66.7%** (FP=6) | 60.6% (FP=13) |
+| 单帧延迟 (avg / median) | 183.3 ms / 130.2 ms | **61.0 ms / 34.0 ms**（~3.0× 加速） | 199.0 ms / 150.8 ms |
+| 显存 VRAM | 368.8 MB | **112.9 MB**（~3.3× 降低） | 481.7 MB (112.9+368.8) |
+| 实例掩码比例 (`mask_ratio`) | 0.0 | **1.0** | 0.588 |
+| 3D 误差 (all, mean / median) | 6.89 cm / 3.13 cm | **4.68 cm / 2.01 cm** | 5.01 cm / 2.93 cm |
+| 3D 误差 (`<1.1 m`, mean / median) | **3.89 cm** / 3.02 cm | 4.73 cm / **2.01 cm** | 5.13 cm / 2.89 cm |
+
+## 物理与感知简化边界（论文透明披露）
+
+- **物理操作简化层**：五指接触包络后使用掌笼 `<weld>`（单手）或右手 `<weld>` + 左手 `<connect>`（双手大件）消除指间高频数值震颤，`_set_obj_collision` 仅在抓取接近/撤离阶段隔离手指防扫落；`put_down`/`drop` 严格零 `d.qpos` 瞬移。
+- **感知边界**：视觉模式下通过 `VisionWorldProvider` 保证开局与技能层对物体位置、容器/房门 `is_open`、电器 `is_on`、闭门 `has_free_slot` 与非端持 `Tray` 乘客**零 GT 泄露**（三值信念 `True`/`False`/`"unknown"`）；同时透明披露：V5 `closed_containers` 用于过滤隔玻璃门透视检出，物理执行与 A* 导航底层仍复用仿真器的 `find_free_slot` 与 `open_states` 几何约束。
 
 ## 快速复现与验证
 
@@ -92,7 +97,7 @@ $PY eval/run_benchmark.py --ablation-vision --mock
 | `v5_1_vision_kitchen_pick_place` | `yoloe_seg` (V5.1 节点) | PASS | 11 | 4.43 cm | 83.0 ms / 4 张 | 143,320 | 含首帧预热；`som_id=2` 抓 `GlassCup` 放 `DiningTable` |
 | `v5_2_vision_fridge_search_verify` | `grounding_dino` (V5.0 节点) | PASS | 14 | 6.58 cm | 336.1 ms / 3 张 | 159,196 | 自主开冰箱确认 `Juice` 并关门闭环 |
 | `v5_3_vision_floor_drop_recover` | `grounding_dino` (V5.0 节点) | PASS | 11 | 6.21 cm | 258.4 ms / 5 张 | 140,955 | `look_down` 发现地面 `Kettle` 深蹲捡回台面 |
-| `v5_4_autonomous_tidy_patrol` | `yoloe_seg` (**V5.2 双系统**) | 4/5 谓词 | 24 | 34.95 cm* | **37.1 ms** / 8 张 | 354,843 | `sys1_overlay=456`, `sys1_3d=111`, `alerts=2`（100% 精准）, **`vlm_call_ratio=1.37%`**；已关冰箱门并一次深蹲捡回 `Kettle@KitchenCounter`，末尾抵达 `Juice@DiningTable` 触及步数上限（\*含幽灵 `SoapDispenser` 跨类误标样本） |
+| `v5_4_autonomous_tidy_patrol` | `hybrid` (**V5.3 双系统**) | 3/5 谓词 | 30 | **1.70 cm** (`tp<1m` med) | 52.2 ms / 15 张 | 466,093 | `sys1_overlay=776`, `sys1_3d=278`, `alerts=7`, **`vlm_call_ratio=1.87%`**（去重口径 `15/803`）；`geo med=3.35 cm`, `semantic_mislabel_rate=18.04%`, `bg_fp_rate=10.82%`（历史 V5.2 `yoloe_seg` 24 步 4/5 谓词结果已被 V5.3 覆盖重录） |
 
 ### V4.0–V4.2 在线真机关键验证（正式 `outputs/eval_v4/` 消融待启动）
 
@@ -139,4 +144,4 @@ $PY demos/interactive_home_agent.py \
 $PY demos/interactive_home_agent.py --camera pip
 ```
 
-> 注：`demos/interactive_home_agent.py` 暂未暴露 `--perception-mode` / `--vision-backend` / `--continuous-vision` CLI 参数，视觉闭环演示请使用 `scripts/generate_v5_vision_showcase.py`。
+> 注：`demos/interactive_home_agent.py` 已支持 `--perception-mode` / `--vision-backend` / `--continuous-vision` CLI 参数；批量多场景视觉演示录制请使用 `scripts/generate_v5_vision_showcase.py`。

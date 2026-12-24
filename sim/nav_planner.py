@@ -102,8 +102,17 @@ class GridPlanner:
             if (not nested) and (not is_door):
                 ax0, ax1, ay0, ay1 = rec["aabb"][:4]
                 if rec_name == "Fridge" and is_open:
-                    ay0 = 2.00
-                self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
+                    # 冰箱左半侧冷冻门常闭（把手在 x=2.255, y=1.848），仅右半侧冷藏室敞开
+                    self._mark_box(grid, 2.27, ax1, 2.00, ay1, self.r)
+                    mask_frz = (
+                        (self._gx >= ax0 - self.r)
+                        & (self._gx <= 2.27 + 0.10)
+                        & (self._gy >= ay0 - self.r)
+                        & (self._gy <= ay1 + self.r)
+                    )
+                    grid[mask_frz] = True
+                else:
+                    self._mark_box(grid, ax0, ax1, ay0, ay1, self.r)
 
             if is_door and (not is_open) and rec.get("door_closed_block_aabb"):
                 bx0, bx1, by0, by1 = rec["door_closed_block_aabb"][:4]

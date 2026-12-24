@@ -6,11 +6,11 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from vision.lexicon import OBJECT_RADIUS_HINT
+from vision.lexicon import OBJECT_RADIUS_HINT, OBJECT_UPRIGHT_HEIGHT_HINT
 
 
 def _erode_bool_1px(mask: np.ndarray) -> np.ndarray:
-    """轻量纯 NumPy 3x3 腐蚀 1 像素，剔除掩码边缘背景台面/地板深度渗漏。"""
+    """轻量纯 NumPy 4-邻域十字腐蚀 1 像素，剔除掩码边缘背景台面/地板深度渗漏。"""
     if mask.shape[0] < 5 or mask.shape[1] < 5:
         return mask
     eroded = (
@@ -105,6 +105,7 @@ def backproject_detection_3d(
                 v_c = float(np.median(vs))
                 used_mask = True
 
+    h_hint = float(OBJECT_UPRIGHT_HEIGHT_HINT.get(str(canon or ""), 0.12))
     if not used_mask or p_surf is None:
         # 回退至中心 50% 核心区域 IQR 前景滤波（GroundingDINO / Mock 无掩码后端）
         ix1 = max(0, int(round(x1 + 0.25 * bw)))
@@ -131,7 +132,11 @@ def backproject_detection_3d(
         q85 = float(np.percentile(valid, 85))
         spread = q85 - q15
         if spread > 0.14:
-            fg = valid[(valid >= q15) & (valid <= q55)]
+            if h_hint <= 0.05 and q15 < 0.48 and q85 < 1.80:
+                q45 = float(np.percentile(valid, 45))
+                fg = valid[(valid >= q45) & (valid <= q85)]
+            else:
+                fg = valid[(valid >= q15) & (valid <= q55)]
             d_front = float(np.median(fg)) if fg.size > 0 else float(np.median(valid))
         else:
             fg = valid[(valid >= q15) & (valid <= q85)]
@@ -149,19 +154,25 @@ def backproject_detection_3d(
     est_width_m = bw * d_front / max(fx, 1e-6)
     if est_span_m is None:
         est_span_m = est_width_m
-    # 沿视线方向叠加表面半厚补偿（用 2D 框物理宽度 0.45 与常识半径先验联合约束）
-    delta = min(0.45 * est_width_m, hint_r, 0.075)
-    ray = p_surf - cam_pos
-    rn = float(np.linalg.norm(ray))
-    p_est = p_surf + (ray / rn) * delta if rn > 1e-6 else p_surf.copy()
+    if h_hint <= 0.05:
+        # 薄平物体（托盘/三明治面包）相机斜俯视直击上表面中心，仅做极小竖直半厚回落，禁止沿斜向下视线深推穿台
+        p_est = p_surf.copy()
+        p_est[2] = float(p_surf[2]) - min(0.30 * h_hint, 0.010)
+    else:
+        # 沿视线方向叠加表面半厚补偿（用 2D 框物理宽度 0.45 与常识半径先验联合约束）
+        delta = min(0.45 * est_width_m, hint_r, 0.075)
+        ray = p_surf - cam_pos
+        rn = float(np.linalg.norm(ray))
+        p_est = p_surf + (ray / rn) * delta if rn > 1e-6 else p_surf.copy()
 
-    # 贴地/侧翻物体质心补偿：斜拍地面物体时常打到物体下沿或相邻地板表面，施加水平前移与合理离地高度下界
+    # 贴地/侧翻物体质心补偿：按常识物体高度先验动态设置离地下界，防止对薄平物(如面包/托盘)产生 +5cm 上偏
     if float(p_surf[2]) < 0.16:
         horiz = np.array([p_surf[0] - cam_pos[0], p_surf[1] - cam_pos[1], 0.0], dtype=float)
         hn = float(np.linalg.norm(horiz))
         if hn > 1e-6:
             p_est[:2] = p_surf[:2] + (horiz[:2] / hn) * min(hint_r * 0.72, 0.065)
-        p_est[2] = max(float(p_est[2]), 0.062)
+        min_z = min(0.062, max(0.018, 0.5 * h_hint))
+        p_est[2] = max(float(p_est[2]), min_z)
 
     nx = (u_c - cx) / max(cx, 1.0)
     cam_side = "left" if nx < -0.18 else ("right" if nx > 0.18 else "center")

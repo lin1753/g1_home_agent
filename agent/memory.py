@@ -14,6 +14,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+import numpy as np
 from sim.common import OUT
 from sim.g1_sim import G1HomeSim
 from sim.nav_planner import get_room_name
@@ -55,22 +56,27 @@ class WorkingBlackboard:
         }
         self.failure_lessons: List[str] = []
         self._lesson_keys: set = set()
+        self._alerts_meta: List[Dict[str, Any]] = []
         self.world_change_alerts: List[str] = []
         self._seen_alerts: set = set()
         self.initial_receptacles: Dict[str, str] = {}
         self.intentionally_dropped: set = set()
 
+    def _sync_alert_strings(self):
+        self.world_change_alerts = [str(a["msg"]) for a in self._alerts_meta]
+
     def init_from_sim(self, sim: G1HomeSim, instruction: str):
         self.instruction = str(instruction)
+        is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
         self.robot_state = {
             "current_room": sim.current_room(),
             "held_right": sim.held["right"],
             "held_left": sim.held["left"],
             "held_bimanual": sim.held_bimanual,
-            "tray_passengers": sim.objects_on_tray(),
+            "tray_passengers": (sim.objects_on_tray() if (is_oracle or sim.held_bimanual == "Tray") else []),
         }
         # 视觉模式下开局严禁读取任何可移动物体/容器开关真值，仅靠本体感觉与后续相机观测建图
-        if getattr(sim, "perception_mode", "oracle") != "oracle":
+        if not is_oracle:
             return
         for oname in sim.meta["objects"]:
             if not sim.is_object_visible(oname):
@@ -102,9 +108,47 @@ class WorkingBlackboard:
         self.subtasks = [dict(st) for st in subtasks]
 
     def _clear_floor_alert(self, obj_name: str):
-        prefix = f"意外坠地告警: {obj_name} "
-        self.world_change_alerts = [a for a in self.world_change_alerts if not a.startswith(prefix)]
-        self._seen_alerts = {a for a in self._seen_alerts if not a.startswith(prefix)}
+        self.clear_alerts_for(obj_name=obj_name)
+
+    def clear_alerts_for(
+        self,
+        obj_name: Optional[str] = None,
+        som_id: Optional[int] = None,
+        track_id: Optional[str] = None,
+        pos: Optional[Any] = None,
+        radius: float = 0.25,
+    ) -> int:
+        """按物体名、全局 som_id、track_id 或 3D 半径精确清除黑板告警（同步清理 _seen_alerts 防泄漏）。"""
+        p_arr = np.asarray(pos, dtype=float) if pos is not None else None
+        kept: List[Dict[str, Any]] = []
+        removed = 0
+        for a in self._alerts_meta:
+            match = False
+            if obj_name and a.get("kind") in ("floor", "sys1", "misplaced") and a.get("object") == obj_name:
+                match = True
+            if (not match) and som_id is not None and a.get("som_id") is not None:
+                try:
+                    if int(a["som_id"]) == int(som_id):
+                        match = True
+                except Exception:
+                    pass
+            if (not match) and track_id and a.get("track_id") and str(a["track_id"]) == str(track_id):
+                match = True
+            if (not match) and p_arr is not None and a.get("pos") is not None:
+                try:
+                    if float(np.linalg.norm(p_arr - np.asarray(a["pos"], dtype=float))) <= float(radius):
+                        match = True
+                except Exception:
+                    pass
+            if match:
+                self._seen_alerts.discard(a["key"])
+                removed += 1
+            else:
+                kept.append(a)
+        if removed:
+            self._alerts_meta = kept
+            self._sync_alert_strings()
+        return removed
 
     def detect_floor_anomalies(self, sim: G1HomeSim, require_same_room: bool = False) -> List[Dict[str, str]]:
         """检测非主动放下且原属台面/容器的可见物体是否意外掉落至地面 (Floor)。"""
@@ -141,24 +185,53 @@ class WorkingBlackboard:
             anomalies.append({"object": oname, "orig_receptacle": orig_rec, "room": rm})
         return anomalies
 
-    def _add_alert(self, msg: str):
-        if msg not in self._seen_alerts:
-            self._seen_alerts.add(msg)
-            self.world_change_alerts.append(msg)
-            if len(self.world_change_alerts) > 8:
-                self.world_change_alerts = self.world_change_alerts[-8:]
+    def _add_alert(
+        self,
+        msg: str,
+        key: Optional[Any] = None,
+        kind: str = "generic",
+        obj_name: Optional[str] = None,
+        track_id: Optional[str] = None,
+        som_id: Optional[int] = None,
+        pos: Optional[Any] = None,
+    ):
+        akey = key if key is not None else msg
+        if akey in self._seen_alerts:
+            return
+        self._seen_alerts.add(akey)
+        self._alerts_meta.append({
+            "key": akey,
+            "msg": msg,
+            "kind": kind,
+            "object": obj_name,
+            "track_id": track_id,
+            "som_id": (int(som_id) if som_id is not None else None),
+            "pos": ([round(float(v), 3) for v in pos] if pos is not None else None),
+        })
+        while len(self._alerts_meta) > 8:
+            evicted = self._alerts_meta.pop(0)
+            self._seen_alerts.discard(evicted["key"])
+        self._sync_alert_strings()
 
     def add_system1_alert(self, alert: Dict[str, Any]):
-        """写入来自 System 1 持续视觉监控的异步几何异常告警。"""
+        """写入来自 System 1 持续视觉监控的结构化异步几何异常告警（支持按 som_id / track_id / pos 自动消警）。"""
         prio = str(alert.get("priority") or "P1_FLOOR_DROP")
         lbl = str(alert.get("yolo_label") or "?")
         sid = alert.get("som_id")
+        tid = alert.get("track_id")
+        aid = alert.get("alert_id")
         rec = str(alert.get("est_receptacle") or "Floor")
         rm = str(alert.get("room") or "Unknown")
         pos = alert.get("est_pos")
         self._add_alert(
             f"[System1 {prio}] 异步视觉捕获 [som_id={sid}] 暂标={lbl} 位于 {rec}({rm}) pos={pos}，"
-            f"请看图核实真实物品并直接传 som_id={sid} 拾取归位(若为误检可忽略)"
+            f"请看图核实真实物品并直接传 som_id={sid} 拾取归位(若为误检可忽略)",
+            key=("sys1", aid or tid or sid or lbl),
+            kind="sys1",
+            obj_name=lbl,
+            track_id=tid,
+            som_id=sid,
+            pos=pos,
         )
 
     def _sync_belief_item(
@@ -171,11 +244,17 @@ class WorkingBlackboard:
     ):
         bucket = self.spatial_belief[category]
         prev = bucket.get(name)
+        cleaned: Dict[str, Any] = {}
+        for k, v in new_info.items():
+            # 三值信念保护：绝不用 "unknown" 覆盖已观测到的真实布尔状态，也不触发伪变化告警
+            if k in ("is_open", "is_on") and v == "unknown":
+                continue
+            cleaned[k] = v
         if detect_unexpected and prev is not None and name != expected_target:
             for k in ("location", "is_open", "is_on"):
-                if k in new_info and k in prev and new_info[k] != prev[k]:
-                    self._add_alert(f"{name}.{k} 由 {prev[k]} 变为 {new_info[k]}")
-        bucket[name] = {**(prev or {}), **new_info}
+                if k in cleaned and k in prev and cleaned[k] != prev[k] and prev[k] != "unknown":
+                    self._add_alert(f"{name}.{k} 由 {prev[k]} 变为 {cleaned[k]}")
+        bucket[name] = {**(prev or {}), **cleaned}
 
     def update_from_tool_step(
         self,
@@ -185,15 +264,15 @@ class WorkingBlackboard:
         tool_result: Dict[str, Any],
         sim: G1HomeSim,
     ):
+        is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
         self.robot_state = {
             "current_room": sim.current_room(),
             "held_right": sim.held["right"],
             "held_left": sim.held["left"],
             "held_bimanual": sim.held_bimanual,
-            "tray_passengers": sim.objects_on_tray(),
+            "tray_passengers": (sim.objects_on_tray() if (is_oracle or sim.held_bimanual == "Tray") else []),
         }
         tgt = _extract_target(tool_args)
-        detect_unexp = tool_name in ("list_objects", "get_object_info", "inspect_view")
 
         if isinstance(tool_result, dict) and tool_result.get("success"):
             if tool_name == "list_objects":
@@ -202,6 +281,8 @@ class WorkingBlackboard:
                     if not nm:
                         continue
                     if it.get("kind") == "object":
+                        if it.get("stale"):
+                            continue
                         self._sync_belief_item(
                             "objects", nm,
                             {"location": it.get("location"), "room": it.get("room")},
@@ -252,11 +333,23 @@ class WorkingBlackboard:
                         orig_r = ev.get("prev_receptacle") or self.initial_receptacles.get(str(onm), "台面")
                         self._add_alert(
                             f"意外坠地告警: {onm} 在地面 Floor ({ev.get('room')}) 被视觉发现，原位 {orig_r}，"
-                            f"请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起"
+                            f"请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起",
+                            key=("floor", str(onm)),
+                            kind="floor",
+                            obj_name=str(onm),
+                            pos=ev.get("est_pos"),
                         )
                 for an in tool_result.get("detected_anomalies") or []:
                     if an.get("priority") == "P2_MISPLACED" and an.get("reason"):
-                        self._add_alert(f"错放归位提示: {an['reason']}")
+                        self._add_alert(
+                            f"错放归位提示: {an['reason']}",
+                            key=("misplaced", str(an.get("object"))),
+                            kind="misplaced",
+                            obj_name=str(an.get("object")),
+                            track_id=an.get("track_id"),
+                            som_id=an.get("som_id"),
+                            pos=an.get("est_pos"),
+                        )
             elif tool_name == "inspect_view":
                 if getattr(sim, "perception_mode", "oracle") != "oracle":
                     for det in tool_result.get("detections") or []:
@@ -271,10 +364,16 @@ class WorkingBlackboard:
                             {"location": loc_d, "room": sim.current_room()},
                             detect_unexpected=True,
                         )
-                    for ev in tool_result.get("events") or []:
+                    for ev in tool_result.get("vision_events") or tool_result.get("events") or []:
                         if ev.get("type") == "FLOOR_ANOMALY_VISUAL":
                             onm = ev.get("object")
-                            self._add_alert(f"意外坠地告警: {onm} 在地面 Floor 被视觉发现，请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起")
+                            self._add_alert(
+                                f"意外坠地告警: {onm} 在地面 Floor 被视觉发现，请 navigate_to('{onm}') -> pickup('{onm}') 蹲下捡起",
+                                key=("floor", str(onm)),
+                                kind="floor",
+                                obj_name=str(onm),
+                                pos=ev.get("est_pos"),
+                            )
                 else:
                     for it in tool_result.get("in_view_objects") or []:
                         self._sync_belief_item(
@@ -325,24 +424,54 @@ class WorkingBlackboard:
                 for rev in tool_result.get("revealed_objects") or []:
                     self.initial_receptacles.setdefault(rev, str(cn or ""))
                     self._sync_belief_item("objects", rev, {"location": cn}, detect_unexpected=False)
+            elif tool_name == "navigate_to":
+                bound_sid = tool_args.get("som_id")
+                t_nm = tool_result.get("target")
+                if bound_sid is not None or t_nm:
+                    vmap = getattr(sim, "vision_map", None)
+                    ent_b = vmap.get_entry(str(t_nm), allow_stale=True) if (vmap is not None and t_nm) else None
+                    if bound_sid is not None:
+                        self.clear_alerts_for(
+                            obj_name=(str(t_nm) if t_nm else None),
+                            som_id=int(bound_sid),
+                            track_id=(ent_b.get("track_id") if ent_b else None),
+                            pos=(ent_b.get("est_pos") if ent_b else None),
+                            radius=0.25,
+                        )
             elif tool_name == "pickup":
                 onm = tool_result.get("object")
+                bound_sid = tool_args.get("som_id")
                 if onm:
                     self.intentionally_dropped.discard(onm)
-                    self._clear_floor_alert(onm)
+                    vmap = getattr(sim, "vision_map", None)
+                    ent_b = vmap.get_entry(str(onm), allow_stale=True) if vmap is not None else None
+                    self.clear_alerts_for(
+                        obj_name=str(onm),
+                        som_id=(int(bound_sid) if bound_sid is not None else None),
+                        track_id=(ent_b.get("track_id") if ent_b else None),
+                        pos=(ent_b.get("est_pos") if ent_b else None),
+                        radius=0.25,
+                    )
                     self._sync_belief_item("objects", onm, {"location": "HeldByRobot", "room": sim.current_room()}, detect_unexpected=False)
             elif tool_name == "put_down":
                 onm = tool_result.get("object")
                 rec = tool_result.get("receptacle")
                 if onm:
                     self.intentionally_dropped.discard(onm)
-                    self._clear_floor_alert(onm)
+                    vmap = getattr(sim, "vision_map", None)
+                    ent_b = vmap.get_entry(str(onm), allow_stale=True) if vmap is not None else None
+                    self.clear_alerts_for(
+                        obj_name=str(onm),
+                        track_id=(ent_b.get("track_id") if ent_b else None),
+                        pos=(ent_b.get("est_pos") if ent_b else None),
+                        radius=0.25,
+                    )
                     self._sync_belief_item("objects", onm, {"location": rec, "room": sim.current_room()}, detect_unexpected=False)
             elif tool_name == "drop":
                 onm = tool_result.get("object")
                 if onm:
                     self.intentionally_dropped.add(onm)
-                    self._clear_floor_alert(onm)
+                    self.clear_alerts_for(obj_name=str(onm))
                     self._sync_belief_item("objects", onm, {"location": tool_result.get("location", "Floor")}, detect_unexpected=False)
             elif tool_name == "toggle_appliance":
                 anm = tool_result.get("appliance")
@@ -350,6 +479,9 @@ class WorkingBlackboard:
                     self._sync_belief_item("appliances", anm, {"is_on": tool_result.get("is_on")}, detect_unexpected=False)
         elif isinstance(tool_result, dict) and not tool_result.get("success"):
             err = str(tool_result.get("error") or "UNKNOWN_ERR")
+            if err == "DOOR_CLOSED_ON_PATH":
+                for bd in tool_result.get("blocking_doors") or []:
+                    self._sync_belief_item("room_doors", str(bd), {"is_open": False}, detect_unexpected=False)
             det = str(tool_result.get("error_detail") or "")[:90]
             lkey = (tool_name, err, tgt)
             if lkey not in self._lesson_keys:
@@ -364,23 +496,29 @@ class WorkingBlackboard:
             fallen = self.detect_floor_anomalies(sim, require_same_room=same_rm)
             fallen_names = {f["object"] for f in fallen}
             is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
-            for oname in list(self.initial_receptacles.keys()):
+            check_names = set(self.initial_receptacles.keys()) | {
+                str(a["object"]) for a in self._alerts_meta if a.get("kind") == "floor" and a.get("object")
+            }
+            for oname in check_names:
                 if oname in fallen_names:
                     continue
                 if is_oracle:
                     if sim.infer_object_receptacle(oname) != "Floor":
-                        self._clear_floor_alert(oname)
+                        self.clear_alerts_for(obj_name=oname)
                 else:
                     vmap = getattr(sim, "vision_map", None)
                     ent = vmap.get_entry(oname, allow_stale=True) if vmap is not None else None
                     if ent is not None and ent.get("est_receptacle") != "Floor":
-                        self._clear_floor_alert(oname)
+                        self.clear_alerts_for(obj_name=oname)
             for fa in fallen:
                 oname, orig_rec, rm = fa["object"], fa["orig_receptacle"], fa["room"]
                 self._sync_belief_item("objects", oname, {"location": "Floor", "room": rm}, detect_unexpected=False)
                 self._add_alert(
                     f"意外坠地告警: {oname} 掉落在地面 Floor ({rm})，原位 {orig_rec}，"
-                    f"请 navigate_to('{oname}') -> pickup('{oname}') 蹲下捡起并放回 '{orig_rec}'"
+                    f"请 navigate_to('{oname}') -> pickup('{oname}') 蹲下捡起并放回 '{orig_rec}'",
+                    key=("floor", str(oname)),
+                    kind="floor",
+                    obj_name=str(oname),
                 )
 
     def hud_plan_summary(self) -> str:
@@ -545,7 +683,8 @@ class RollingContextCompactor:
                         else:
                             txt = raw_c if isinstance(raw_c, str) else json.dumps(raw_c, ensure_ascii=False)
                         try:
-                            obj = json.loads(txt)
+                            txt_json = txt.split("\n\n[WORKING MEMORY]")[0].strip()
+                            obj = json.loads(txt_json)
                             if obj.get("success"):
                                 extra = ""
                                 if obj.get("location"):
@@ -781,8 +920,18 @@ class GoalAuditor:
         if sim.held_objects() and not self._wants_keep_holding(instruction):
             issues.append(f"手中仍拿着未放置的物体 {sim.held_objects()}，请放回指定位置后再结束")
 
+        is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
         if blackboard is not None:
             floor_anoms = blackboard.detect_floor_anomalies(sim, require_same_room=False)
+        elif not is_oracle:
+            vmap = getattr(sim, "vision_map", None)
+            floor_anoms = []
+            if vmap is not None:
+                for o, ent in vmap.objects.items():
+                    if ent.get("stale") or sim.is_holding(o):
+                        continue
+                    if ent.get("est_receptacle") == "Floor":
+                        floor_anoms.append({"object": o, "orig_receptacle": str(ent.get("expected_home") or "KitchenCounter")})
         else:
             floor_anoms = [
                 {"object": o, "orig_receptacle": str(meta_o.get("initial_receptacle") or "KitchenCounter")}
@@ -800,13 +949,12 @@ class GoalAuditor:
                     f"请 navigate_to('{onm}') 并调用 pickup('{onm}') 蹲下拾起后放回 '{orig_rec}'"
                 )
 
-        is_oracle = (getattr(sim, "perception_mode", "oracle") == "oracle")
         if not is_oracle:
             pipe = getattr(sim, "vision_pipeline", None)
             pend = getattr(pipe, "pending_vlm_alerts", None) if pipe is not None else None
             if pend:
                 issues.append(
-                    f"System 1 实时告警尚未核实: 仍有 {len(pend)} 条待处理视觉异常，请先查看图像并处理或忽略"
+                    f"System 1 实时告警尚未核实: 仍有 {len(pend)} 条待处理视觉异常，请先查看附带 SoM 图像并处理或忽略"
                 )
         for cname in ("Fridge", "Oven", "Microwave"):
             if cname not in sim.meta["receptacles"]:

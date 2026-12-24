@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""agent/tools_schema.py — V4 宇树 G1 居家技能 Function Calling 工具描述（12 工具 / 6 区 / 人体工学 / 交接 / 托盘 / /goal）。"""
+"""agent/tools_schema.py — V5.3 宇树 G1 居家技能 Function Calling 工具描述（13 工具 / 6 区 / RGB-D 主动扫视 / 人体工学 / 交接 / 托盘 / /goal）。"""
 from __future__ import annotations
 
 from typing import Any, Dict, List

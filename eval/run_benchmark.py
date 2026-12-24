@@ -75,6 +75,8 @@ def _select_suite_tasks(suite: str) -> List[Dict[str, Any]]:
     if suite == "v4_new":
         return [tmap[tid] for tid in V4_NEW_TASK_IDS]
     if suite == "v4":
+        return list(BENCHMARK_TASKS[:29])
+    if suite == "v5":
         return list(BENCHMARK_TASKS)
     raise ValueError(f"未知 suite '{suite}'")
 
@@ -215,9 +217,14 @@ def verify_tasks_feasibility(suite: str = "v3") -> None:
     print(f"ALL {len(suite_tasks)} BENCHMARK TASKS ENGINE-VERIFIED!")
 
 
-def _build_mock_client_for(task: Dict[str, Any], combo: str) -> MockLLMClient:
-    """为 --mock 烟雾验证构造覆盖成功、错误恢复、拒绝和重试截断的脚本化回复队列。"""
+def _build_mock_client_for(
+    task: Dict[str, Any],
+    combo: str,
+    perception_mode: str = "oracle",
+) -> MockLLMClient:
+    """为 --mock 烟雾验证构造覆盖成功、错误恢复、拒绝、重试截断与视觉 scan_view 的脚本化回复队列。"""
     tid = task["id"]
+    is_vis = (perception_mode != "oracle")
     if tid == "C5_absent_watermelon":
         return MockLLMClient([
             {"tool_calls": [{"name": "get_object_info", "input": {"object_name": "Watermelon"}}]},
@@ -258,6 +265,40 @@ def _build_mock_client_for(task: Dict[str, Any], combo: str) -> MockLLMClient:
             ("navigate_to", "CoffeeMachine"),
             ("toggle_appliance", "CoffeeMachine"),
         ]
+    elif is_vis:
+        obj_home_hub = {
+            "FruitBowl": "DiningTable",
+            "Pot": "Stove",
+            "Pitcher": "CoffeeTable",
+            "Plant": "TVStand",
+            "Basket": "SideCabinet",
+            "Kettle": "KitchenCounter",
+            "SandwichBread": "KitchenCounter",
+            "GlassCup": "KitchenCounter",
+            "Jar": "KitchenCounter",
+            "Tray": "DiningTable",
+            "Juice": ("DiningTable" if tid == "C12_autonomous_tidy_patrol" else "Fridge"),
+        }
+        calls = []
+        raw_actions = list(task["oracle_actions"] or [])
+        if tid == "C12_floor_kettle_recover":
+            calls.append(("scan_view", {"mode": "look_down"}))
+        elif tid == "C12_autonomous_tidy_patrol":
+            calls.append(("scan_view", {"mode": "full"}))
+        else:
+            calls.append(("scan_view", {"mode": "pan"}))
+        scanned_hubs = set()
+        for fn, val in raw_actions:
+            if fn == "navigate_to" and isinstance(val, str) and val in obj_home_hub:
+                hub = obj_home_hub[val]
+                if val == "Kettle" and tid in ("C12_floor_kettle_recover", "C12_autonomous_tidy_patrol"):
+                    pass
+                elif hub not in scanned_hubs and hub not in ("Fridge", "Microwave"):
+                    scanned_hubs.add(hub)
+                    if hub != "KitchenCounter":
+                        calls.append(("navigate_to", hub))
+                        calls.append(("scan_view", {"mode": "pan"}))
+            calls.append((fn, val))
     else:
         calls = list(task["oracle_actions"] or [])
 
@@ -284,11 +325,17 @@ def _run_single_episode(
     mock_mode: bool,
     torch_threads: int,
     perception_mode_override: str = "",
-    vision_backend: str = "grounding_dino",
+    vision_backend: str = "yoloe_seg",
+    continuous_vision_override: Optional[bool] = None,
 ) -> Dict[str, Any]:
     cfg = ALL_COMBOS[combo]
     eff_pmode = perception_mode_override or str(cfg.get("perception_mode") or "oracle")
     eff_vback = "mock" if mock_mode else vision_backend
+    eff_cont = (
+        bool(cfg.get("continuous_vision", False))
+        if continuous_vision_override is None
+        else bool(continuous_vision_override)
+    )
     sim = _get_worker_sim(torch_threads)
     sim.reset(
         obstacle_pos=task.get("obstacle_pos"),
@@ -300,7 +347,7 @@ def _run_single_episode(
         apply_world_perturbations(sim, task["setup_perturbations"])
 
     if mock_mode:
-        client = _build_mock_client_for(task, combo)
+        client = _build_mock_client_for(task, combo, perception_mode=eff_pmode)
         client.supports_vision = (eff_pmode == "vision")
     else:
         client = create_llm_client(provider=provider, model=model) if eff_pmode == "oracle" else None
@@ -339,6 +386,7 @@ def _run_single_episode(
         routine_name=f"{combo}:{task['id']}",
         perception_mode=eff_pmode,
         vision_backend=eff_vback,
+        continuous_vision=eff_cont,
     )
     wall_s = round(time.time() - t0, 2)
     run_log["wall_s"] = wall_s
@@ -351,6 +399,7 @@ def _run_single_episode(
         "category_label": task["category_label"],
         "repeat": int(repeat),
         "expect_refusal": bool(task["expect_refusal"]),
+        "is_mock": bool(mock_mode),
         "wall_s": wall_s,
         "run_log": run_log,
         "outcome": outcome,
@@ -373,21 +422,24 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="V3/V4 居家 Embodied Agent 消融评测与任务可行性预检脚本")
     ap.add_argument("--verify-tasks", action="store_true", help="离线用脚本动作验证所选评测集全部任务可行性")
     ap.add_argument("--mock", action="store_true", help="使用脚本化 MockLLMClient 跑通端到端评测链路")
-    ap.add_argument("--suite", choices=["v3", "v4_new", "v4"], default="v3", help="任务子集: v3 (C1-C8 20项) / v4_new (C9-C11 9项) / v4 (C1-C11 29项)")
+    ap.add_argument("--suite", choices=["v3", "v4_new", "v4", "v5"], default="v3", help="任务子集: v3 (C1-C8 20项) / v4_new (C9-C11 9项) / v4 (C1-C11 29项) / v5 (全 31 项)")
     ap.add_argument("--ablation-hand", action="store_true", help="运行 V4 消融实验 1: 固定右手基线 vs 人体工学左右手与门向")
     ap.add_argument("--ablation-memory", action="store_true", help="运行 V4 消融实验 2: M0_REACT_NONE vs M1_TRUNCATE vs M2_V4_GOAL_LAYERED")
-    ap.add_argument("--ablation-vision", action="store_true", help="运行 V5 视觉消融: V0_ORACLE vs V1_VISION_NO_VLM vs V2_VISION_FULL")
+    ap.add_argument("--ablation-vision", action="store_true", help="运行 V5 视觉消融: V0_ORACLE vs V1_VISION_NO_VLM vs V2_VISION_NODE vs V3_FAST_SLOW_DUAL")
     ap.add_argument("--perception-mode", choices=["", "oracle", "vision", "vision_no_vlm"], default="", help="可选覆盖感知模式")
-    ap.add_argument("--vision-backend", choices=["grounding_dino", "mock"], default="grounding_dino")
+    ap.add_argument("--vision-backend", choices=["yoloe_seg", "grounding_dino", "hybrid", "mock"], default="yoloe_seg")
+    ap.add_argument("--continuous-vision", action="store_true", help="强制开启 System 1 持续视觉监控")
+    ap.add_argument("--no-continuous-vision", action="store_true", help="强制关闭 System 1 持续视觉监控")
     ap.add_argument("--combos", default="", help="逗号分隔的消融组合列表 (留空按所选 suite/ablation 自动选择)")
     ap.add_argument("--tasks", default="", help="逗号分隔的任务 ID 子集 (留空表示所选 suite 全部任务)")
     ap.add_argument("--repeats", type=int, default=2, help="每组每任务重复次数")
     ap.add_argument("--workers", type=int, default=2, help="并行 worker 线程数")
     ap.add_argument("--provider", choices=["anthropic", "openai"], default="anthropic")
     ap.add_argument("--model", default=None)
-    ap.add_argument("--out-dir", default="", help="评测输出目录 (留空按模式自动选择)")
+    ap.add_argument("--out-dir", default="", help="评测输出目录 (留空按模式自动选择；--mock 自动隔离至 *_mock 目录)")
     ap.add_argument("--retry-llm-failures", action="store_true", help="重新运行已有结果中的 LLM_FAILURE 样本")
     args = ap.parse_args()
+    cont_override = True if args.continuous_vision else (False if args.no_continuous_vision else None)
 
     if args.verify_tasks:
         verify_tasks_feasibility(suite=args.suite)
@@ -396,26 +448,27 @@ def main() -> None:
     if sum(bool(x) for x in (args.ablation_hand, args.ablation_memory, args.ablation_vision)) > 1:
         raise ValueError("--ablation-hand / --ablation-memory / --ablation-vision 不能同时启用，请分别运行。")
 
+    suf = "_mock" if args.mock else ""
     if args.ablation_vision:
         default_combos = list(V5_VISION_ABLATION_COMBOS.keys())
         default_task_ids = list(V5_VISION_ABLATION_TASKS)
-        default_out = os.path.join(OUT, "eval_v5", "ablation_vision")
+        default_out = os.path.join(OUT, f"eval_v5{suf}", "ablation_vision")
     elif args.ablation_hand:
         default_combos = list(V4_HAND_ABLATION_COMBOS.keys())
         default_task_ids = list(V4_HAND_ABLATION_TASKS)
-        default_out = os.path.join(OUT, "eval_v4", "ablation_hand")
+        default_out = os.path.join(OUT, f"eval_v4{suf}", "ablation_hand")
     elif args.ablation_memory:
         default_combos = list(V4_MEMORY_ABLATION_COMBOS.keys())
         default_task_ids = list(V4_MEMORY_ABLATION_TASKS)
-        default_out = os.path.join(OUT, "eval_v4", "ablation_memory")
-    elif args.suite in ("v4_new", "v4"):
+        default_out = os.path.join(OUT, f"eval_v4{suf}", "ablation_memory")
+    elif args.suite in ("v4_new", "v4", "v5"):
         default_combos = list(V4_MAIN_COMBOS.keys())
         default_task_ids = [t["id"] for t in _select_suite_tasks(args.suite)]
-        default_out = os.path.join(OUT, "eval_v4", "main")
+        default_out = os.path.join(OUT, f"eval_v4{suf}", "main")
     else:
         default_combos = list(ABLATION_COMBOS.keys())
         default_task_ids = list(V3_TASK_IDS)
-        default_out = os.path.join(OUT, "eval_stage4")
+        default_out = os.path.join(OUT, f"eval_stage4{suf}")
 
     combos = [c.strip() for c in args.combos.split(",") if c.strip()] if args.combos.strip() else default_combos
     for c in combos:
@@ -449,10 +502,15 @@ def main() -> None:
                 rpath = os.path.join(runs_dir, f"run_{combo}_{task['id']}_r{rep}.json")
                 existing = _load_existing_run(rpath)
                 if existing is not None:
-                    is_llm_fail = (existing.get("outcome") or {}).get("failure_class") == "LLM_FAILURE"
-                    if (not is_llm_fail) or (not args.retry_llm_failures):
-                        skipped += 1
-                        continue
+                    if (not args.mock) and existing.get("is_mock") is True:
+                        print(f"[WARN] 拒绝复用 mock 污染记录 -> {rpath}，将重新实测覆盖", flush=True)
+                    elif args.mock and existing.get("is_mock") is not True:
+                        print(f"[WARN] 拒绝复用非 mock 实测记录 -> {rpath} (--mock 模式)，将重新运行", flush=True)
+                    else:
+                        is_llm_fail = (existing.get("outcome") or {}).get("failure_class") == "LLM_FAILURE"
+                        if (not is_llm_fail) or (not args.retry_llm_failures):
+                            skipped += 1
+                            continue
                 schedule.append((combo, task, rep, rpath))
 
     total_expected = len(combos) * len(tasks) * repeats
@@ -479,6 +537,7 @@ def main() -> None:
                     torch_threads,
                     args.perception_mode,
                     args.vision_backend,
+                    cont_override,
                 ): (combo, task["id"], rep)
                 for combo, task, rep, rpath in schedule
             }
@@ -517,6 +576,8 @@ def main() -> None:
         "combos": combos,
         "tasks": [t["id"] for t in tasks],
         "repeats": repeats,
+        "is_mock": bool(args.mock),
+        "vision_backend": ("mock" if args.mock else args.vision_backend),
         "total_records": len(all_records),
         "records": all_records,
     }
@@ -524,20 +585,24 @@ def main() -> None:
     _atomic_write_json(full_path, summary_payload)
 
     llm_fails = sum(1 for r in all_records if r["outcome"]["failure_class"] == "LLM_FAILURE")
-    print(f"\n=== Benchmark Aggregate Saved -> {full_path} (records={len(all_records)}, LLM_FAILURE={llm_fails}) ===", flush=True)
+    print(f"\n=== Benchmark Aggregate Saved -> {full_path} (records={len(all_records)}, is_mock={args.mock}, LLM_FAILURE={llm_fails}) ===", flush=True)
     for combo in combos:
         sub = [r for r in all_records if r["combo"] == combo]
         ok_n = sum(1 for r in sub if r["outcome"]["passed"])
         pct = (100.0 * ok_n / len(sub)) if sub else 0.0
         print(f"  {combo}: {ok_n}/{len(sub)} ({pct:.1f}%)", flush=True)
-        v_errs = [
-            float(r["outcome"]["vision_metrics"]["near_1m_mean_3d_err_cm"])
-            for r in sub
-            if (r["outcome"].get("vision_metrics") or {}).get("near_1m_mean_3d_err_cm") is not None
-        ]
-        if v_errs:
+        vms = [r["outcome"].get("vision_metrics") for r in sub if r["outcome"].get("vision_metrics")]
+        if vms:
+            tp_meds = [float(v["tp_near_1m_median_3d_err_cm"]) for v in vms if v.get("tp_near_1m_median_3d_err_cm") is not None]
+            ratios = [float(v.get("vlm_call_ratio", 0.0)) for v in vms]
+            alerts = sum(int(v.get("sys1_alerts_triggered", 0)) for v in vms)
             img_toks = sum(int(r["outcome"].get("image_tokens") or 0) for r in sub)
-            print(f"     vision near<1m 3D err avg={sum(v_errs)/len(v_errs):.2f}cm | total image_tokens={img_toks}", flush=True)
+            tp_str = f"{sum(tp_meds)/len(tp_meds):.2f}cm" if tp_meds else "N/A"
+            r_str = f"{100.0*sum(ratios)/len(ratios):.2f}%" if ratios else "0.00%"
+            print(
+                f"     TP<1m med={tp_str} | vlm_call_ratio={r_str} | sys1_alerts={alerts} | total image_tokens={img_toks}",
+                flush=True,
+            )
 
     if llm_fails > 0:
         print(

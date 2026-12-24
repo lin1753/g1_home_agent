@@ -423,9 +423,11 @@ class G1HomeSim:
         if pipe is not None and getattr(pipe, "continuous_monitor", False):
             backend = getattr(getattr(pipe, "detector", None), "backend", "")
             if self.perception_mode == "vision":
+                if backend == "hybrid":
+                    return "HYBRID-LIVE+VLM"
                 return "YOLOE-LIVE+VLM" if backend == "yoloe_seg" else "SYS1-LIVE+VLM"
             if self.perception_mode == "vision_no_vlm":
-                return "SYS1-LIVE"
+                return "HYBRID-LIVE" if backend == "hybrid" else "SYS1-LIVE"
         if self.perception_mode == "vision":
             return "RGB-D+VLM"
         if self.perception_mode == "vision_no_vlm":
@@ -548,8 +550,11 @@ class G1HomeSim:
         if perception_mode is not None:
             self.perception_mode = str(perception_mode or "oracle")
         self._last_vision_overlay = []
+        self._last_sys1_warn_t = -1e9
         if self.vision_map is not None and hasattr(self.vision_map, "reset"):
             self.vision_map.reset()
+        if self.vision_pipeline is not None and hasattr(self.vision_pipeline, "reset_monitor"):
+            self.vision_pipeline.reset_monitor()
         if self.recorder is not None and hasattr(self.recorder, "set_vision_overlay"):
             self.recorder.set_vision_overlay([], src_size=self._last_vision_src_size, vision_badge=self._vision_badge())
         self.discovered_containers = set()
@@ -928,6 +933,41 @@ class G1HomeSim:
                 clear_free = [s for s in free if _clear_of_open_doors(s)]
                 if clear_free:
                     free = clear_free
+            if rec_name in self.meta["receptacles"]:
+                rec_surface_z = float(self.meta["receptacles"][rec_name]["surface_z"])
+                tall_nested = [
+                    rc["aabb"][:4]
+                    for rn, rc in self.meta["receptacles"].items()
+                    if rn != rec_name
+                    and rc.get("nested_in_parent")
+                    and float(rc["aabb"][5]) > rec_surface_z + 0.15
+                ]
+                if tall_nested:
+                    rec_yaw_t = float(self.meta["receptacles"][rec_name]["dock_pose"][2])
+                    u_right_t = np.array([math.sin(rec_yaw_t), -math.cos(rec_yaw_t)], dtype=float)
+                    if hand == "right":
+                        hand_offs = [0.22]
+                    elif hand == "left":
+                        hand_offs = [-0.22]
+                    elif hand == "both":
+                        hand_offs = [-0.22, 0.22]
+                    else:
+                        hand_offs = []
+
+                    if hand_offs:
+                        def _clear_of_tall_nested(s: List[float]) -> bool:
+                            sx, sy = float(s[0]), float(s[1])
+                            for off in hand_offs:
+                                hx = sx + off * float(u_right_t[0])
+                                hy = sy + off * float(u_right_t[1])
+                                for x0, x1, y0, y1 in tall_nested:
+                                    if (float(x0) - 0.08) <= hx <= (float(x1) + 0.08) and (float(y0) - 0.12) <= hy <= (float(y1) + 0.08):
+                                        return False
+                            return True
+
+                        clear_tall = [s for s in free if _clear_of_tall_nested(s)]
+                        if clear_tall:
+                            free = clear_tall
         if hand == "both" and rec_name != "Tray":
             def _min_clr(s):
                 return min((float(np.linalg.norm(np.array(s[:2], dtype=float) - oxy)) for oxy in others), default=9.9)
@@ -1247,8 +1287,14 @@ class G1HomeSim:
         ):
             try:
                 self.vision_pipeline.on_sim_tick_headless(float(self.sim_t))
-            except Exception:
-                pass
+            except Exception as e:
+                if self.vision_map is not None:
+                    self.vision_map._eval_sys1_errors = int(getattr(self.vision_map, "_eval_sys1_errors", 0)) + 1
+                last_warn = float(getattr(self, "_last_sys1_warn_t", -1e9))
+                if (float(self.sim_t) - last_warn) >= 5.0:
+                    self._last_sys1_warn_t = float(self.sim_t)
+                    import sys as _sys
+                    print(f"[WARN][System1 headless @ t={self.sim_t:.1f}s] {type(e).__name__}: {e}", file=_sys.stderr, flush=True)
         if self.recorder is not None:
             self.recorder.maybe_capture(self.d, self.sim_t)
 
@@ -1367,8 +1413,10 @@ class G1HomeSim:
         try:
             return self._walk_to_pose_impl(target_xy, target_yaw, waypoints, timeout_s=timeout_s)
         finally:
+            carry_tray_phys = set(self.objects_on_tray()) if self.held_bimanual == "Tray" else set()
             for oname in walk_shield_objs:
-                self._set_obj_collision(oname, enabled=True, ignore_hand=False)
+                if oname not in carry_tray_phys:
+                    self._set_obj_collision(oname, enabled=True, ignore_hand=False)
             for oname in single_held:
                 if self.is_holding(oname):
                     self._set_obj_collision(oname, enabled=True, held_env=True, ignore_other_objs=False)
@@ -1478,9 +1526,15 @@ class G1HomeSim:
                     vx, vy, vyaw = 0.0, 0.0, float(np.clip(1.20 * _wrap_pi(target_yaw - pyaw), -0.60, 0.60))
                 elif (
                     (self.held_bimanual is not None and dist <= 0.45)
-                    or (self.held_bimanual is None and self.held_object is not None and dist <= 0.85)
+                    or (self.held_bimanual is None and self.held_object is not None and dist <= 0.45)
                 ):
                     turning_stop_active = False
+                    if ex * int_ex < 0.0:
+                        int_ex = 0.0
+                    if ey * int_ey < 0.0:
+                        int_ey = 0.0
+                    if eyaw * int_eyaw < 0.0:
+                        int_eyaw = 0.0
                     int_ex = float(np.clip(int_ex + ex * tick_dt, -0.35, 0.35))
                     int_ey_lim = 0.25 if self.held_bimanual is not None else 0.32
                     int_ey = float(np.clip(int_ey + ey * tick_dt, -int_ey_lim, int_ey_lim))
@@ -2280,6 +2334,8 @@ class G1HomeSim:
             dist_real = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - live_pos))
             if dist_real > 0.155:
                 self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                if self.perception_mode != "oracle":
+                    return False, "OUT_OF_REACH", f"物理手臂到达估计目标位但未接触到 {obj_name}，可能存在 3D 定位偏差或误检，请重新扫视确认"
                 return False, "OUT_OF_REACH", f"物理手臂受阻未到达 {obj_name} (dist={dist_real:.3f}m > 0.155m)"
 
             # 3. 接触感知五指柔顺包络并激活 <weld> (零瞬移、不穿模)
@@ -2466,6 +2522,8 @@ class G1HomeSim:
             dist_real = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - live_tgt))
             if dist_real > 0.165:
                 self._squat_to(0.0, target_pitch=0.0, duration=1.05, act_goals={**other_goals, **strip_waist(self._arm_stand(use_side)), **self._hand_relaxed(use_side), "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0})
+                if self.perception_mode != "oracle":
+                    return False, "OUT_OF_REACH", f"深蹲伸臂后未接触到地面物体 {obj_name}，可能存在 3D 定位偏差或误检，请重新低头扫视确认"
                 return False, "OUT_OF_REACH", f"深蹲后手臂仍未触及地面物体 {obj_name} (dist={dist_real:.3f}m > 0.165m)"
 
             # 2. 接触感知五指柔顺包络抓牢并激活 <weld>
@@ -2611,6 +2669,13 @@ class G1HomeSim:
             else self.infer_object_receptacle(obj_name)
         )
         is_floor = (host_rec == "Floor") or (float(obj_pos[2]) < 0.26)
+        if (not is_floor) and host_rec in self.meta["receptacles"]:
+            min_obj_z = float(self.meta["receptacles"][host_rec]["surface_z"]) + float(ometa.get("bottom_offset", 0.0))
+            if bool(ometa.get("is_tray", False)):
+                # 托盘平贴已知静态台面，防止盘上已装载乘客抬高深度中位数导致抓偏
+                obj_pos[2] = min_obj_z
+            elif float(obj_pos[2]) < min_obj_z:
+                obj_pos[2] = min_obj_z
         if host_rec in self.meta["receptacles"]:
             rec_yaw = float(self.meta["receptacles"][host_rec]["dock_pose"][2])
             if abs(_wrap_pi(rec_yaw - pyaw)) < 0.65:
@@ -2626,6 +2691,7 @@ class G1HomeSim:
 
         fwd_dist = float(np.dot(obj_pos[:2] - np.array([px, py]), u_fwd[:2]))
         shield_objs = [oname for oname in self.meta["objects"] if not self.is_holding(oname)]
+        tray_phys: set = set()
         for nm in shield_objs:
             self._set_obj_collision(nm, enabled=True, ignore_hand=True)
         try:
@@ -2721,6 +2787,12 @@ class G1HomeSim:
                         (gR, gL),
                     ]
 
+            if is_tray and (not is_floor):
+                if not self._squat_to(0.20, target_pitch=0.05, duration=0.45):
+                    self._squat_to(0.0, target_pitch=0.0, duration=0.55)
+                    self._safe_retract_to_stand(px, py, pyaw, side="both")
+                    return False, "ROBOT_FALLEN", "双手微屈膝预备抓取托盘时失稳"
+
             ok, _, err_c, det = self._move_bimanual_cartesian(
                 traj_rl, step_dur=0.38, upright_weight=(0.25 if is_tray else 0.20),
                 target_z_R=(None if is_tray else np.array([0.0, 0.0, -1.0])),
@@ -2733,8 +2805,8 @@ class G1HomeSim:
                 quiet_stance=True,
             )
             if not ok:
-                if is_floor:
-                    self._squat_to(0.0, target_pitch=0.0, duration=0.95)
+                if is_floor or self._squat_depth > 0.01:
+                    self._squat_to(0.0, target_pitch=0.0, duration=(0.95 if is_floor else 0.55))
                 self._safe_retract_to_stand(px, py, pyaw, side="both")
                 return False, err_c, det
 
@@ -2742,9 +2814,11 @@ class G1HomeSim:
             dR = float(np.linalg.norm(self.d.site_xpos[self.r_grasp_sid] - (live_c + hw_eff * u_right)))
             dL = float(np.linalg.norm(self.d.site_xpos[self.l_grasp_sid] - (live_c - hw_eff * u_right)))
             if dR > 0.175 or dL > 0.175:
-                if is_floor:
-                    self._squat_to(0.0, target_pitch=0.0, duration=0.95)
+                if is_floor or self._squat_depth > 0.01:
+                    self._squat_to(0.0, target_pitch=0.0, duration=(0.95 if is_floor else 0.55))
                 self._safe_retract_to_stand(px, py, pyaw, side="both")
+                if self.perception_mode != "oracle":
+                    return False, "OUT_OF_REACH", f"双手到达估计目标位但未同时触及 {obj_name} 两侧把手，可能存在 3D 定位偏差或误检，请重新扫视确认"
                 return False, "OUT_OF_REACH", f"双手未能同时触及 {obj_name} 两侧把手 (dR={dR:.3f}m, dL={dL:.3f}m)"
 
             gtype_bi = "tray_rim" if is_tray else "bimanual_handles"
@@ -2754,14 +2828,15 @@ class G1HomeSim:
                 grasp_hand_pose(gtype_bi, "left"),
                 duration=0.40, hold_xy=(rx, ry), hold_yaw=pyaw, quiet_stance=True,
             ):
-                if is_floor:
-                    self._squat_to(0.0, target_pitch=0.0, duration=0.95)
+                if is_floor or self._squat_depth > 0.01:
+                    self._squat_to(0.0, target_pitch=0.0, duration=(0.95 if is_floor else 0.55))
                 self._safe_retract_to_stand(px, py, pyaw, side="both")
                 return False, "ROBOT_FALLEN", "双手同步包络握持时失稳"
 
-            # 恢复其余物体全碰撞（Tray 乘客由纯物理重力与摩擦支撑），仅保持 Tray held_env=True 激活 weld_R + connect_L
+            # 恢复其余物体全碰撞（Tray 乘客保持全物理重力/摩擦支撑，仅在托盘握持期间维持 ignore_hand=True 防止握缘手指误擦碰）
+            tray_phys = set(self.objects_on_tray()) if is_tray else set()
             for nm in shield_objs:
-                if nm != obj_name and not self.is_holding(nm):
+                if nm != obj_name and nm not in tray_phys and not self.is_holding(nm):
                     self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
             obj_bid = self.m.body(ometa["body"]).id
@@ -2844,6 +2919,8 @@ class G1HomeSim:
                     self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.35)
                     if not self.is_stable():
                         self._detach_object_weld(obj_name, side="both")
+                        if self._squat_depth > 0.01:
+                            self._squat_to(0.0, target_pitch=0.0, duration=0.55)
                         self._safe_retract_to_stand(px, py, pyaw, side="both")
                         return False, "ROBOT_FALLEN", "双手水平抬起托盘时失稳"
             else:
@@ -2908,8 +2985,19 @@ class G1HomeSim:
                 self.bimanual_carry_goals = dict(ik_carry["q_targets"])
                 # 闭链 50Hz SO(3) 全程水平收回 (0.70s 平滑迁移 + 0.80s 有界下垂前馈稳姿，对齐实时躯干朝向)
                 start_obj_p = self.object_pos(obj_name).copy()
+                sq_start = float(self._squat_depth)
+                sqp_start = float(self._squat_pitch_target)
                 for st_i in range(85):
                     u_mv = min_jerk(min(1.0, (st_i + 1) / 45.0))
+                    if sq_start > 0.01:
+                        if st_i < 44:
+                            self._leg_mode = "squat"
+                            self._squat_depth = sq_start * (1.0 - u_mv)
+                            self._squat_pitch_target = sqp_start * (1.0 - u_mv)
+                        else:
+                            self._squat_depth = 0.0
+                            self._squat_pitch_target = 0.0
+                            self._leg_mode = "stance"
                     plv_live = self.d.xpos[self.pelvis_bid]
                     _, _, _, cyaw_st = self.robot_pose()
                     c_cy, s_cy = math.cos(cyaw_st), math.sin(cyaw_st)
@@ -2947,6 +3035,8 @@ class G1HomeSim:
                         return False, "ROBOT_FALLEN", "双手水平闭环收回稳姿时失稳"
                 self.bimanual_carry_goals = {jn: float(self.ctrl_state[self.act_ids[jn]]) for jn in IK_JOINTS_BIMANUAL}
             else:
+                if self._squat_depth > 0.01:
+                    self._squat_to(0.0, target_pitch=0.0, duration=0.55)
                 self.bimanual_carry_goals = dict(BI_CARRY_HIGH)
                 if not self.hold_station(0.50, hold_xy=(rx, ry), hold_yaw=pyaw, act_goals=self.bimanual_carry_goals, precise=True, quiet_stance=True):
                     self._detach_object_weld(obj_name, side="both")
@@ -2954,8 +3044,9 @@ class G1HomeSim:
                     return False, "ROBOT_FALLEN", "收回双手高位携带姿态时失稳"
             return True, None, ""
         finally:
+            keep_tray_phys = tray_phys if self.held_bimanual == "Tray" else set()
             for nm in shield_objs:
-                if (nm != obj_name or self.held_bimanual != obj_name) and not self.is_holding(nm):
+                if (nm != obj_name or self.held_bimanual != obj_name) and nm not in keep_tray_phys and not self.is_holding(nm):
                     self._set_obj_collision(nm, enabled=True, ignore_hand=False)
 
     def execute_put_down(
@@ -3023,9 +3114,44 @@ class G1HomeSim:
 
         in_cavity = rec_name in ("Microwave", "Fridge", "Oven")
         if rec_name == "Fridge":
-            odx, ody, odyaw = (float(v) for v in self.meta["receptacles"]["Fridge"]["open_dock_pose"])
+            if use_side == "left":
+                odx, ody, odyaw = 2.46, 1.56, math.pi / 2.0
+            else:
+                odx, ody, odyaw = 2.43, 1.58, math.pi / 2.0
             carry_hold = strip_waist(self.single_carry_goals.get(use_side) or self._arm_carry(use_side))
-            if math.hypot(px - odx, py - ody) > 0.035 or abs(_wrap_pi(pyaw - odyaw)) > 0.12:
+            dist_od = math.hypot(px - odx, py - ody)
+            if dist_od > 0.25:
+                wps_fr = None
+                if px < 2.28 or py < 1.32:
+                    pre_fr = (odx, 1.25)
+                    wps_pre = self.planner.plan(
+                        (px, py), pre_fr,
+                        obstacle_pos=self.obstacle_pos(),
+                        open_states=self.open_states(),
+                    )
+                    wps_tail = self.planner.plan(
+                        pre_fr, (odx, ody),
+                        obstacle_pos=self.obstacle_pos(),
+                        open_states=self.open_states(),
+                    )
+                    if wps_pre is not None and wps_tail is not None:
+                        wps_fr = list(wps_pre)
+                        for pt_t in wps_tail:
+                            if not wps_fr or math.hypot(pt_t[0] - wps_fr[-1][0], pt_t[1] - wps_fr[-1][1]) >= 0.08:
+                                wps_fr.append(pt_t)
+                if wps_fr is None:
+                    wps_fr = self.planner.plan(
+                        (px, py), (odx, ody),
+                        obstacle_pos=self.obstacle_pos(),
+                        open_states=self.open_states(),
+                    )
+                if wps_fr is None:
+                    return False, "PATH_BLOCKED", f"A* 无法规划至冰箱前站位 ({odx:.2f}, {ody:.2f})"
+                ok_w, err_w, det_w = self.walk_to_pose((odx, ody), odyaw, wps_fr, timeout_s=10.0)
+                if not ok_w:
+                    return False, err_w, det_w
+                px, py, _, pyaw = self.robot_pose()
+            elif dist_od > 0.035 or abs(_wrap_pi(pyaw - odyaw)) > 0.12:
                 if not self.hold_station(
                     0.70, hold_xy=(odx, ody), hold_yaw=odyaw,
                     act_goals={**carry_hold, **other_goals},
@@ -3045,10 +3171,18 @@ class G1HomeSim:
         u_rob = vec_to_rob / nv if nv > 1e-4 else np.array([0.0, -1.0, 0.0])
 
         if in_cavity and rec_name != "Oven":
-            entry_pos = place_center + np.array([0.0, -0.24, 0.035], dtype=float)
-            place_pos = place_center + np.array([0.0, 0.0, 0.016], dtype=float)
-            traj = [entry_pos, place_pos]
-            retract_wp = [entry_pos]
+            if rec_name == "Fridge":
+                place_center_fr = place_center + np.array([0.0, 0.06, 0.0], dtype=float)
+                entry_pos = place_center_fr + np.array([0.0, -0.30, 0.038], dtype=float)
+                hover_in = place_center_fr + np.array([0.0, 0.0, 0.036], dtype=float)
+                place_pos = place_center_fr + np.array([0.0, 0.0, 0.015], dtype=float)
+                traj = [entry_pos, hover_in, place_pos]
+                retract_wp = [entry_pos]
+            else:
+                entry_pos = place_center + np.array([0.0, -0.24, 0.035], dtype=float)
+                place_pos = place_center + np.array([0.0, 0.0, 0.016], dtype=float)
+                traj = [entry_pos, place_pos]
+                retract_wp = [entry_pos]
             upright_w = 0.55
         elif is_low_drawer:
             hover_pos = place_center + np.array([0.0, 0.0, 0.12], dtype=float)
@@ -3114,10 +3248,24 @@ class G1HomeSim:
                 )
                 return False, err_c, det
 
-            # 释放前短暂停稳消除横向残余惯性，再核验离地净空 (>= 6mm)
+            # 释放前短暂停稳消除横向残余惯性，再核验冰箱纵深与离地净空 (>= 6mm)
             self.hold_station(0.20, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=True)
             obj_bid = self.m.body(ometa["body"]).id
             cur_p = self.d.xpos[obj_bid].copy()
+            if rec_name == "Fridge" and float(cur_p[1]) < 2.10:
+                corr_wps = [
+                    np.array([float(place_pos[0]), float(cur_p[1]), surface_z + bottom_off + 0.038], dtype=float),
+                    np.array([float(place_pos[0]), float(place_pos[1]), surface_z + bottom_off + 0.036], dtype=float),
+                    np.array([float(place_pos[0]), float(place_pos[1]), surface_z + bottom_off + 0.015], dtype=float),
+                ]
+                self._move_arm_cartesian(
+                    corr_wps, step_dur=0.30, side=use_side,
+                    p_local=p_rel, q_local=q_rel, upright_weight=upright_w,
+                    hold_xy=(px, py), hold_yaw=pyaw, extra_goals=other_goals,
+                    continuous=False, gaze_anticipate=False, quiet_stance=True,
+                )
+                self.hold_station(0.18, hold_xy=(px, py), hold_yaw=pyaw, precise=True, quiet_stance=True)
+                cur_p = self.d.xpos[obj_bid].copy()
             clr = float(cur_p[2] - bottom_off - surface_z)
             if clr < 0.006:
                 fx, fy = (place_center[0], place_center[1]) if rec_name == "Tray" else (cur_p[0], cur_p[1])
@@ -3176,7 +3324,14 @@ class G1HomeSim:
                 self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
                 return False, "ROBOT_FALLEN", "收回默认站姿时失稳"
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
-            self.hold_station(0.22, hold_xy=(px, py), hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
+            self.hold_station(0.26, hold_xy=(px, py), hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
+            final_p = self.d.xpos[obj_bid]
+            if rec_name in self.meta["receptacles"] and rec_name != "Tray":
+                dropped_z = (float(final_p[2]) - bottom_off) < (surface_z - 0.10)
+                dropped_fridge_lip = (rec_name == "Fridge" and float(final_p[1]) < 1.98)
+                if dropped_z or dropped_fridge_lip:
+                    self.hold_station(0.25, hold_xy=(px, py), hold_yaw=pyaw, quiet_stance=True, idle_breathe=True)
+                    return False, "PLACE_FAILED", f"'{obj_name}' 释放后未能稳妥停留在 '{rec_name}' 上（已滑落），请重新观测确认后再拾取"
             return True, None, ""
         finally:
             for nm in tray_shield_objs:
@@ -3363,20 +3518,24 @@ class G1HomeSim:
 
         # 若停靠刹车惯性导致躯干距放置中心过近，先平滑退步拉开至安全作业距，防止托盘下放时躯干抵撞桌沿倾斜
         is_tray = bool(ometa.get("is_tray", False))
+        phys_passengers = self.objects_on_tray() if is_tray else []
+        for pname in phys_passengers:
+            self._set_obj_collision(pname, enabled=True, ignore_hand=True)
+        is_low_tray = is_tray and (surface_z < 0.72)
         fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
-        too_close_thr = 0.40 if is_tray else 0.39
-        bk_target = 0.46 if is_tray else 0.48
+        too_close_thr = 0.45 if is_low_tray else (0.40 if is_tray else 0.39)
+        bk_target = 0.50 if is_low_tray else (0.46 if is_tray else 0.48)
         if fwd_dist < too_close_thr:
             if not self.exit_stance_to_rl():
                 return False, "ROBOT_FALLEN", "双手放置前退步切回步态时失稳"
-            n_bk = 110 if is_tray else 45
-            bk_alpha = 0.28 if is_tray else 0.55
+            n_bk = 180 if is_tray else 45
+            bk_alpha = 0.24 if is_tray else 0.55
             for bk_p in range(n_bk):
                 if not self.is_stable():
                     return False, "ROBOT_FALLEN", "双手放置前退步拉开距离时失稳"
                 if is_tray:
                     self._update_walking_arm_control(bk_p)
-                    v_bk = -0.28 * min_jerk(min(1.0, (bk_p + 1) / 24.0))
+                    v_bk = -0.12 * min_jerk(min(1.0, (bk_p + 1) / 35.0))
                 else:
                     v_bk = -0.30
                 self.step_tick(v_bk, 0.0, 0.0, smooth_alpha=bk_alpha)
@@ -3384,28 +3543,28 @@ class G1HomeSim:
                 fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
                 if fwd_dist >= bk_target:
                     if is_tray:
-                        for dec_i in range(12):
+                        for dec_i in range(16):
                             self._update_walking_arm_control(bk_p + 1 + dec_i)
-                            self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.25)
+                            self.step_tick(0.0, 0.0, 0.0, smooth_alpha=0.22)
                     break
             px, py, _, _ = self.robot_pose()
             fwd_dist = float(np.dot(place_center[:2] - np.array([px, py]), u_fwd[:2]))
 
         hw_eff = hw + (0.012 if is_tray else 0.010)
-        # 保持躯干距放置中心约 0.55m (托盘) / 0.48m，在安全边沿内协调前后与横向对正后再下放
+        # 保持躯干距放置中心约 0.50m (低桌托盘) / 0.46m (托盘) / 0.48m，在安全边沿内协调前后与横向对正后再下放
         step_f = self._safe_forward_step(
             px, py, pyaw,
-            desired_step=fwd_dist - (0.46 if is_tray else 0.48),
+            desired_step=fwd_dist - (0.49 if is_low_tray else (0.46 if is_tray else 0.48)),
             host_rec=rec_name,
             max_step=0.16,
-            min_margin=0.20 if is_tray else 0.25,
+            min_margin=0.24 if is_low_tray else (0.20 if is_tray else 0.25),
         )
         lat_err = float(np.dot(place_center[:2] - np.array([px, py]), u_right[:2]))
         step_r = float(np.clip(lat_err, -0.15, 0.15))
         rx = px + step_f * u_fwd[0] + step_r * u_right[0]
         ry = py + step_f * u_fwd[1] + step_r * u_right[1]
         yaw_err = abs(_wrap_pi(pyaw - float(self.robot_pose()[3])))
-        step_thr = 0.04 if is_tray else 0.02
+        step_thr = 0.06 if is_tray else 0.02
         if abs(step_f) > step_thr or abs(step_r) > step_thr or yaw_err > 0.18:
             align_dur = 0.90 if is_tray else 0.65
             if not self.hold_station(
@@ -3439,7 +3598,7 @@ class G1HomeSim:
             return c_pt, l_pt
 
         traj_rl = [_pair(0.16), _pair(0.06), _pair(0.009 if is_tray else 0.016)]
-        phys_passengers = self.objects_on_tray() if is_tray else []
+        phys_passengers = sorted(set(phys_passengers) | (set(self.objects_on_tray()) if is_tray else set()))
         for pname in phys_passengers:
             self._set_obj_collision(pname, enabled=True, ignore_hand=True)
         if is_tray and p_L_in_obj is not None and q_rel_L is not None:
@@ -3604,7 +3763,11 @@ class G1HomeSim:
             _restore_released_collisions()
             return False, "ROBOT_FALLEN", "双手离台撤臂时失稳"
         if self._squat_depth > 0.01:
-            if not self._squat_to(0.0, target_pitch=0.0, duration=0.75):
+            stand_up_goals = {
+                **ARM_WITHDRAW, **strip_waist(LEFT_ARM_WITHDRAW),
+                "waist_yaw_joint": 0.0, "waist_roll_joint": 0.0, "waist_pitch_joint": 0.0,
+            }
+            if not self._squat_to(0.0, target_pitch=0.0, duration=0.75, act_goals=stand_up_goals):
                 _restore_released_collisions()
                 return False, "ROBOT_FALLEN", "双手放稳托盘后起身时失稳"
         if not self.exit_stance_to_rl():
@@ -3615,7 +3778,7 @@ class G1HomeSim:
             if (rec_name and rec_name in self.meta["receptacles"])
             else None
         )
-        for k_bk in range(75):
+        for k_bk in range(90):
             if not self.is_stable():
                 _restore_released_collisions()
                 return False, "ROBOT_FALLEN", "双手放稳后退离台面时失稳"
@@ -3629,7 +3792,8 @@ class G1HomeSim:
                 )
             if k_bk >= 28 and bk_dist >= 0.28 and clear_rec:
                 break
-            self.step_tick(-0.30, 0.0, 0.0, smooth_alpha=0.55)
+            v_bk_post = -0.24 * min_jerk(min(1.0, (k_bk + 1) / 20.0))
+            self.step_tick(v_bk_post, 0.0, 0.0, smooth_alpha=0.35)
         bx, by, _, _ = self.robot_pose()
         back_xy = (bx, by)
         if not self.hold_station(
@@ -3680,6 +3844,7 @@ class G1HomeSim:
                 target_z_R=np.array([0.0, 0.0, 1.0]), target_z_L=np.array([0.0, 0.0, 1.0]),
                 hold_xy=(px, py), hold_yaw=pyaw,
             )
+            phys_drop = self.objects_on_tray() if obj_name == "Tray" else []
             for key in ("weld_R", "connect_L"):
                 eid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_EQUALITY, ometa[key])
                 if eid >= 0:
@@ -3704,6 +3869,8 @@ class G1HomeSim:
             self._safe_retract_to_stand(px, py, pyaw, side="both")
             self._set_obj_collision(obj_name, enabled=True, ignore_hand=False)
             for pname, _, _ in released_passengers:
+                self._set_obj_collision(pname, enabled=True, ignore_hand=False)
+            for pname in phys_drop:
                 self._set_obj_collision(pname, enabled=True, ignore_hand=False)
             return True, None, ""
 
@@ -4001,7 +4168,12 @@ class G1HomeSim:
         if dist_h > 0.16:
             self._set_door_pull_collision(rec_name, door_body, restore=True)
             self.hold_station(0.35, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **arm_stand, "waist_yaw_joint": 0.0, "waist_pitch_joint": 0.0}, quiet_stance=use_q_reach)
-            return False, "OUT_OF_REACH", f"物理手臂未触及 {rec_name} 把手 (dist={dist_h:.3f}m)"
+            msg_h = (
+                f"物理手臂未触及 {rec_name} 把手"
+                if self.perception_mode != "oracle"
+                else f"物理手臂未触及 {rec_name} 把手 (dist={dist_h:.3f}m)"
+            )
+            return False, "OUT_OF_REACH", msg_h
 
         if not self.hold_station(0.26, hold_xy=hold_c_xy, hold_yaw=hold_c_yaw, act_goals={**other_arm, **hand_grasp}, precise=True, quiet_stance=use_q_reach):
             self._set_door_pull_collision(rec_name, door_body, restore=True)
@@ -4252,19 +4424,14 @@ class G1HomeSim:
                 target_dock = rec["open_dock_pose"] if open_it else rec["dock_pose"]
                 dx_d, dy_d, dyaw_d = float(target_dock[0]), float(target_dock[1]), float(target_dock[2])
                 if math.hypot(cx - dx_d, cy - dy_d) > 0.12 or abs(_wrap_pi(cyaw - dyaw_d)) > 0.25:
-                    if rec_name == "Fridge" and open_it and cx > 2.55 and self.held_object is not None:
-                        # 持物拉开右铰链冰箱门后位于门扇南东侧，强制绕门扇外缘弧线回位，避免直穿开门区卡死
-                        wps = [(2.70, 1.12), (2.32, 1.26), (dx_d, dy_d)]
-                        t_back = 14.0
-                    else:
-                        wps = self.planner.plan(
-                            (cx, cy), (dx_d, dy_d),
-                            obstacle_pos=self.obstacle_pos(),
-                            open_states=self.open_states(),
-                        )
-                        if wps is None:
-                            wps = [(2.70, 1.12), (2.32, 1.26), (dx_d, dy_d)] if (rec_name == "Fridge" and open_it and cx > 2.55) else [(dx_d, dy_d)]
-                        t_back = 14.0 if (rec_name == "Fridge" and open_it) else 10.0
+                    wps = self.planner.plan(
+                        (cx, cy), (dx_d, dy_d),
+                        obstacle_pos=self.obstacle_pos(),
+                        open_states=self.open_states(),
+                    )
+                    if wps is None:
+                        wps = [(2.70, 1.12), (2.32, 1.26), (dx_d, dy_d)] if (rec_name == "Fridge" and open_it and cx > 2.55) else [(dx_d, dy_d)]
+                    t_back = 14.0 if (rec_name == "Fridge" and open_it) else 10.0
                     ok_back, err_c, det = self.walk_to_pose((dx_d, dy_d), dyaw_d, wps, timeout_s=t_back)
                     if not ok_back:
                         return False, err_c, det
@@ -4336,6 +4503,8 @@ class G1HomeSim:
             dist_sw = float(np.linalg.norm(self.d.site_xpos[self._grasp_site_id(use_side)] - sw))
             if dist_sw > 0.18:
                 self._safe_retract_to_stand(px, py, pyaw, side=use_side)
+                if self.perception_mode != "oracle":
+                    return False, "OUT_OF_REACH", f"机械手未能触及 {app_name} 开关，请微调站位后重试"
                 return False, "OUT_OF_REACH", f"机械手未触及 {app_name} 开关 (dist={dist_sw:.3f}m > 0.18m)"
 
             # 物理接触下平滑拨动开关关节并同步切换灯效/指示灯
@@ -4497,6 +4666,25 @@ class G1HomeSim:
         Image.fromarray(rgb).save(buf, format="JPEG", quality=int(quality))
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
+    def render_head_cam_rgb_only(self, width: int = 640, height: int = 480) -> np.ndarray:
+        """复用持久化渲染器仅渲染 head_cam RGB（供无头 System 1 双阶段按需深度渲染）。"""
+        w, h = int(width), int(height)
+        if (
+            self._rgbd_renderer is None
+            or int(self._rgbd_renderer.width) != w
+            or int(self._rgbd_renderer.height) != h
+        ):
+            if self._rgbd_renderer is not None:
+                try:
+                    self._rgbd_renderer.close()
+                except Exception:
+                    pass
+            self._rgbd_renderer = mujoco.Renderer(self.m, height=h, width=w)
+        r = self._rgbd_renderer
+        mujoco.mj_forward(self.m, self.d)
+        r.update_scene(self.d, camera="head_cam")
+        return r.render().copy()
+
     def render_head_cam_rgbd(self, width: int = 640, height: int = 480) -> Dict[str, Any]:
         """复用持久化渲染器同步输出 head_cam RGB + 米制 Float32 Depth + 实时内外参（严禁用 segmentation）。"""
         w, h = int(width), int(height)
@@ -4516,9 +4704,11 @@ class G1HomeSim:
         r.update_scene(self.d, camera="head_cam")
         rgb = r.render().copy()
         r.enable_depth_rendering()
-        r.update_scene(self.d, camera="head_cam")
-        depth = np.asarray(r.render(), dtype=np.float32).copy()
-        r.disable_depth_rendering()
+        try:
+            r.update_scene(self.d, camera="head_cam")
+            depth = np.asarray(r.render(), dtype=np.float32).copy()
+        finally:
+            r.disable_depth_rendering()
 
         cid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
         cam_pos = self.d.cam_xpos[cid].copy()
@@ -4570,9 +4760,11 @@ class G1HomeSim:
         r = self._rgbd_renderer
         mujoco.mj_forward(self.m, self.d)
         r.enable_depth_rendering()
-        r.update_scene(self.d, camera="head_cam")
-        depth = np.asarray(r.render(), dtype=np.float32).copy()
-        r.disable_depth_rendering()
+        try:
+            r.update_scene(self.d, camera="head_cam")
+            depth = np.asarray(r.render(), dtype=np.float32).copy()
+        finally:
+            r.disable_depth_rendering()
 
         cid = mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_CAMERA, "head_cam")
         cam_pos = self.d.cam_xpos[cid].copy()

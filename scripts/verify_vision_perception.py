@@ -137,7 +137,12 @@ def _run_audit_for_backend(
             frame["view_tag"] = vp["name"]
 
             gt_map = _gt_in_fov_objects(sim, frame)
-            dets_2d, lat_ms = det.detect_rgb(frame["rgb"], sim_for_mock=sim, frame_for_mock=frame)
+            dets_2d, lat_ms = det.detect_rgb(
+                frame["rgb"],
+                sim_for_mock=sim,
+                frame_for_mock=frame,
+                high_recall=(backend == "hybrid"),
+            )
             dets_3d_all = backproject_frame_detections(dets_2d, frame)
             closed_c = set(frame.get("closed_containers") or [])
             _vmap_tmp = VisionMap(sim.meta)
@@ -246,8 +251,8 @@ def _run_audit_for_backend(
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", default="yoloe_seg", choices=["grounding_dino", "yoloe_seg", "mock"])
-    ap.add_argument("--compare", action="store_true", help="依次对比 GroundingDINO-Tiny 与 YOLOE-11s-seg")
+    ap.add_argument("--backend", default="yoloe_seg", choices=["grounding_dino", "yoloe_seg", "hybrid", "mock"])
+    ap.add_argument("--compare", action="store_true", help="依次对比 GroundingDINO-Tiny、YOLOE-11s-seg 与 Hybrid 双检测器路由")
     ap.add_argument("--box-thr", type=float, default=None)
     ap.add_argument("--text-thr", type=float, default=0.20)
     ap.add_argument("--out-dir", default=os.path.join(OUT, "v5_vision_audit"))
@@ -259,9 +264,12 @@ def main() -> None:
         if args.compare:
             gd = _run_audit_for_backend(sim, "grounding_dino", 0.25, args.text_thr, os.path.join(args.out_dir, "grounding_dino"))
             ye = _run_audit_for_backend(sim, "yoloe_seg", 0.14, args.text_thr, os.path.join(args.out_dir, "yoloe_seg"))
+            hy = _run_audit_for_backend(sim, "hybrid", 0.14, args.text_thr, os.path.join(args.out_dir, "hybrid"))
+            _keep_keys = ("recall", "precision", "avg_latency_ms", "median_latency_ms", "mean_3d_err_cm", "median_3d_err_cm", "near_1m_mean_3d_err_cm", "near_1m_median_3d_err_cm", "mask_ratio", "worker_info")
             comp = {
-                "grounding_dino": {k: gd[k] for k in ("recall", "precision", "avg_latency_ms", "median_latency_ms", "mean_3d_err_cm", "median_3d_err_cm", "near_1m_mean_3d_err_cm", "near_1m_median_3d_err_cm", "mask_ratio", "worker_info")},
-                "yoloe_seg": {k: ye[k] for k in ("recall", "precision", "avg_latency_ms", "median_latency_ms", "mean_3d_err_cm", "median_3d_err_cm", "near_1m_mean_3d_err_cm", "near_1m_median_3d_err_cm", "mask_ratio", "worker_info")},
+                "grounding_dino": {k: gd[k] for k in _keep_keys},
+                "yoloe_seg": {k: ye[k] for k in _keep_keys},
+                "hybrid": {k: hy[k] for k in _keep_keys},
             }
             comp_path = os.path.join(args.out_dir, "backend_comparison.json")
             with open(comp_path, "w", encoding="utf-8") as f:

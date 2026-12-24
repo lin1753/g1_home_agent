@@ -9,6 +9,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 import threading
 import zlib
 from typing import Any, Dict, List, Optional, Tuple
@@ -75,7 +76,7 @@ def class_wise_nms(dets: List[Dict[str, Any]], iou_thr: float = 0.45) -> List[Di
 
 
 class OpenVocabDetectorClient:
-    """开放词汇目标检测/分割客户端 (backend='yoloe_seg' | 'grounding_dino' | 'mock')。"""
+    """开放词汇目标检测/分割客户端 (backend='yoloe_seg' | 'grounding_dino' | 'hybrid' | 'mock')。"""
 
     def __init__(
         self,
@@ -91,7 +92,7 @@ class OpenVocabDetectorClient:
         self.backend = str(backend or "grounding_dino")
         self.venv_python = venv_python or _DEFAULT_VENV_PY
         if box_threshold is None:
-            self.box_threshold = 0.14 if self.backend == "yoloe_seg" else 0.22
+            self.box_threshold = 0.14 if self.backend in ("yoloe_seg", "hybrid") else 0.22
         else:
             self.box_threshold = float(box_threshold)
         self.text_threshold = float(text_threshold)
@@ -100,11 +101,91 @@ class OpenVocabDetectorClient:
         self.local_only = bool(local_only)
         self.mock_noise_px = float(mock_noise_px)
         self._proc: Optional[subprocess.Popen] = None
+        self._stderr_tail: List[str] = []
+        self._stderr_thread: Optional[threading.Thread] = None
+        self._fast_client: Optional["OpenVocabDetectorClient"] = None
+        self._recall_client: Optional["OpenVocabDetectorClient"] = None
         self._lock = threading.Lock()
         self._worker_info: Dict[str, Any] = {}
         self._rng = np.random.default_rng(2026)
-        if self.backend in ("grounding_dino", "yoloe_seg"):
+        self._atexit_registered = False
+        if self.backend in ("grounding_dino", "yoloe_seg", "hybrid"):
             atexit.register(self.close)
+            self._atexit_registered = True
+
+    def _drain_stderr(self, pipe) -> None:
+        try:
+            for line in pipe:
+                s = line.strip()
+                if s:
+                    self._stderr_tail.append(s)
+                    if len(self._stderr_tail) > 20:
+                        self._stderr_tail = self._stderr_tail[-20:]
+        except Exception:
+            pass
+
+    def _stderr_snippet(self) -> str:
+        if not self._stderr_tail:
+            return ""
+        return " | stderr=" + " ;; ".join(self._stderr_tail[-4:])
+
+    def _ensure_hybrid_clients(self) -> Tuple["OpenVocabDetectorClient", "OpenVocabDetectorClient"]:
+        with self._lock:
+            if self._fast_client is None:
+                self._fast_client = OpenVocabDetectorClient(
+                    backend="yoloe_seg",
+                    venv_python=self.venv_python,
+                    box_threshold=self.box_threshold,
+                    text_threshold=self.text_threshold,
+                    classes=self.classes,
+                    local_only=self.local_only,
+                )
+            if self._recall_client is None:
+                self._recall_client = OpenVocabDetectorClient(
+                    backend="grounding_dino",
+                    venv_python=self.venv_python,
+                    box_threshold=0.25,
+                    text_threshold=self.text_threshold,
+                    prompt=self.prompt,
+                    local_only=self.local_only,
+                )
+            return self._fast_client, self._recall_client
+
+    @staticmethod
+    def fuse_hybrid_detections(
+        fast_dets: List[Dict[str, Any]],
+        recall_dets: List[Dict[str, Any]],
+        iou_thr: float = 0.50,
+    ) -> List[Dict[str, Any]]:
+        """方案四混合路由融合：保留 YOLOE 掩码优势，叠加 GroundingDINO 高召回候选与强置信度纠偏。"""
+        fused: List[Dict[str, Any]] = [dict(d) for d in fast_dets]
+        for gd in recall_dets:
+            gbox = gd.get("box_xyxy") or [0, 0, 0, 0]
+            best_i = -1
+            best_iou = 0.0
+            for idx, ye in enumerate(fused):
+                ov = _iou(ye.get("box_xyxy") or [0, 0, 0, 0], gbox)
+                if ov > best_iou:
+                    best_iou = ov
+                    best_i = idx
+            if best_i >= 0 and best_iou > iou_thr:
+                ye = fused[best_i]
+                if ye.get("canon_name") == gd.get("canon_name"):
+                    ye["score"] = round(max(float(ye.get("score", 0.0)), float(gd.get("score", 0.0))), 4)
+                    ye["detector_src"] = "hybrid_agree"
+                elif float(gd.get("score", 0.0)) > float(ye.get("score", 0.0)) + 0.08:
+                    # 采纳更高置信度的 GroundingDINO 类别，同时迁移 YOLOE 像素级实例掩码！
+                    merged = dict(gd)
+                    if "mask_crop" in ye:
+                        merged["mask_crop"] = ye["mask_crop"]
+                        merged["mask_crop_origin"] = ye.get("mask_crop_origin")
+                    merged["detector_src"] = "gdino_override_with_mask"
+                    fused[best_i] = merged
+            else:
+                add_d = dict(gd)
+                add_d["detector_src"] = "gdino_recall"
+                fused.append(add_d)
+        return class_wise_nms(fused, iou_thr=iou_thr)
 
     def _ensure_worker(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
@@ -118,26 +199,40 @@ class OpenVocabDetectorClient:
         else:
             script = _GDINO_WORKER_SCRIPT
             env["GDINO_LOCAL_ONLY"] = "1" if self.local_only else "0"
+        self._stderr_tail = []
         self._proc = subprocess.Popen(
             [self.venv_python, script],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
             env=env,
         )
+        if self._proc.stderr is not None:
+            self._stderr_thread = threading.Thread(target=self._drain_stderr, args=(self._proc.stderr,), daemon=True)
+            self._stderr_thread.start()
         assert self._proc.stdout is not None
         ready_line = self._proc.stdout.readline().strip()
         if not ready_line:
-            raise RuntimeError(f"{self.backend} 子进程启动无输出")
+            snip = self._stderr_snippet()
+            self.close()
+            raise RuntimeError(f"{self.backend} 子进程启动无输出{snip}")
         info = json.loads(ready_line)
         if not info.get("ready"):
-            raise RuntimeError(f"{self.backend} 子进程加载失败: {info.get('error')}")
+            snip = self._stderr_snippet()
+            self.close()
+            raise RuntimeError(f"{self.backend} 子进程加载失败: {info.get('error')}{snip}")
         self._worker_info = info
 
     @property
     def worker_info(self) -> Dict[str, Any]:
+        if self.backend == "hybrid":
+            return {
+                "mode": "hybrid",
+                "fast": (self._fast_client.worker_info if self._fast_client is not None else None),
+                "recall": (self._recall_client.worker_info if self._recall_client is not None else None),
+            }
         return dict(self._worker_info)
 
     def detect_rgb(
@@ -147,10 +242,27 @@ class OpenVocabDetectorClient:
         sim_for_mock: Optional[Any] = None,
         frame_for_mock: Optional[Dict[str, Any]] = None,
         nms_iou: float = 0.50,
+        high_recall: bool = False,
     ) -> Tuple[List[Dict[str, Any]], float]:
         """对单帧 RGB 图像执行开放词汇检测，返回 (映射并 NMS 后的检测列表, 耗时 ms)。"""
         if self.backend == "mock":
             return self._detect_mock(sim_for_mock, frame_for_mock)
+        if self.backend == "hybrid":
+            fast_c, recall_c = self._ensure_hybrid_clients()
+            fast_dets, lat_f = fast_c.detect_rgb(rgb, nms_iou=nms_iou)
+            if not high_recall:
+                return fast_dets, lat_f
+            try:
+                rec_dets, lat_r = recall_c.detect_rgb(rgb, prompt=prompt, nms_iou=nms_iou)
+            except Exception as e:
+                print(
+                    f"[WARN][OpenVocabDetectorClient] hybrid recall worker failed, falling back to fast_dets: {type(e).__name__}: {e}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return fast_dets, lat_f
+            fused = self.fuse_hybrid_detections(fast_dets, rec_dets, iou_thr=nms_iou)
+            return fused, round(float(lat_f + lat_r), 1)
 
         with self._lock:
             self._ensure_worker()
@@ -170,7 +282,9 @@ class OpenVocabDetectorClient:
                 self._proc.stdin.flush()
                 resp_line = self._proc.stdout.readline().strip()
                 if not resp_line:
-                    raise RuntimeError("YOLOE 子进程意外退出")
+                    snip = self._stderr_snippet()
+                    self._close_locked()
+                    raise RuntimeError(f"YOLOE 子进程意外退出{snip}")
                 resp = json.loads(resp_line)
                 if not resp.get("ok"):
                     raise RuntimeError(f"YOLOE 推理失败: {resp.get('error')}")
@@ -189,7 +303,9 @@ class OpenVocabDetectorClient:
                     self._proc.stdin.flush()
                     resp_line = self._proc.stdout.readline().strip()
                     if not resp_line:
-                        raise RuntimeError("GroundingDINO 子进程意外退出")
+                        snip = self._stderr_snippet()
+                        self._close_locked()
+                        raise RuntimeError(f"GroundingDINO 子进程意外退出{snip}")
                     resp = json.loads(resp_line)
                     if not resp.get("ok"):
                         raise RuntimeError(f"GroundingDINO 推理失败: {resp.get('error')}")
@@ -282,13 +398,25 @@ class OpenVocabDetectorClient:
             v = cy - fy * (yc / zc)
             if u < 18 or u > w - 18 or v < 18 or v > h - 18:
                 continue
-            # 简单深度遮挡判定：若中心点被前景大幅遮挡则跳过
-            ui, vi = int(round(u)), int(round(v))
-            d_pix = float(depth[vi, ui])
-            if d_pix + 0.18 < zc:
-                continue
             rad = float(OBJECT_RADIUS_HINT.get(oname, 0.06))
             half_px = max(12.0, fx * rad / zc)
+            # 5 点采样深度遮挡判定：避免宽物体（如托盘）仅正中心被手持杯/手腕局部遮挡时整体漏检，同时仍能挡住门/墙后物体
+            sample_pts = [
+                (u, v),
+                (u - 0.45 * half_px, v),
+                (u + 0.45 * half_px, v),
+                (u, v - 0.35 * half_px),
+                (u, v + 0.35 * half_px),
+            ]
+            visible_any = False
+            for su, sv in sample_pts:
+                sui = int(np.clip(round(su), 0, w - 1))
+                svi = int(np.clip(round(sv), 0, h - 1))
+                if float(depth[svi, sui]) + 0.18 >= zc:
+                    visible_any = True
+                    break
+            if not visible_any:
+                continue
             nx, ny = float(self._rng.normal(0.0, self.mock_noise_px)), float(self._rng.normal(0.0, self.mock_noise_px))
             bx1 = max(0.0, u + nx - half_px)
             by1 = max(0.0, v + ny - half_px * 1.1)
@@ -302,10 +430,8 @@ class OpenVocabDetectorClient:
             })
         return dets, 2.0
 
-    def close(self) -> None:
-        with self._lock:
-            if self._proc is None:
-                return
+    def _close_locked(self) -> None:
+        if self._proc is not None:
             try:
                 if self._proc.poll() is None and self._proc.stdin is not None:
                     self._proc.stdin.write(json.dumps({"cmd": "quit"}) + "\n")
@@ -316,4 +442,27 @@ class OpenVocabDetectorClient:
                     self._proc.kill()
                 except Exception:
                     pass
+            for pipe in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except Exception:
+                        pass
             self._proc = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._close_locked()
+            fc, rc = self._fast_client, self._recall_client
+            self._fast_client = None
+            self._recall_client = None
+        if fc is not None:
+            fc.close()
+        if rc is not None:
+            rc.close()
+        if self._atexit_registered:
+            try:
+                atexit.unregister(self.close)
+            except Exception:
+                pass
+            self._atexit_registered = False

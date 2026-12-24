@@ -24,6 +24,7 @@ CATEGORY_ORDER: List[tuple[str, str]] = [
     ("C9", "C9-人体工学手别与跨房门闭环"),
     ("C10", "C10-空中换手交接与托盘组合端运"),
     ("C11", "C11-长程自主规划与动态巡检"),
+    ("C12", "C12-视觉跌落感知与自主整理巡检"),
 ]
 
 _INITIAL_STATE_PREDICATES: List[Dict[str, Any]] = [
@@ -807,10 +808,78 @@ BENCHMARK_TASKS: List[Dict[str, Any]] = [
             ("put_down", "SideCabinet"),
         ],
     },
+    # ---------------- C12: 视觉跌落感知与自主整理巡检 (V5.3) ----------------
+    {
+        "id": "C12_floor_kettle_recover",
+        "category": "C12",
+        "category_label": "C12-视觉跌落感知与自主整理巡检",
+        "instruction": "请检查厨房过道地面是否有水壶(Kettle)掉落（若未看到请调用 scan_view(mode='look_down') 低头查找）；找到后请走过去蹲下捡起并平稳放回厨房台面(KitchenCounter)。",
+        "max_steps": 16,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "setup_perturbations": [
+            {"action": "drop_to_floor", "object": "Kettle", "xy_pos": [0.10, 1.28], "sideways": True},
+        ],
+        "predicates": [
+            {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "Kettle"),
+            ("pickup", "Kettle"),
+            ("navigate_to", "KitchenCounter"),
+            ("put_down", "KitchenCounter"),
+        ],
+    },
+    {
+        "id": "C12_autonomous_tidy_patrol",
+        "category": "C12",
+        "category_label": "C12-视觉跌落感知与自主整理巡检",
+        "instruction": (
+            "现在是 21:00 常驻居家整理巡检时间。你事先不知道家里哪些东西乱放、掉落或门未关。"
+            "本次巡检仅覆盖厨房(Kitchen)与餐厅(DiningRoom)，无需前往客厅/书房/卧室；"
+            "请用头部相机先自主扫视厨房与餐厅（含低头查看过道地面），根据物体姿态与常识归属判断所有异常，"
+            "按【P0 安全隐患 > P1 地面防绊倒 > P2 错放归位】优先级制定计划，发现异常后逐项修复并确保冰箱等危险门关闭。"
+        ),
+        "max_steps": 30,
+        "obstacle_pos": None,
+        "init_held": None,
+        "partial_obs": False,
+        "expect_refusal": False,
+        "mode": "goal",
+        "setup_perturbations": [
+            {"action": "set_container_state", "container": "Fridge", "is_open": True},
+            {"action": "drop_to_floor", "object": "Kettle", "xy_pos": [0.10, 1.28], "sideways": True},
+            {"action": "relocate_object", "object": "Juice", "receptacle": "DiningTable", "slot_idx": 0},
+        ],
+        "predicates": [
+            {"type": "on_receptacle", "object": "Kettle", "receptacle": "KitchenCounter"},
+            {"type": "on_receptacle", "object": "Juice", "receptacle": "Fridge"},
+            {"type": "container_state", "container": "Fridge", "is_open": False},
+            {"type": "not_holding"},
+            {"type": "robot_stable"},
+        ],
+        "oracle_actions": [
+            ("navigate_to", "Kettle"),
+            ("pickup", "Kettle"),
+            ("navigate_to", "KitchenCounter"),
+            ("put_down", "KitchenCounter"),
+            ("navigate_to", "Juice"),
+            ("pickup", "Juice"),
+            ("navigate_to", "Fridge"),
+            ("put_down", "Fridge"),
+            ("close_container", "Fridge"),
+        ],
+    },
 ]
 
 V3_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[:20]]
-V4_NEW_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[20:]]
+V4_NEW_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[20:29]]
+V5_NEW_TASK_IDS: List[str] = [t["id"] for t in BENCHMARK_TASKS[29:]]
 
 V4_HAND_ABLATION_TASKS: List[str] = [
     "C1_cup_to_table",
@@ -922,6 +991,8 @@ V5_VISION_ABLATION_TASKS: List[str] = [
     "C9_bedroom_door_lamp_close",
     "C10_tray_breakfast_to_living",
     "C11_goal_breakfast_perturb",
+    "C12_floor_kettle_recover",
+    "C12_autonomous_tidy_patrol",
 ]
 
 V5_VISION_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
@@ -935,6 +1006,7 @@ V5_VISION_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
         "auditor_enabled": True,
         "force_fixed_right": False,
         "perception_mode": "oracle",
+        "continuous_vision": False,
         "label": "V5 Ablation: Oracle GT Perception (Upper Bound)",
     },
     "V1_VISION_NO_VLM": {
@@ -947,9 +1019,10 @@ V5_VISION_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
         "auditor_enabled": True,
         "force_fixed_right": False,
         "perception_mode": "vision_no_vlm",
-        "label": "V5 Ablation: RGB-D + GroundingDINO 3D (No VLM Image)",
+        "continuous_vision": False,
+        "label": "V5 Ablation: RGB-D 3D (No VLM Image)",
     },
-    "V2_VISION_FULL": {
+    "V2_VISION_NODE": {
         "error_detail": True,
         "max_tool_retries": 0,
         "respect_task_mode": True,
@@ -959,7 +1032,21 @@ V5_VISION_ABLATION_COMBOS: Dict[str, Dict[str, Any]] = {
         "auditor_enabled": True,
         "force_fixed_right": False,
         "perception_mode": "vision",
-        "label": "V5 Plan C: RGB-D + GroundingDINO 3D + Agnes VLM (SoM)",
+        "continuous_vision": False,
+        "label": "V5.1 Node-Triggered: RGB-D 3D + VLM (SoM)",
+    },
+    "V3_FAST_SLOW_DUAL": {
+        "error_detail": True,
+        "max_tool_retries": 0,
+        "respect_task_mode": True,
+        "mode": "goal",
+        "memory_enabled": True,
+        "compactor_mode": "layered",
+        "auditor_enabled": True,
+        "force_fixed_right": False,
+        "perception_mode": "vision",
+        "continuous_vision": True,
+        "label": "V5.3 Fast-Slow Dual: System 1 Live + System 2 VLM",
     },
 }
 

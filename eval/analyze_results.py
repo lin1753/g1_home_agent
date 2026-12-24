@@ -39,6 +39,7 @@ CAT_EN = {
     "C9": "C9: Ergo Hand & Room Door",
     "C10": "C10: Handover & Tray Combo",
     "C11": "C11: /goal & Perturb Patrol",
+    "C12": "C12: Vision Floor & Patrol",
 }
 
 CLASS_ORDER = [
@@ -1323,19 +1324,263 @@ def _run_v4_analysis(args: argparse.Namespace) -> None:
     print(f"  Report -> {report_out}")
 
 
+def _agg_v5_vision_ablation(records: List[Dict[str, Any]], combo_order: List[str]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for c in combo_order:
+        sub = [r for r in records if r["combo"] == c and r["outcome"]["failure_class"] != "LLM_FAILURE"]
+        n = len(sub)
+        ok = sum(1 for r in sub if r["outcome"]["passed"])
+        stb = sum(1 for r in sub if r["outcome"]["robot_stable"])
+        vms = [r["outcome"].get("vision_metrics") for r in sub if r["outcome"].get("vision_metrics")]
+        tp_meds = [float(v["tp_near_1m_median_3d_err_cm"]) for v in vms if v.get("tp_near_1m_median_3d_err_cm") is not None]
+        tp_means = [float(v["tp_mean_3d_err_cm"]) for v in vms if v.get("tp_mean_3d_err_cm") is not None]
+        tp_p90s = [float(v["tp_p90_3d_err_cm"]) for v in vms if v.get("tp_p90_3d_err_cm") is not None]
+        geo_meds = [float(v["geo_median_3d_err_cm"]) for v in vms if v.get("geo_median_3d_err_cm") is not None]
+        mislabels = [float(v["semantic_mislabel_rate"]) for v in vms if v.get("semantic_mislabel_rate") is not None]
+        bg_fps = [float(v["background_fp_rate"]) for v in vms if v.get("background_fp_rate") is not None]
+        lats = [float(v["avg_latency_ms"]) for v in vms if v.get("avg_latency_ms") is not None]
+        ratios = [float(v.get("vlm_call_ratio", 0.0)) for v in vms]
+        rows.append({
+            "combo": c,
+            "label": ALL_COMBOS.get(c, {}).get("label", c),
+            "n": n,
+            "ok": ok,
+            "rate": _pct(ok, n),
+            "stable_rate": _pct(stb, n),
+            "avg_steps": _avg([float(r["outcome"]["steps"]) for r in sub]),
+            "avg_sim_t": _avg([float(r["outcome"]["sim_t"]) for r in sub]),
+            "avg_wall_s": _avg([float(r["outcome"]["wall_s"]) for r in sub]),
+            "avg_tokens": _avg([float(r["outcome"]["total_tokens"]) for r in sub]),
+            "avg_image_tokens": _avg([float(r["outcome"].get("image_tokens") or 0) for r in sub]),
+            "vlm_call_ratio_pct": (100.0 * _avg(ratios)) if vms else 0.0,
+            "sys1_overlay_frames": sum(int(v.get("sys1_overlay_frames", 0)) for v in vms),
+            "sys1_3d_frames": sum(int(v.get("sys1_3d_frames", 0)) for v in vms),
+            "sys1_alerts": sum(int(v.get("sys1_alerts_triggered", 0)) for v in vms),
+            "sys1_errors": sum(int(v.get("sys1_errors", 0)) for v in vms),
+            "avg_latency_ms": _avg(lats) if lats else None,
+            "tp_near_1m_med_cm": _avg(tp_meds) if tp_meds else None,
+            "tp_mean_cm": _avg(tp_means) if tp_means else None,
+            "tp_p90_cm": _avg(tp_p90s) if tp_p90s else None,
+            "geo_med_cm": _avg(geo_meds) if geo_meds else None,
+            "mislabel_pct": (100.0 * _avg(mislabels)) if mislabels else None,
+            "bg_fp_pct": (100.0 * _avg(bg_fps)) if bg_fps else None,
+        })
+    return rows
+
+
+def _render_fig_v5_1_ablation_overview(v5_rows: List[Dict[str, Any]], out_path: str, is_mock: bool = False) -> None:
+    S = 2
+    W, H = 1650 * S, 560 * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(21 * S, bold=True)
+    f_sub = _font(15 * S, bold=True)
+    f_axis = _font(12 * S)
+    f_val = _font(12 * S, bold=True)
+    f_lbl = _font(11 * S, bold=True)
+
+    tag = " [MOCK PIPELINE SMOKE]" if is_mock else ""
+    _draw_centered(draw, W / 2, 32 * S, f"V5.3 Vision Perception & Fast-Slow Dual-System Ablation{tag}", f_title, (20, 28, 40))
+    y0, y1 = 105 * S, 455 * S
+    short_lbl = {
+        "V0_ORACLE": "V0_ORACLE",
+        "V1_VISION_NO_VLM": "V1_NO_VLM",
+        "V2_VISION_NODE": "V2_NODE",
+        "V3_FAST_SLOW_DUAL": "V3_DUAL",
+    }
+
+    # Panel (a): Success Rate (%)
+    x0, x1 = 75 * S, 535 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(a) Task Success Rate (%)", f_sub, (35, 45, 60))
+    _draw_axes_grid(draw, x0, x1, y0, y1, [0, 25, 50, 75, 100], 112.0, f_axis, S=S)
+    slot_w = (x1 - x0) / max(1, len(v5_rows))
+    bw = slot_w * 0.50
+    for i, r in enumerate(v5_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        hh = (r["rate"] / 112.0) * (y1 - y0)
+        col = (42, 157, 143) if r["combo"] == "V3_FAST_SLOW_DUAL" else (38, 102, 178)
+        draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=col)
+        _draw_centered(draw, cx, y1 - hh - 13 * S, f"{r['rate']:.1f}% ({r['ok']}/{r['n']})", f_val, col)
+        _draw_centered(draw, cx, y1 + 18 * S, short_lbl.get(r["combo"], r["combo"]), f_lbl, (30, 35, 45))
+
+    # Panel (b): Deduplicated VLM Call Ratio (%)
+    x0, x1 = 615 * S, 1075 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(b) Deduplicated VLM Call Ratio (%)", f_sub, (35, 45, 60))
+    max_r = max([r["vlm_call_ratio_pct"] for r in v5_rows] + [20.0]) * 1.25
+    _draw_axes_grid(draw, x0, x1, y0, y1, [round(max_r * k / 4.0, 1) for k in range(5)], max_r, f_axis, fmt="{:.1f}%", S=S)
+    slot_w = (x1 - x0) / max(1, len(v5_rows))
+    bw = slot_w * 0.50
+    for i, r in enumerate(v5_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        val = r["vlm_call_ratio_pct"]
+        hh = (val / max(1e-6, max_r)) * (y1 - y0)
+        col = (231, 140, 62) if val > 0 else (180, 188, 198)
+        draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=col)
+        _draw_centered(draw, cx, y1 - hh - 13 * S, f"{val:.2f}%", f_val, (175, 92, 20))
+        _draw_centered(draw, cx, y1 + 18 * S, short_lbl.get(r["combo"], r["combo"]), f_lbl, (30, 35, 45))
+
+    # Panel (c): TP <1m 3D Median Error (cm)
+    x0, x1 = 1155 * S, 1605 * S
+    _draw_centered(draw, (x0 + x1) / 2, 74 * S, "(c) TP <1m 3D Median Error (cm)", f_sub, (35, 45, 60))
+    e_vals = [float(r["tp_near_1m_med_cm"]) for r in v5_rows if r["tp_near_1m_med_cm"] is not None]
+    max_e = max(e_vals + [10.0]) * 1.25
+    _draw_axes_grid(draw, x0, x1, y0, y1, [round(max_e * k / 4.0, 1) for k in range(5)], max_e, f_axis, fmt="{:.1f}", S=S)
+    slot_w = (x1 - x0) / max(1, len(v5_rows))
+    bw = slot_w * 0.50
+    for i, r in enumerate(v5_rows):
+        cx = x0 + (i + 0.5) * slot_w
+        if r["tp_near_1m_med_cm"] is None:
+            _draw_centered(draw, cx, y1 - 16 * S, "N/A", f_val, (130, 136, 145))
+        else:
+            ev = float(r["tp_near_1m_med_cm"])
+            hh = (ev / max(1e-6, max_e)) * (y1 - y0)
+            draw.rectangle([cx - bw / 2, y1 - hh, cx + bw / 2, y1], fill=(108, 92, 180))
+            _draw_centered(draw, cx, y1 - hh - 13 * S, f"{ev:.2f}cm", f_val, (80, 62, 150))
+        _draw_centered(draw, cx, y1 + 18 * S, short_lbl.get(r["combo"], r["combo"]), f_lbl, (30, 35, 45))
+
+    img.resize((1650, 560), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _render_fig_v5_2_category_matrix(records: List[Dict[str, Any]], combo_order: List[str], out_path: str) -> None:
+    valid = [r for r in records if r["outcome"]["failure_class"] != "LLM_FAILURE"]
+    active_cats = [(cid, clbl) for cid, clbl in CATEGORY_ORDER if any(r["category"] == cid for r in valid)]
+    if not active_cats:
+        active_cats = [("C1", "C1-基础多步搬运")]
+    S = 2
+    H_BASE = 190 + len(active_cats) * 68
+    W, H = 1280 * S, H_BASE * S
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(21 * S, bold=True)
+    f_hdr = _font(13 * S, bold=True)
+    f_row = _font(13 * S, bold=True)
+    f_cell = _font(14 * S, bold=True)
+    f_sub = _font(11 * S)
+
+    _draw_centered(draw, W / 2, 32 * S, "V5.3 Task Category x Perception Combo Success Matrix", f_title, (20, 28, 40))
+    x0, y0 = 310 * S, 108 * S
+    cw, ch = 185 * S, 68 * S
+    for j, cname in enumerate(combo_order):
+        _draw_centered(draw, x0 + (j + 0.5) * cw, y0 - 20 * S, cname, f_hdr, (25, 35, 50))
+    for i, (cid, _) in enumerate(active_cats):
+        cy = y0 + (i + 0.5) * ch
+        draw.text((34 * S, cy - 9 * S), CAT_EN.get(cid, cid), font=f_row, fill=(30, 38, 50))
+        for j, c in enumerate(combo_order):
+            sub = [r for r in valid if r["category"] == cid and r["combo"] == c]
+            ok = sum(1 for r in sub if r["outcome"]["passed"])
+            pct = _pct(ok, len(sub))
+            bx0, by0 = x0 + j * cw + 4 * S, y0 + i * ch + 4 * S
+            bx1, by1 = bx0 + cw - 8 * S, by0 + ch - 8 * S
+            draw.rectangle([bx0, by0, bx1, by1], fill=_heat_color(pct), outline=(220, 225, 232), width=1 * S)
+            tfill = (255, 255, 255) if pct >= 62.0 else (25, 32, 42)
+            _draw_centered(draw, (bx0 + bx1) / 2, (by0 + by1) / 2 - 9 * S, f"{pct:.0f}%", f_cell, tfill)
+            _draw_centered(draw, (bx0 + bx1) / 2, (by0 + by1) / 2 + 11 * S, f"({ok}/{len(sub)})", f_sub, tfill)
+    img.resize((1280, H_BASE), Image.Resampling.LANCZOS).save(out_path, dpi=(150, 150))
+
+
+def _generate_v5_markdown_report(
+    records: List[Dict[str, Any]],
+    v5_rows: List[Dict[str, Any]],
+    chart_paths: Dict[str, str],
+    report_out: str,
+    in_dir: str,
+) -> None:
+    report_dir = os.path.dirname(os.path.abspath(report_out))
+
+    def _rel(p: str) -> str:
+        return os.path.relpath(p, report_dir).replace("\\", "/")
+
+    is_mock = any(bool(r.get("is_mock")) for r in records)
+    lines: List[str] = []
+    lines.append("# V5.3 视觉感知与快慢双系统消融评测报告\n")
+    if is_mock:
+        lines.append("> **警告：本报告来源于 `--mock` 离线管线冒烟数据，仅用于验证指标与图表管线，严禁用于论文正式定量结果！**\n")
+    lines.append(f"- **数据目录**：`{os.path.relpath(in_dir, REPO)}`  |  **记录总数**：`{len(records)}`")
+    lines.append("- **四组消融矩阵**：`V0_ORACLE`（上界） / `V1_VISION_NO_VLM`（无图 3D） / `V2_VISION_NODE`（节点式 VLM） / `V3_FAST_SLOW_DUAL`（System 1 持续监控 + System 2 异常唤醒）\n")
+    lines.append("## 1. 总体性能与 VLM 成本对比\n")
+    lines.append("| 组合 | 成功率 | 稳定率 | 平均步数 | 平均仿真时长 | 平均墙钟 | 平均 Total Tokens | 平均 Image Tokens | 去重 `vlm_call_ratio` | `sys1_overlay` / `3d` / `alerts` / `errors` | 本地延迟 (ms) |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in v5_rows:
+        lat_s = f"{r['avg_latency_ms']:.1f}" if r["avg_latency_ms"] is not None else "N/A"
+        lines.append(
+            f"| `{r['combo']}` | {r['ok']}/{r['n']} ({r['rate']:.1f}%) | {r['stable_rate']:.1f}% | "
+            f"{r['avg_steps']:.2f} | {r['avg_sim_t']:.1f}s | {r['avg_wall_s']:.1f}s | {r['avg_tokens']:.0f} | "
+            f"{r['avg_image_tokens']:.0f} | {r['vlm_call_ratio_pct']:.2f}% | "
+            f"{r['sys1_overlay_frames']} / {r['sys1_3d_frames']} / {r['sys1_alerts']} / {r['sys1_errors']} | {lat_s} |"
+        )
+    lines.append(f"\n![V5.3 消融总览]({_rel(chart_paths['v5_1'])})\n")
+
+    lines.append("## 2. 拆分式 3D 定位误差与语义错标/误检统计\n")
+    lines.append("| 组合 | TP `<1m` 中位误差 (cm) | TP 全距均值 / P90 (cm) | 类别无关几何中位误差 (cm) | 语义错标率 | 背景误检率 |")
+    lines.append("|---|---|---|---|---|---|")
+    for r in v5_rows:
+        f_cm = lambda x: (f"{x:.2f}" if x is not None else "N/A")
+        f_pct = lambda x: (f"{x:.2f}%" if x is not None else "N/A")
+        lines.append(
+            f"| `{r['combo']}` | {f_cm(r['tp_near_1m_med_cm'])} | "
+            f"{f_cm(r['tp_mean_cm'])} / {f_cm(r['tp_p90_cm'])} | "
+            f"{f_cm(r['geo_med_cm'])} | {f_pct(r['mislabel_pct'])} | {f_pct(r['bg_fp_pct'])} |"
+        )
+    lines.append(f"\n![V5.3 类别成功率矩阵]({_rel(chart_paths['v5_2'])})\n")
+
+    os.makedirs(os.path.dirname(os.path.abspath(report_out)), exist_ok=True)
+    with open(report_out, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def _run_v5_analysis(args: argparse.Namespace) -> None:
+    in_dir = os.path.abspath(args.in_dir)
+    report_out = os.path.abspath(args.report_out)
+    charts_dir = os.path.join(in_dir, "charts")
+    os.makedirs(charts_dir, exist_ok=True)
+
+    records = _load_records(in_dir)
+    if not records:
+        raise RuntimeError(f"在 {in_dir} 未找到任何 V5 评测记录")
+    combo_order = [
+        c for c in ("V0_ORACLE", "V1_VISION_NO_VLM", "V2_VISION_NODE", "V3_FAST_SLOW_DUAL")
+        if any(r["combo"] == c for r in records)
+    ] or sorted({r["combo"] for r in records})
+    v5_rows = _agg_v5_vision_ablation(records, combo_order)
+    is_mock = any(bool(r.get("is_mock")) for r in records)
+    chart_paths = {
+        "v5_1": os.path.join(charts_dir, "fig_v5_1_ablation_overview.png"),
+        "v5_2": os.path.join(charts_dir, "fig_v5_2_category_matrix.png"),
+    }
+    _render_fig_v5_1_ablation_overview(v5_rows, chart_paths["v5_1"], is_mock=is_mock)
+    _render_fig_v5_2_category_matrix(records, combo_order, chart_paths["v5_2"])
+    _generate_v5_markdown_report(records, v5_rows, chart_paths, report_out, in_dir)
+
+    print(f"V5 Analyzed: records={len(records)}, is_mock={is_mock}, combos={combo_order}")
+    for cpath in chart_paths.values():
+        print(f"  Chart -> {cpath}")
+    print(f"  Report -> {report_out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="消融实验数据分析、图表绘制与报告生成")
-    ap.add_argument("--in-dir", default=os.path.join(OUT, "eval_stage4"))
+    ap.add_argument("--in-dir", default="")
     ap.add_argument("--hand-dir", default="")
     ap.add_argument("--memory-dir", default="")
     ap.add_argument("--report-out", default="")
     ap.add_argument("--v3", action="store_true", help="生成 V3 升级版报告（C1-C8 20 任务 + 三代演进表）")
     ap.add_argument("--v4", action="store_true", help="生成 V4 综合实验与消融图表与报告")
+    ap.add_argument("--v5", action="store_true", help="生成 V5.3 视觉感知与快慢双系统消融图表与报告")
     args = ap.parse_args()
 
+    if not args.in_dir:
+        args.in_dir = os.path.join(OUT, "eval_v5", "ablation_vision") if args.v5 else os.path.join(OUT, "eval_stage4")
     if not args.report_out:
-        args.report_out = os.path.join(REPO, "docs", "v4_experiment_report.md" if args.v4 else "experiment_report.md")
+        if args.v5:
+            args.report_out = os.path.join(REPO, "docs", "v5_experiment_report.md")
+        elif args.v4:
+            args.report_out = os.path.join(REPO, "docs", "v4_experiment_report.md")
+        else:
+            args.report_out = os.path.join(REPO, "docs", "experiment_report.md")
 
+    if args.v5:
+        _run_v5_analysis(args)
+        return
     if args.v4:
         _run_v4_analysis(args)
         return
